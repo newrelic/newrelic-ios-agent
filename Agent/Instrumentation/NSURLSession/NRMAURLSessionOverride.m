@@ -317,21 +317,16 @@ NSURLSessionTask* NRMAOverride__uploadTaskWithRequest_fromFile(id self, SEL _cmd
     }
 
     NSMutableURLRequest* mutableRequest = [NRMAHTTPUtilities addCrossProcessIdentifier:request];
-    // Add the trace headers before the task is created: the task sends its own copy of the request,
-    // so headers added afterwards never reach the wire.
-    PayloadHolder *payloadHolder = [[PayloadHolder alloc] init];
-    if([NRMAFlags shouldEnableNewEventSystem]) {
-        payloadHolder.objcPayload = [NRMAHTTPUtilities addConnectivityHeaderNRMAPayload:mutableRequest];
-    } else {
-        payloadHolder.cppPayload = [NRMAHTTPUtilities addConnectivityHeader:mutableRequest];
-    }
-
     NSURLSessionTask* task = ((NSURLSessionTask*(*)(id,SEL,NSURLRequest*,NSURL*))originalImp)(self,_cmd,mutableRequest,fileURL);
     objc_setAssociatedObject(task, NRMAHandledRequestKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if([NRMAFlags shouldEnableNewEventSystem]){
-        [NRMAHTTPUtilities attachNRMAPayload:payloadHolder.objcPayload to:task.originalRequest];
+        NRMAPayload* payload = [NRMAHTTPUtilities addConnectivityHeaderNRMAPayload:mutableRequest];
+        [NRMAHTTPUtilities attachNRMAPayload:payload
+                                      to:task.originalRequest];
     } else {
-        [NRMAHTTPUtilities attachPayload:payloadHolder.cppPayload to:task.originalRequest];
+        NRMAPayloadContainer* payload = [NRMAHTTPUtilities addConnectivityHeader:mutableRequest];
+        [NRMAHTTPUtilities attachPayload:payload
+                                      to:task.originalRequest];
     }
 
     [NRMAURLSessionTaskOverride instrumentConcreteClass:[task class]];
@@ -348,21 +343,14 @@ NSURLSessionTask* NRMAOverride__uploadTaskWithRequest_fromData(id self, SEL _cmd
     }
 
     NSMutableURLRequest* mutableRequest = [NRMAHTTPUtilities addCrossProcessIdentifier:request];
-    // As in NRMAOverride__uploadTaskWithRequest_fromFile: the headers must be on the request the
-    // task is created with.
-    PayloadHolder *payloadHolder = [[PayloadHolder alloc] init];
-    if([NRMAFlags shouldEnableNewEventSystem]) {
-        payloadHolder.objcPayload = [NRMAHTTPUtilities addConnectivityHeaderNRMAPayload:mutableRequest];
-    } else {
-        payloadHolder.cppPayload = [NRMAHTTPUtilities addConnectivityHeader:mutableRequest];
-    }
-
     NSURLSessionTask* task = ((NSURLSessionTask*(*)(id,SEL,NSURLRequest*,NSData*))originalImp)(self, _cmd, mutableRequest, data);
     objc_setAssociatedObject(task, NRMAHandledRequestKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if([NRMAFlags shouldEnableNewEventSystem]){
-        [NRMAHTTPUtilities attachNRMAPayload:payloadHolder.objcPayload to:task.originalRequest];
+        NRMAPayload* payload = [NRMAHTTPUtilities addConnectivityHeaderNRMAPayload:mutableRequest];
+        [NRMAHTTPUtilities attachNRMAPayload:payload to:task.originalRequest];
     } else {
-        [NRMAHTTPUtilities attachPayload:payloadHolder.cppPayload to:task.originalRequest];
+        NRMAPayloadContainer* payload = [NRMAHTTPUtilities addConnectivityHeader:mutableRequest];
+        [NRMAHTTPUtilities attachPayload:payload to:task.originalRequest];
     }
 
     [NRMAURLSessionTaskOverride instrumentConcreteClass:[task class]];

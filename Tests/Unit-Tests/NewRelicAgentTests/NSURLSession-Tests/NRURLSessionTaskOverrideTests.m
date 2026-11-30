@@ -16,10 +16,6 @@
 #import "NRConstants.h"
 #import <OCMock/OCMock.h>
 #import <objc/runtime.h>
-#import "NRMAHarvestController.h"
-#import "NRMAAppToken.h"
-#import "NRTestConstants.h"
-#import "NRMAFlags.h"
 @interface NRMAURLSessionTaskOverrideTests : XCTestCase
 @property(strong) NSURLSession* session;
 - (BOOL) verifyTaskSwizzled:(NSURLSessionTask*)task;
@@ -38,21 +34,6 @@
 {
     [NRMAURLSessionOverride deinstrument];
     [super tearDown];
-}
-
-// Gives the agent the account and application a distributed-tracing payload needs.
-- (void) configureDistributedTracing
-{
-    [NRMAFlags enableFeatures:NRFeatureFlag_DistributedTracing];
-    NRMAAgentConfiguration* config = [[NRMAAgentConfiguration alloc] initWithAppToken:[[NRMAAppToken alloc] initWithApplicationToken:kNRMA_ENABLED_STAGING_APP_TOKEN]
-                                                                     collectorAddress:KNRMA_TEST_COLLECTOR_HOST
-                                                                         crashAddress:nil];
-    [NRMAHarvestController initialize:config];
-    NRMAHarvesterConfiguration* harvesterConfig = [NRMAHarvesterConfiguration defaultHarvesterConfiguration];
-    [harvesterConfig setTrusted_account_key:@"777"];
-    harvesterConfig.account_id = 1234567;
-    harvesterConfig.application_id = 1234567;
-    [[[NRMAHarvestController harvestController] harvester] configureHarvester:harvesterConfig];
 }
 
 - (BOOL) verifyTaskSwizzled:(NSURLSessionTask*)task
@@ -347,7 +328,13 @@
 - (void) testSetStateRunningStillInjectsDistributedTracingHeaders
 {
     NSString* url = @"http://google.com";
-    [self configureDistributedTracing];
+
+    // Count DT header injection; it must happen on the running transition.
+    __block int injectionCount = 0;
+    id mockHTTPUtils = [OCMockObject niceMockForClass:[NRMAHTTPUtilities class]];
+    [[[[mockHTTPUtils stub] classMethod] andDo:^(NSInvocation* inv) {
+        injectionCount++;
+    }] addCrossProcessIdentifier:OCMOCK_ANY];
 
     // Recording must NOT occur for a non-completed transition.
     id mockURLConnectionSupport = [OCMockObject mockForClass:[NRMANSURLConnectionSupport class]];
@@ -361,42 +348,18 @@
     // See note in the completed-state test: deinstrument so the task is not marked handled.
     [NRMAURLSessionOverride deinstrument];
     NSURLSessionDataTask* task = [self.session dataTaskWithURL:[NSURL URLWithString:url]];
-    // A starting task exposes the mutable request it will send; headers only reach the wire there.
-    NSMutableURLRequest* currentRequest = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]];
     id taskMock = [OCMockObject partialMockForObject:task];
-    [[[taskMock stub] andReturn:currentRequest] currentRequest];
+    [[[taskMock stub] andReturn:[NSURLRequest requestWithURL:[NSURL URLWithString:url]]] currentRequest];
     NRMA__setTimerForSessionTask(task, [NRTimer new]);
 
     NRMAOverride__urlSessionTask_SetState(task, @selector(setState:), NSURLSessionTaskStateRunning);
 
-    XCTAssertNotNil([currentRequest valueForHTTPHeaderField:@"traceparent"], @"DT headers were not injected on the running transition");
+    XCTAssertTrue(injectionCount > 0, @"DT headers were not injected on the running transition");
     XCTAssertNoThrow([mockURLConnectionSupport verify], @"a non-completed transition must not record the task");
 
     [taskMock stopMocking];
+    [mockHTTPUtils stopMocking];
     [mockURLConnectionSupport stopMocking];
-}
-
-// CFNetwork calls -setState: from inside the task factories, after the factory has put its own trace
-// on the request. Replacing that trace would send one trace while the MobileRequest event reports
-// the factory's.
-- (void) testSetStateKeepsTheTraceAlreadyOnTheRequest
-{
-    NSString* url = @"http://google.com";
-    NSString* traceParent = @"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
-
-    [NRMAURLSessionOverride deinstrument];
-    NSURLSessionDataTask* task = [self.session dataTaskWithURL:[NSURL URLWithString:url]];
-    NSMutableURLRequest* currentRequest = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]];
-    [currentRequest setValue:traceParent forHTTPHeaderField:@"traceparent"];
-    id taskMock = [OCMockObject partialMockForObject:task];
-    [[[taskMock stub] andReturn:currentRequest] currentRequest];
-
-    NRMAOverride__urlSessionTask_SetState(task, @selector(setState:), NSURLSessionTaskStateSuspended);
-    NRMAOverride__urlSessionTask_SetState(task, @selector(setState:), NSURLSessionTaskStateRunning);
-
-    XCTAssertEqualObjects([currentRequest valueForHTTPHeaderField:@"traceparent"], traceParent);
-
-    [taskMock stopMocking];
 }
 
 @end

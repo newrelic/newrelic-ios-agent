@@ -149,20 +149,14 @@ void NRMAOverride__urlSessionTask_SetState(NSURLSessionTask* task, SEL _cmd, NSU
                         NSError *taskError = task.error;
 
                         NRMA__recordTask(task, data, response, taskError);
-                    } else if ([currentRequest isKindOfClass:[NSMutableURLRequest class]] &&
-                               [currentRequest valueForHTTPHeaderField:W3C_DISTRIBUTED_TRACING_PARENT_HEADER_KEY] == nil) {
-                        // The task is starting and its request carries no trace yet: add the
-                        // distributed-tracing headers and attach the payload they came from, so the
-                        // MobileRequest event reports the trace that goes out on the wire.
-                        //
-                        // CFNetwork calls -setState: from inside -dataTaskWithRequest: and the other
-                        // task factories, before NRMAURLSessionOverride marks the task handled. Those
-                        // factories put their own trace on the request first; replacing it here would
-                        // send this trace while the factory attaches its own payload for the event.
-                        // The traceparent check also keeps later state changes from starting another
-                        // trace. Only the task's own mutable request reaches the wire: headers added to
-                        // a copy would be dropped, and a payload attached for them would match nothing.
+                    } else {
+                        // The task is starting. Add Distributed Tracing traceId\trace.id, guid, id
+                        // and payload before the request goes out. This is safe because the task
+                        // is not yet being torn down / cached by CFNetwork.
+                        //1
                         NSMutableURLRequest* mutableRequest = [NRMAHTTPUtilities addCrossProcessIdentifier:currentRequest];
+                        mutableRequest = [NRMAHTTPUtilities addConnectivityHeaderAndPayload:mutableRequest];
+                        // 2
                         if([NRMAFlags shouldEnableNewEventSystem]){
                             NRMAPayload* payload = [NRMAHTTPUtilities addConnectivityHeaderNRMAPayload:mutableRequest];
                             [NRMAHTTPUtilities attachNRMAPayload:payload
