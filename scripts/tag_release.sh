@@ -2,6 +2,7 @@
 # Tags a production release on the merge commit of its auto-production-release-X.Y.Z PR and
 # opens a draft GitHub Release on that tag. Run by .github/workflows/tagRelease.yml on every
 # push to main that changes NewRelicAgent.podspec or Package.swift; any other commit exits 0.
+# productionDeploy.yml is then run from the tag.
 #
 # Usage: scripts/tag_release.sh <commit-sha>
 # Env:   GH_TOKEN          token with contents: write on this repo
@@ -48,25 +49,8 @@ elif [[ -n "$TAGGED" ]]; then
   exit 1
 fi
 
-# The tag must describe the zip customers download, so check Package.swift against it.
-PACKAGE=$(git show "$SHA:Package.swift")
-URL=$(sed -nE 's/.*url:[[:space:]]*"([^"]+)".*/\1/p' <<<"$PACKAGE" | head -1)
-CHECKSUM=$(sed -nE 's/.*checksum:[[:space:]]*"([0-9a-f]{64})".*/\1/p' <<<"$PACKAGE" | head -1)
-EXPECTED_URL="https://download.newrelic.com/ios_agent/NewRelic_XCFramework_Agent_$VERSION.zip"
-if [[ "$URL" != "$EXPECTED_URL" ]]; then
-  echo "::error::Package.swift at $SHA points at '$URL', expected $EXPECTED_URL."
-  exit 1
-fi
-
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
-curl -fsSL --retry 3 -o "$WORK/agent.zip" "$URL"
-ACTUAL=$(shasum -a 256 "$WORK/agent.zip" | awk '{print $1}')
-if [[ "$ACTUAL" != "$CHECKSUM" ]]; then
-  echo "::error::$URL has sha256 $ACTUAL; Package.swift at $SHA expects $CHECKSUM."
-  exit 1
-fi
-echo "$URL matches the Package.swift checksum."
+# The tag must describe the zip productionDeploy.yml will copy from ios-v5/ to ios_agent/.
+bash "$(dirname "$0")/check_release_package.sh" "$SHA" "$VERSION"
 
 run git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
   tag -a "$VERSION" "$SHA" -m "New Relic iOS agent $VERSION"

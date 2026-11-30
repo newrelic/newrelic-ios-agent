@@ -1,9 +1,10 @@
 name: tagRelease
 
-# The auto-production-release-X.Y.Z PR opened by productionDeploy.yml is the last change to main
-# for a release, so its merge commit gets the X.Y.Z tag. scripts/tag_release.sh decides whether
-# a push is that merge. The draft release it opens is published by hand, which also triggers
-# workflows on `release: published` (a release published with GITHUB_TOKEN does not).
+# The auto-production-release-X.Y.Z PR opened by prepareRelease.yml is the last change to main
+# for a release, so its merge commit gets the X.Y.Z tag, and productionDeploy.yml is run from that
+# tag. scripts/tag_release.sh decides whether a push is that merge. The draft release it opens is
+# published by hand, which also triggers workflows on `release: published` (a release published
+# with GITHUB_TOKEN does not).
 on:
   push:
     branches: [main]
