@@ -611,10 +611,12 @@ final class NREventPersistenceStressTests: XCTestCase {
     func testRecoveredEventsAreDeletedOnceConfirmed() {
         record(1); record(2)
         eventStore.synchronize()
-        let relaunched = NREventPersistenceController(eventStore: NRFileEventStore(storePath: storePath),
+        let relaunchedStore = NRFileEventStore(storePath: storePath)
+        let relaunched = NREventPersistenceController(eventStore: relaunchedStore,
                                                       manifestStore: NRSessionManifestStore(storePath: storePath))
         XCTAssertEqual(relaunched.recoverPersistedEventsStagingForHarvest().count, 2)
         relaunched.confirmLastRecoveryHarvestSucceeded()
+        relaunchedStore.synchronize() // the delete is async; drain it before the next "launch" scans the disk
 
         let relaunchedAgain = NREventPersistenceController(eventStore: NRFileEventStore(storePath: storePath),
                                                            manifestStore: NRSessionManifestStore(storePath: storePath))
