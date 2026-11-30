@@ -65,66 +65,8 @@
 }
 
 
-- (void) testHandleSessionAttribute {
-
-    XCTAssertTrue([_analytics setSessionAttribute:@"bool"
-                              value:[[NRMABool alloc] initWithBOOL:NO]]);
-
-    XCTAssertTrue([_analytics setSessionAttribute:@"Banana"
-                              value:@"Tally me."]);
-
-    XCTAssertTrue([_analytics setSessionAttribute:@"anotherLong"
-                              value:@10000]);
-
-    XCTAssertTrue([_analytics setSessionAttribute:@"anotherDouble"
-                              value:@10.555]);
-
-
-    auto report = _controller->createReport(0, "msg", "name", std::vector<std::shared_ptr<NewRelic::Hex::Report::Thread>>());
-
-    auto lngMap = report->getLongAttributes()->get_attributes();
-    auto boolMap = report->getBooleanAttributes()->get_attributes();
-    auto strMap = report->getStringAttributes()->get_attributes();
-    auto dblMap = report->getDoubleAttributes()->get_attributes();
-
-    XCTAssertTrue(lngMap.size() == 1);
-    XCTAssertTrue(boolMap.size() == 1);
-    XCTAssertTrue(strMap.size() == 1);
-    XCTAssertTrue(dblMap.size() == 1);
-
-
-    XCTAssertTrue(lngMap[std::string("anotherLong")] == 10000);
-    XCTAssertTrue(dblMap[std::string("anotherDouble")] == 10.555);
-    XCTAssertTrue(boolMap[std::string("bool")] == false);
-    XCTAssertTrue(strMap[std::string("Banana")] == std::string("Tally me."));
-
-    NRMAExceptionReportAdaptor* adaptor = [[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:[_analytics getAttributeValidator]];
-
-    [adaptor addAttributes:@{
-            @"bool":[[NRMABool alloc] initWithBOOL:YES],
-            @"anotherLong":@123,
-            @"anotherDouble":@1.1,
-            @"Banana":@"Mr Tallyman."
-    }];
-
-    lngMap = report->getLongAttributes()->get_attributes();
-    boolMap = report->getBooleanAttributes()->get_attributes();
-    strMap = report->getStringAttributes()->get_attributes();
-    dblMap = report->getDoubleAttributes()->get_attributes();
-
-    XCTAssertTrue(lngMap.size() == 1);
-    XCTAssertTrue(boolMap.size() == 1);
-    XCTAssertTrue(strMap.size() == 1);
-    XCTAssertTrue(dblMap.size() == 1);
-
-
-    XCTAssertTrue(lngMap[std::string("anotherLong")] == 123);
-    XCTAssertTrue(dblMap[std::string("anotherDouble")] == 1.1);
-    XCTAssertTrue(boolMap[std::string("bool")] == true);
-    XCTAssertTrue(strMap[std::string("Banana")] == std::string("Mr Tallyman."));
-}
-
-
+// Session attributes are no longer held by the C++ AnalyticsController; NRMAHandledExceptions
+// passes them to HexController::createReport explicitly (see getSessionAttributesResultMap).
 - (void) testHandleAttributes {
 
     auto report = _controller->createReport(0, "msg", "name", std::vector<std::shared_ptr<NewRelic::Hex::Report::Thread>>());

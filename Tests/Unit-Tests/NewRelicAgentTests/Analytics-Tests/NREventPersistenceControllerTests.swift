@@ -13,6 +13,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
     private var storePath: String!
     private var eventStore: NRFileEventStore!
     private var manifestStore: NRSessionManifestStore!
+    private var sessionStore: NRSessionStore!
     private var sut: NREventPersistenceController!
 
     override func setUp() {
@@ -21,13 +22,15 @@ final class NREventPersistenceControllerTests: XCTestCase {
         storePath = NSTemporaryDirectory().appending("NREventPersistenceControllerTests-\(UUID().uuidString)")
         eventStore = NRFileEventStore(storePath: storePath)
         manifestStore = NRSessionManifestStore(storePath: storePath)
-        sut = NREventPersistenceController(eventStore: eventStore, manifestStore: manifestStore)
+        sessionStore = NRSessionStore(manifestStore: manifestStore)
+        sut = NREventPersistenceController(eventStore: eventStore, sessionStore: sessionStore)
     }
 
     override func tearDown() {
         NRMAFlags.disableFeatures(NRMAFeatureFlags.NRFeatureFlag_EventPersistence)
         try? FileManager.default.removeItem(atPath: storePath)
         sut = nil
+        sessionStore = nil
         super.tearDown()
     }
 
@@ -99,7 +102,8 @@ final class NREventPersistenceControllerTests: XCTestCase {
     // MARK: - Session manifest
 
     func testWriteSessionManifestPersists() {
-        sut.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000, sessionAttributes: ["userId": "abc"])
+        sessionStore.setSessionAttribute(name: "userId", value: "abc", isPrivate: false)
+        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000)
         manifestStore.synchronize()
 
         let manifest = manifestStore.manifest(forSessionId: "session-1")
@@ -107,22 +111,128 @@ final class NREventPersistenceControllerTests: XCTestCase {
         XCTAssertEqual(manifest?.lastUpdateMs, 1_000)
     }
 
-    func testRefreshSessionManifestUpdatesLastUpdateMsAndSessionAttributes() {
-        sut.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000, sessionAttributes: [:])
+    func testRefreshSessionManifestUpdatesLastUpdateMs() {
+        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000)
         manifestStore.synchronize()
 
-        sut.refreshSessionManifest(sessionId: "session-1", nowMs: 5_000, sessionAttributes: ["userId": "abc"])
+        sessionStore.refreshSessionManifest(sessionId: "session-1", nowMs: 5_000)
         manifestStore.synchronize()
 
         let manifest = manifestStore.manifest(forSessionId: "session-1")
         XCTAssertEqual(manifest?.lastUpdateMs, 5_000)
-        XCTAssertEqual(manifest?.sessionAttributes["userId"] as? String, "abc")
     }
 
     func testRefreshSessionManifestOfUnknownSessionDoesNothing() {
-        sut.refreshSessionManifest(sessionId: "no-such-session", nowMs: 5_000, sessionAttributes: [:])
+        sessionStore.refreshSessionManifest(sessionId: "no-such-session", nowMs: 5_000)
         manifestStore.synchronize()
         XCTAssertNil(manifestStore.manifest(forSessionId: "no-such-session"))
+    }
+
+    // MARK: - Session attributes (write-on-mutation)
+
+    private func flushManifest() {
+        sessionStore.flushPendingSessionAttributes()
+        manifestStore.synchronize()
+    }
+
+    func testSetSessionAttributePersistsToLiveManifest() {
+        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000)
+        sessionStore.setSessionAttribute(name: "userId", value: "abc", isPrivate: false)
+        flushManifest()
+
+        XCTAssertEqual(manifestStore.manifest(forSessionId: "session-1")?.sessionAttributes["userId"] as? String, "abc")
+    }
+
+    func testRemoveSessionAttributePersists() {
+        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000)
+        sessionStore.setSessionAttribute(name: "a", value: 1, isPrivate: false)
+        sessionStore.setSessionAttribute(name: "b", value: 2, isPrivate: true)
+        sessionStore.removeSessionAttribute(name: "a", isPrivate: false)
+        flushManifest()
+
+        let manifest = manifestStore.manifest(forSessionId: "session-1")
+        XCTAssertNil(manifest?.sessionAttributes["a"])
+        XCTAssertNotNil(manifest?.privateAttributes["b"])
+    }
+
+    func testRemoveAllSessionAttributesPersists() {
+        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000)
+        sessionStore.setSessionAttribute(name: "a", value: 1, isPrivate: false)
+        sessionStore.removeAllSessionAttributes()
+        flushManifest()
+
+        XCTAssertTrue(manifestStore.manifest(forSessionId: "session-1")?.sessionAttributes.isEmpty ?? false)
+    }
+
+    func testMutationsBeforeManifestExistsAreWrittenWithTheManifest() {
+        sessionStore.setSessionAttribute(name: "restored", value: "x", isPrivate: false)
+        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000)
+        manifestStore.synchronize()
+
+        let attrs = manifestStore.manifest(forSessionId: "session-1")?.sessionAttributes
+        XCTAssertEqual(attrs?["restored"] as? String, "x")
+    }
+
+    func testAttributesPersistRegardlessOfEventPersistenceFlag() {
+        NRMAFlags.disableFeatures(NRMAFeatureFlags.NRFeatureFlag_EventPersistence)
+        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000)
+        sessionStore.setSessionAttribute(name: "a", value: 1, isPrivate: false)
+        flushManifest()
+        XCTAssertNotNil(manifestStore.manifest(forSessionId: "session-1")?.sessionAttributes["a"])
+    }
+
+    func testRetentionSweepStillEvictsStaleManifestsWhenFlagDisabled() {
+        NRMAFlags.disableFeatures(NRMAFeatureFlags.NRFeatureFlag_EventPersistence)
+        let nowMs: Int64 = 100 * 24 * 60 * 60 * 1000
+        manifestStore.store(NRSessionManifest(sessionId: "stale", realAgentId: 7, sessionStartMs: 0, lastUpdateMs: 0,
+                                              sessionAttributes: [:]))
+        manifestStore.synchronize()
+        sut.performRetentionSweep(nowMs: nowMs)
+        manifestStore.synchronize()
+        XCTAssertNil(manifestStore.manifest(forSessionId: "stale"))
+    }
+
+    func testPrivateAttributesAreKeptSeparateAndWinOnMerge() {
+        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000)
+        sessionStore.setSessionAttribute(name: "pub", value: "p", isPrivate: false)
+        sessionStore.setSessionAttribute(name: "priv", value: "q", isPrivate: true)
+        flushManifest()
+
+        let manifest = manifestStore.manifest(forSessionId: "session-1")
+        XCTAssertEqual(manifest?.sessionAttributes["pub"] as? String, "p")
+        XCTAssertNil(manifest?.sessionAttributes["priv"])
+        XCTAssertEqual(manifest?.privateAttributes["priv"] as? String, "q")
+        XCTAssertEqual(sessionStore.attributes(forSessionId: "session-1")?["priv"] as? String, "q")
+    }
+
+    func testLatestSessionAttributesReturnsNewestManifestSplitByPrivacy() {
+        manifestStore.store(NRSessionManifest(sessionId: "old", realAgentId: 7, sessionStartMs: 1, lastUpdateMs: 10,
+                                              sessionAttributes: ["o": 1]))
+        manifestStore.store(NRSessionManifest(sessionId: "new", realAgentId: 7, sessionStartMs: 2, lastUpdateMs: 20,
+                                              sessionAttributes: ["pub": "a"],
+                                              privateAttributes: ["priv": "b"]))
+        manifestStore.synchronize()
+
+        let latest = sessionStore.latestSessionAttributes()
+        XCTAssertEqual(latest?.publicAttributes["pub"] as? String, "a")
+        XCTAssertNil(latest?.publicAttributes["priv"])
+        XCTAssertEqual(latest?.privateAttributes["priv"] as? String, "b")
+        XCTAssertNil(latest?.publicAttributes["o"])
+    }
+
+    func testLatestSessionAttributesExcludesTheLiveSession() {
+        manifestStore.store(NRSessionManifest(sessionId: "prev", realAgentId: 7, sessionStartMs: 1, lastUpdateMs: 10,
+                                              sessionAttributes: ["from": "prev"]))
+        manifestStore.synchronize()
+        sessionStore.setSessionAttribute(name: "from", value: "live", isPrivate: false)
+        sessionStore.writeSessionManifest(sessionId: "live", realAgentId: 7, sessionStartMs: 100)
+        manifestStore.synchronize()
+
+        XCTAssertEqual(sessionStore.latestSessionAttributes()?.publicAttributes["from"] as? String, "prev")
+    }
+
+    func testLatestSessionAttributesIsNilWithNoManifests() {
+        XCTAssertNil(sessionStore.latestSessionAttributes())
     }
 
     // MARK: - Replay / fallback ladder
@@ -223,14 +333,14 @@ final class NREventPersistenceControllerTests: XCTestCase {
         XCTAssertNil(sut.reattributeCrashAttributes(forSessionId: "no-such-session"))
     }
 
-    func testReattributeCrashAttributesReturnsNilWhenFlagDisabled() {
+    func testReattributeCrashAttributesWorksWhenFlagDisabled() {
         manifestStore.store(NRSessionManifest(sessionId: "crashed-session", realAgentId: 7, sessionStartMs: 0, lastUpdateMs: 0,
-                                               sessionAttributes: [:]))
+                                               sessionAttributes: ["userId": "abc"]))
         manifestStore.synchronize()
 
         NRMAFlags.disableFeatures(NRMAFeatureFlags.NRFeatureFlag_EventPersistence)
-        XCTAssertNil(sut.reattributeCrashAttributes(forSessionId: "crashed-session"),
-                     "reattribution must be a no-op when the feature flag is disabled")
+        XCTAssertEqual(sut.reattributeCrashAttributes(forSessionId: "crashed-session")?["userId"] as? String, "abc",
+                       "session attributes are persisted regardless of the event-persistence flag")
     }
 
     func testClaimPersistedEventsForCrashSessionIdReturnsOnlyThatSessionsEvents() {

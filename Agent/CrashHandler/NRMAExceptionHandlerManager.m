@@ -61,12 +61,10 @@ static const NSString* NRMAManagerAccessorLock = @"managerLock";
 }
 
 
-+ (void) startHandlerWithLastSessionsAttributes:(NSDictionary*)attributes
-                                  uploadManager:(NRMACrashDataUploader*)uploader {
++ (void) startHandlerWithUploadManager:(NRMACrashDataUploader*)uploader {
     NRMA_updateDiskUsage();
     NRMA_updateModelNumber();
-    [self setManager:[[NRMAExceptionHandlerManager alloc] initWithLastSessionsAttributes:attributes
-                                                                           uploadManager:uploader]];
+    [self setManager:[[NRMAExceptionHandlerManager alloc] initWithUploadManager:uploader]];
     //The following line triggers a memory usage notification.
     [NRMAMemoryVitals memoryUseInMegabytes];
     [[self manager] updateNetworkingStatus];
@@ -74,8 +72,7 @@ static const NSString* NRMAManagerAccessorLock = @"managerLock";
     [[self manager] fireDelayedProcessing];
 }
 
-- (instancetype) initWithLastSessionsAttributes:(NSDictionary*)attributes
-                                  uploadManager:(NRMACrashDataUploader*)uploader {
+- (instancetype) initWithUploadManager:(NRMACrashDataUploader*)uploader {
     self = [super init];
     if (self) {
         self.uploader = uploader;
@@ -110,7 +107,7 @@ static const NSString* NRMAManagerAccessorLock = @"managerLock";
 
             // Check if there are session replay frames for this crashed session
             // If so, retroactively add the hasReplay attribute
-            NSMutableDictionary *modifiedAttributes = attributes ? [attributes mutableCopy] : [NSMutableDictionary new];
+            NSMutableDictionary *modifiedAttributes = [NSMutableDictionary new];
             if ([self hasSessionReplayFrames]) {
                 NRLOG_AGENT_DEBUG(@"Found session replay frames for crashed session - adding hasReplay attribute");
                 modifiedAttributes[kNRMA_RA_hasReplay] = @YES;

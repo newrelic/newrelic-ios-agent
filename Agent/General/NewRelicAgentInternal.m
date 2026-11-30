@@ -41,6 +41,7 @@
 #import "NRMAAppUpgradeMetricGenerator.h"
 #import "NRMAAppInstallMetricGenerator.h"
 #import "NRMAAnalytics.h"
+#import "NRMASAM.h"
 #import "Constants.h"
 #import "NRMABool.h"
 #import "NRMAWKWebViewInstrumentation.h"
@@ -341,10 +342,11 @@ static NewRelicAgentInternal* _sharedInstance;
     // Update old files (no more files in the docs folder)
     [NRMAFileCleanup updateDocFileLocations];
 
-    NRMAExceptionHandlerStartupManager* exceptionHandlerStartupManager = [[NRMAExceptionHandlerStartupManager alloc] init];
+    // Must precede the last-session attribute fetch below and any NRMASAM.
+    [NRMASAM migrateLegacyAttributeFiles];
+    [NRMAAnalytics migrateLegacyAttributeStore];
 
-    // Last session's analytics must be fetched (asynchronously) before instrumentation
-    [exceptionHandlerStartupManager fetchLastSessionsAnalytics];
+    NRMAExceptionHandlerStartupManager* exceptionHandlerStartupManager = [[NRMAExceptionHandlerStartupManager alloc] init];
 
     [self initializeInstrumentation];
 
@@ -617,14 +619,13 @@ static NSString* kNRMAAnalyticsInitializationLock = @"AnalyticsInitializationLoc
 
     // Write this session's manifest as early as possible -- right after analyticsController
     // exists and sessionId/session attributes are set, and before anything below gets a chance
-    // to record an event under this session.
-    if ([NRMAFlags shouldEnableEventPersistence] && self->_agentConfiguration.sessionIdentifier.length > 0) {
+    // to record an event under this session. Session attributes are persisted regardless of
+    // the event-persistence flag.
+    if (self->_agentConfiguration.sessionIdentifier.length > 0) {
         int64_t sessionStartMs = (int64_t)([self.appSessionStartDate timeIntervalSince1970] * 1000.0);
-        NSDictionary *sessionAttributes = [self.analyticsController currentSessionAttributesForPersistence] ?: @{};
-        [[NREventPersistenceController shared] writeSessionManifestWithSessionId:self->_agentConfiguration.sessionIdentifier
-                                                                        realAgentId:NRMA_getAgentId()
-                                                                     sessionStartMs:sessionStartMs
-                                                                  sessionAttributes:sessionAttributes];
+        [[NRSessionStore shared] writeSessionManifestWithSessionId:self->_agentConfiguration.sessionIdentifier
+                                                                  realAgentId:NRMA_getAgentId()
+                                                               sessionStartMs:sessionStartMs];
     }
 
     NRMAReachability* r = [NewRelicInternalUtils reachability];

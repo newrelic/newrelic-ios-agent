@@ -50,6 +50,28 @@ final class NRSessionManifestStore {
         }
     }
 
+    /// The most recently updated manifest, optionally skipping the live session. Used to
+    /// restore the previous session's attributes at launch.
+    func latestManifest(excludingSessionId: String? = nil) -> NRSessionManifest? {
+        queue.sync {
+            let contents = (try? FileManager.default.contentsOfDirectory(at: directoryURL, includingPropertiesForKeys: nil)) ?? []
+            return contents
+                .filter { $0.pathExtension == "json" && $0.deletingPathExtension().lastPathComponent != excludingSessionId }
+                .compactMap { NRSessionManifestStore.readManifest(at: $0) }
+                .max { $0.lastUpdateMs < $1.lastUpdateMs }
+        }
+    }
+
+    /// Removes every manifest. Used by tests.
+    func deleteAll() {
+        queue.sync {
+            let contents = (try? FileManager.default.contentsOfDirectory(at: directoryURL, includingPropertiesForKeys: nil)) ?? []
+            for url in contents where url.pathExtension == "json" {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+    }
+
     func delete(sessionId: String) {
         queue.async { [directoryURL] in
             try? FileManager.default.removeItem(at: directoryURL.appendingPathComponent("\(sessionId).json"))

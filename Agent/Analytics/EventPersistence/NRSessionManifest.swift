@@ -21,14 +21,23 @@ struct NRSessionManifest {
     /// Epoch milliseconds -- refreshed on every harvest tick so a manifest's
     /// own retention can be judged independently of any event referencing it.
     var lastUpdateMs: Int64
-    /// Refreshed on every harvest tick, not just at session start.
+    /// Public (user-set) session attributes.
     var sessionAttributes: [String: Any]
+    /// Private (`NRSession`) attributes, kept apart so a later session restores each to the
+    /// right bucket.
+    var privateAttributes: [String: Any]
+
+    /// Public and private merged the way payloads see them; private wins on a name clash.
+    var allAttributes: [String: Any] {
+        sessionAttributes.merging(privateAttributes) { _, privateValue in privateValue }
+    }
 
     init(sessionId: String,
          realAgentId: UInt64,
          sessionStartMs: Int64,
          lastUpdateMs: Int64,
          sessionAttributes: [String: Any],
+         privateAttributes: [String: Any] = [:],
          schemaVersion: Int = NRSessionManifest.currentSchemaVersion) {
         self.schemaVersion = schemaVersion
         self.sessionId = sessionId
@@ -36,6 +45,7 @@ struct NRSessionManifest {
         self.sessionStartMs = sessionStartMs
         self.lastUpdateMs = lastUpdateMs
         self.sessionAttributes = sessionAttributes
+        self.privateAttributes = privateAttributes
     }
 
     init?(dictionary: [String: Any]) {
@@ -49,6 +59,7 @@ struct NRSessionManifest {
         self.sessionStartMs = sessionStartMsNumber.int64Value
         self.lastUpdateMs = (dictionary["lastUpdateMs"] as? NSNumber)?.int64Value ?? sessionStartMsNumber.int64Value
         self.sessionAttributes = (dictionary["sessionAttributes"] as? [String: Any]) ?? [:]
+        self.privateAttributes = (dictionary["privateAttributes"] as? [String: Any]) ?? [:]
     }
 
     var dictionaryRepresentation: [String: Any] {
@@ -58,7 +69,8 @@ struct NRSessionManifest {
             "realAgentId": realAgentId,
             "sessionStartMs": sessionStartMs,
             "lastUpdateMs": lastUpdateMs,
-            "sessionAttributes": sessionAttributes
+            "sessionAttributes": sessionAttributes,
+            "privateAttributes": privateAttributes
         ]
     }
 }

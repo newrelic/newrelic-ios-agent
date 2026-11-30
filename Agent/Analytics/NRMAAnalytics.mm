@@ -121,40 +121,14 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
             LibLogger::setLogger(std::make_shared<NewRelic::NRMALoggerBridge>(NewRelic::NRMALoggerBridge()));
         }
 
+        // Session attributes are validated by NRMASAM and owned/persisted by NRSessionStore
+        // under both event systems; only events differ.
+        _attributeValidator = [[NRMAAttributeValidator alloc] init];
+        _sessionAttributeManager = [[NRMASAM alloc] initWithAttributeValidator:_attributeValidator];
+
         // Handle New Event System NRMAnalytics Constructor
         if([NRMAFlags shouldEnableNewEventSystem]){
             _eventManager = [[NRMAEventManager alloc] init];
-            _attributeValidator = [[NRMAAttributeValidator alloc] init];
-            _sessionAttributeManager = [[NRMASAM alloc] initWithAttributeValidator:_attributeValidator];
-
-            NSString* attributes = [self sessionAttributeJSONString];
-            if (attributes != nil && [attributes length] > 0) {
-                NSDictionary* dictionary = [NRMAJSON JSONObjectWithData:[attributes dataUsingEncoding:NSUTF8StringEncoding]
-                                                                  options:0
-                                                                    error:nil];
-                if (dictionary[kNRMA_RA_upgradeFrom]) {
-                    [_sessionAttributeManager removeNRSessionAttributeNamed:kNRMA_RA_upgradeFrom];
-                }
-                if (dictionary[@(kNRMASecureUDIDIsNilNotification.UTF8String)]) {
-                    [_sessionAttributeManager removeNRSessionAttributeNamed:kNRMASecureUDIDIsNilNotification];
-
-                }
-                if (dictionary[@(kNRMADeviceChangedAttribute.UTF8String)]) {
-                    [_sessionAttributeManager removeNRSessionAttributeNamed:kNRMADeviceChangedAttribute];
-                }
-                if (dictionary[kNRMA_RA_install]) {
-                    [_sessionAttributeManager removeNRSessionAttributeNamed:kNRMA_RA_install];
-                }
-                if (dictionary[kNRMA_RA_hasReplay]) {
-                    [_sessionAttributeManager removeNRSessionAttributeNamed:kNRMA_RA_hasReplay];
-                }
-
-                //session duration is only valid for one session. This metric should be removed
-                //after the persistent attributes are loaded.
-                if (dictionary[kNRMA_RA_sessionDuration]) {
-                    [_sessionAttributeManager removeNRSessionAttributeNamed:kNRMA_RA_sessionDuration];
-                }
-            }
         }
         // Use old Event system
         else {
@@ -166,37 +140,33 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
             NSString* documentDirURL = [NewRelicInternalUtils getStorePath];
             _analyticsController = std::make_shared<NewRelic::AnalyticsController>(sessionStartTime,documentDirURL.UTF8String, [NRMAAnalytics attributeDupStore]);
             NewRelic::EventManager::setPersistenceBridge(std::make_shared<NewRelic::NRMAEventPersistenceBridge>(NewRelic::NRMAEventPersistenceBridge()));
-            //__kNRMA_RA_upgradeFrom and __kNRMA_RA_install are only valid for one session
-            //and will be set shortly after the initialization of NRMAAnalytics.
-            //They can be removed now and it shouldn't interfere with the generation
-            //of these attributes if it should occur.
-            NSString* attributes = [self sessionAttributeJSONString];
-            if (attributes != nil && [attributes length] > 0) {
-                NSDictionary* dictionary = [NRMAJSON JSONObjectWithData:[attributes dataUsingEncoding:NSUTF8StringEncoding]
-                                                                  options:0
-                                                                    error:nil];
-                if (dictionary[kNRMA_RA_upgradeFrom]) {
-                    _analyticsController->removeSessionAttribute([kNRMA_RA_upgradeFrom UTF8String]);
-                }
-                if (dictionary[@(kNRMASecureUDIDIsNilNotification.UTF8String)]) {
-                    _analyticsController->removeSessionAttribute(kNRMASecureUDIDIsNilNotification.UTF8String);
-                }
-                if (dictionary[@(kNRMADeviceChangedAttribute.UTF8String)]) {
-                    _analyticsController->removeSessionAttribute(kNRMADeviceChangedAttribute.UTF8String);
-                }
-                if (dictionary[kNRMA_RA_install]) {
-                    _analyticsController->removeSessionAttribute([kNRMA_RA_install UTF8String]);
-                }
+        }
 
-                //session duration is only valid for one session. This metric should be removed
-                //after the persistent attributes are loaded.
-                if (dictionary[kNRMA_RA_sessionDuration]) {
-                    _analyticsController->removeSessionAttribute([kNRMA_RA_sessionDuration UTF8String]);
-                }
-                if (dictionary[kNRMA_RA_hasReplay]) {
-                    _analyticsController->removeSessionAttribute([kNRMA_RA_hasReplay UTF8String]);
-                }
-            }
+        //__kNRMA_RA_upgradeFrom and __kNRMA_RA_install are only valid for one session
+        //and will be set shortly after the initialization of NRMAAnalytics.
+        //They can be removed now and it shouldn't interfere with the generation
+        //of these attributes if it should occur.
+        NSDictionary* dictionary = [_sessionAttributeManager currentSessionAttributes];
+        if (dictionary[kNRMA_RA_upgradeFrom]) {
+            [_sessionAttributeManager removeNRSessionAttributeNamed:kNRMA_RA_upgradeFrom];
+        }
+        if (dictionary[@(kNRMASecureUDIDIsNilNotification.UTF8String)]) {
+            [_sessionAttributeManager removeNRSessionAttributeNamed:kNRMASecureUDIDIsNilNotification];
+        }
+        if (dictionary[@(kNRMADeviceChangedAttribute.UTF8String)]) {
+            [_sessionAttributeManager removeNRSessionAttributeNamed:kNRMADeviceChangedAttribute];
+        }
+        if (dictionary[kNRMA_RA_install]) {
+            [_sessionAttributeManager removeNRSessionAttributeNamed:kNRMA_RA_install];
+        }
+        if (dictionary[kNRMA_RA_hasReplay]) {
+            [_sessionAttributeManager removeNRSessionAttributeNamed:kNRMA_RA_hasReplay];
+        }
+
+        //session duration is only valid for one session. This metric should be removed
+        //after the persistent attributes are loaded.
+        if (dictionary[kNRMA_RA_sessionDuration]) {
+            [_sessionAttributeManager removeNRSessionAttributeNamed:kNRMA_RA_sessionDuration];
         }
         // SessionStartTime is passed in as milliseconds. In the agent, when used,
         // the NSDate time interval is multiplied by 1000 to get milliseconds.
@@ -537,212 +507,36 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
 }
 
 - (BOOL) setLastInteraction:(NSString*)name {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        return [_sessionAttributeManager setLastInteraction:name];
-    } else {
-        return [self setNRSessionAttribute:kNRMA_RA_lastInteraction
-                                     value:name];
-    }
+    return [_sessionAttributeManager setLastInteraction:name];
 }
 
 - (BOOL) setNRSessionAttribute:(NSString*)name value:(id)value {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        return [_sessionAttributeManager setNRSessionAttribute:name value:value];
-    } else {
-        try {
-            if ([value isKindOfClass:[NSNumber class]]) {
-                NSNumber* number = (NSNumber*)value;
-                if ([NewRelicInternalUtils isFloat:number]) {
-                    auto attribute = NewRelic::Attribute<float>::createAttribute([name UTF8String],
-                                                                                 [](const char* name_str) {
-                        return strlen(name_str) > 0;
-                    },
-                                                                                 [number floatValue],
-                                                                                 [](float num) {
-                        return true;
-                    });
-                    
-                    return _analyticsController->addNRAttribute(attribute);
-                }
-                if ([NewRelicInternalUtils isInteger:number]) {
-                    auto attribute = NewRelic::Attribute<long long>::createAttribute([name UTF8String],
-                                                                                     [](const char* name_str) {
-                        return strlen(name_str) > 0;
-                    },
-                                                                                     [number longLongValue],
-                                                                                     [](long long num) {
-                        return true;
-                    });
-                    return _analyticsController->addNRAttribute(attribute);
-                }
-                return NO;
-            } else if ([value isKindOfClass:[NSString class]]) {
-                NSString* string = (NSString*)value;
-                auto attribute = NewRelic::Attribute<const char*>::createAttribute([name UTF8String], [](const char* name_str) {
-                    return strlen(name_str) > 0;
-                }, [string UTF8String], [](const char* value_str) {
-                    return strlen(value_str) > 0;
-                });
-                return _analyticsController->addNRAttribute(attribute);
-            } else if([value isKindOfClass:[NRMABool class]]) {
-                auto attribute = NewRelic::Attribute<bool>::createAttribute([name UTF8String],
-                                                                            [](const char* name_str) {return strlen(name_str) > 0;},
-                                                                            ((NRMABool*)value).value,
-                                                                            [](bool) { return true;});
-                return _analyticsController->addNRAttribute(attribute);
-            } else {
-                NRLOG_AGENT_VERBOSE(@"Session attribute \'value\' must be either an NSString* or NSNumber*");
-                return NO;
-            }
-        } catch (std::exception& error) {
-            NRLOG_AGENT_VERBOSE(@"failed to add NR session attribute, \'%@\' : %s",name, error.what());
-            return NO;
-        } catch (...) {
-            NRLOG_AGENT_VERBOSE(@"failed to add NR session attribute.");
-            return NO;
-            
-        }
-    }
+    return [_sessionAttributeManager setNRSessionAttribute:name value:value];
 }
 
 - (BOOL) setSessionAttribute:(NSString*)name value:(id)value persistent:(BOOL)isPersistent {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        // All values are persisted
-        return [_sessionAttributeManager setSessionAttribute:name value:value];
-    } else {
-        try {
-            if ([value isKindOfClass:[NSNumber class]]) {
-                NSNumber* number = (NSNumber*)value;
-                //objcType returns a char*, but all primitives are denoted by a single character
-                if([NewRelicInternalUtils isInteger:number]) {
-                    return _analyticsController->addSessionAttribute([name UTF8String], [number longLongValue], (bool)isPersistent);
-                }
-                if([NewRelicInternalUtils isFloat:number]) {
-                    return _analyticsController->addSessionAttribute([name UTF8String], [number doubleValue], (bool)isPersistent);
-                }
-                if ([NewRelicInternalUtils isBool:number]) {
-                    return _analyticsController->addSessionAttribute([name UTF8String], (bool)[number boolValue], (bool)isPersistent);
-                }
-                return NO;
-            } else if ([value isKindOfClass:[NSString class]]) {
-                NSString* string = (NSString*)value;
-                return _analyticsController->addSessionAttribute([name UTF8String], [string UTF8String],(bool)isPersistent);
-            } else if([value isKindOfClass:[NRMABool class]]) {
-                auto attribute = NewRelic::Attribute<bool>::createAttribute([name UTF8String],
-                                                                            [](const char* name_str) {return strlen(name_str) > 0;},
-                                                                            ((NRMABool*)value).value,
-                                                                            [](bool) { return true;});
-                return _analyticsController->addNRAttribute(attribute);
-            } else {
-                if (name == kNRMA_Attrib_userId && !value ) {
-                    NRLOG_AGENT_VERBOSE(@"Successfully set userId to nil");
-                    return YES;
-
-                }else {
-                    NRLOG_AGENT_ERROR(@"Session attribute \'value\' must be either an NSString* or NSNumber*");
-                }
-                return NO;
-            }
-        } catch (std::exception& error) {
-            NRLOG_AGENT_ERROR(@"failed to add session attribute: \'%@\': %s",name ,error.what());
-            return NO;
-        } catch (...) {
-            NRLOG_AGENT_ERROR(@"failed to add session attribute.");
-            return NO;
-            
-        }
-    }
+    // All values are persisted.
+    return [_sessionAttributeManager setSessionAttribute:name value:value];
 }
 
 - (BOOL) setSessionAttribute:(NSString*)name value:(id)value {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        return [_sessionAttributeManager setSessionAttribute:name value:value];
-    } else {
-        try {
-            if ([value isKindOfClass:[NSNumber class]]) {
-                NSNumber* number = (NSNumber*)value;
-                if([NewRelicInternalUtils isInteger:number]) {
-                    return _analyticsController->addSessionAttribute([name UTF8String], [number longLongValue]);
-                }
-                if([NewRelicInternalUtils isFloat:number]) {
-                    return _analyticsController->addSessionAttribute([name UTF8String], [number doubleValue]);
-                }
-                if ([NewRelicInternalUtils isBool:number]) {
-                    return _analyticsController->addSessionAttribute([name UTF8String], (bool)[number boolValue]);
-                }
-                return NO;
-            } else if ([value isKindOfClass:[NSString class]]) {
-                NSString* string = (NSString*)value;
-                return _analyticsController->addSessionAttribute([name UTF8String], [string UTF8String]);
-            } else if([value isKindOfClass:[NRMABool class]]) {
-                auto attribute = NewRelic::Attribute<bool>::createAttribute([name UTF8String],
-                                                                            [](const char* name_str) {return strlen(name_str) > 0;},
-                                                                            ((NRMABool*)value).value,
-                                                                            [](bool) { return true;});
-                return _analyticsController->addNRAttribute(attribute);
-            } else {
-                NRLOG_AGENT_ERROR(@"Session attribute \'value\' must be either an NSString* or NSNumber*");
-                return NO;
-            }
-        } catch (std::exception& error) {
-            NRLOG_AGENT_ERROR(@"failed to add session attribute: \'%@\': %s",name ,error.what());
-            return NO;
-        } catch (...) {
-            NRLOG_AGENT_ERROR(@"failed to add session attribute.");
-            return NO;
-            
-        }
-    }
+    return [_sessionAttributeManager setSessionAttribute:name value:value];
 }
 
 - (BOOL) setUserId:(NSString *)userId {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        return [_sessionAttributeManager setUserId:userId];
-    } else {
-        return [self setSessionAttribute:kNRMA_Attrib_userId
-                                   value:userId
-                              persistent:YES];
-    }
+    return [_sessionAttributeManager setUserId:userId];
 }
 
 - (BOOL) removeSessionAttributeNamed:(NSString*)name {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        return [_sessionAttributeManager removeSessionAttributeNamed:name];
-    } else {
-        try {
-            return _analyticsController->removeSessionAttribute(name.UTF8String);
-        } catch (std::exception& e) {
-            NRLOG_AGENT_ERROR(@"Failed to remove attribute: %s",e.what());
-            return NO;
-        } catch (...) {
-            NRLOG_AGENT_ERROR(@"Failed to remove attribute.");
-            return NO;
-        }
-    }
+    return [_sessionAttributeManager removeSessionAttributeNamed:name];
 }
 
 - (BOOL) removeNRSessionAttributeNamed:(NSString*)name {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        return [_sessionAttributeManager removeNRSessionAttributeNamed:name];
-    }
-    return false;
+    return [_sessionAttributeManager removeNRSessionAttributeNamed:name];
 }
 
 - (BOOL) removeAllSessionAttributes {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        return [_sessionAttributeManager removeAllSessionAttributes];
-    } else {
-        try {
-            return _analyticsController->clearSessionAttributes();
-        } catch (std::exception& e) {
-            NRLOG_AGENT_ERROR(@"Failed to remove all attributes: %s",e.what());
-            return NO;
-        } catch (...) {
-            NRLOG_AGENT_ERROR(@"Failed to remove all attributes.");
-            return NO;
-            
-        }
-    }
+    return [_sessionAttributeManager removeAllSessionAttributes];
 }
 
 - (BOOL) addEventNamed:(NSString*)name withAttributes:(NSDictionary*)attributes {
@@ -1017,33 +811,12 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
     return false;
 }
 
-- (BOOL) incrementSessionAttribute:(NSString*)name value:(NSNumber*)number
-{
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        return [_sessionAttributeManager incrementSessionAttribute:name value:number];
-    } else {
-        if ([NewRelicInternalUtils isInteger:number]) {
-            return _analyticsController->incrementSessionAttribute([name UTF8String], (unsigned long long)[number longLongValue]); //has internal exception handling
-        } else if ([NewRelicInternalUtils isFloat:number]) {
-            return _analyticsController->incrementSessionAttribute([name UTF8String], [number doubleValue]); //has internal exception handling
-        } else {
-            return NO;
-        }
-    }
+- (BOOL) incrementSessionAttribute:(NSString*)name value:(NSNumber*)number {
+    return [_sessionAttributeManager incrementSessionAttribute:name value:number];
 }
 
 - (BOOL) incrementSessionAttribute:(NSString*)name value:(NSNumber*)number persistent:(BOOL)persistent {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        return [_sessionAttributeManager incrementSessionAttribute:name value:number];
-    } else {
-        if ([NewRelicInternalUtils isInteger:number]) {
-            return _analyticsController->incrementSessionAttribute([name UTF8String], (unsigned long long)[number longLongValue],(bool)persistent); //has internal exception handling.
-        } else if ([NewRelicInternalUtils isFloat:number]) {
-            return _analyticsController->incrementSessionAttribute([name UTF8String], [number doubleValue],(bool)persistent); //has internal exception handling.
-        } else {
-            return NO;
-        }
-    }
+    return [_sessionAttributeManager incrementSessionAttribute:name value:number];
 }
 
 - (NSString*) analyticsJSONString {
@@ -1066,65 +839,36 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
 }
 
 - (NSString*) sessionAttributeJSONString {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        return [_sessionAttributeManager sessionAttributeJSONString];
-    } else {
-        try {
-            auto attributes = _analyticsController->getSessionAttributeJSON();
-            std::stringstream stream;
-            stream <<std::setprecision(13)<<*attributes;
-            return [NSString stringWithUTF8String:stream.str().c_str()];
-        } catch (std::exception& e) {
-            NRLOG_AGENT_VERBOSE(@"Failed to generate attributes json: %s",e.what());
-        } catch (...) {
-            NRLOG_AGENT_VERBOSE(@ "Failed to generate attributes json.");
-        }
-        return nil;
-    }
+    return [_sessionAttributeManager sessionAttributeJSONString];
 }
 
-- (NSDictionary*) currentSessionAttributesForPersistence {
-    if ([NRMAFlags shouldEnableNewEventSystem]) {
-        return [_sessionAttributeManager currentSessionAttributes] ?: @{};
-    }
+
+// One-time upgrade path for the old (non-NewEventSystem) analytics: session attributes used to
+// be duplicated into the C++ attribute store. Import the last session from it, keyed by the
+// sessionId it recorded, then clear it. Call once at startup, before NRMASAM is created.
++ (void) migrateLegacyAttributeStore {
     try {
-        auto attributes = _analyticsController->getSessionAttributeJSON();
+        auto attributes = AnalyticsController::fetchDuplicatedAttributes([self attributeDupStore], false);
         std::stringstream stream;
         stream << std::setprecision(13) << *attributes;
         NSString *jsonString = [NSString stringWithUTF8String:stream.str().c_str()];
-        NSDictionary *parsed = [NRMAJSON JSONObjectWithData:[jsonString dataUsingEncoding:NSUTF8StringEncoding]
-                                                      options:0
-                                                        error:nil];
-        return [parsed isKindOfClass:[NSDictionary class]] ? parsed : @{};
-    } catch (std::exception& e) {
-        NRLOG_AGENT_VERBOSE(@"Failed to generate session attributes for persistence: %s", e.what());
-    } catch (...) {
-        NRLOG_AGENT_VERBOSE(@"Failed to generate session attributes for persistence.");
-    }
-    return @{};
-}
-
-+ (NSString*) getLastSessionsAttributes {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        return [NRMASAM getLastSessionsAttributes];
-    } else {
-        
-        try {
-            auto attributes = AnalyticsController::fetchDuplicatedAttributes([self attributeDupStore], YES);
-            std::stringstream stream;
-            stream << std::setprecision(13)<< *attributes;
-            
-            NSString* jsonString = [NSString stringWithUTF8String:stream.str().c_str()];
-            if (!jsonString.length) {
-                return nil;
+        if (jsonString.length > 0) {
+            NSDictionary *dictionary = [NRMAJSON JSONObjectWithData:[jsonString dataUsingEncoding:NSUTF8StringEncoding]
+                                                            options:0
+                                                              error:nil];
+            NSString *sessionId = [dictionary isKindOfClass:[NSDictionary class]] ? dictionary[@"sessionId"] : nil;
+            if ([sessionId isKindOfClass:[NSString class]] && sessionId.length > 0) {
+                [[NRSessionStore shared] importLegacySessionWithSessionId:sessionId
+                                                             lastUpdateMs:(int64_t)([[NSDate date] timeIntervalSince1970] * 1000.0)
+                                                        sessionAttributes:dictionary
+                                                        privateAttributes:@{}];
             }
-            return jsonString;
-        } catch (std::exception& e) {
-            NRLOG_AGENT_VERBOSE(@"failed to generate session attribute json: %s", e.what());
-        } catch (...) {
-            NRLOG_AGENT_VERBOSE(@"failed to generate session attribute json.");
         }
-        return nil;
+        [self clearDuplicationStores];
+    } catch (std::exception& e) {
+        NRLOG_AGENT_VERBOSE(@"Failed to migrate legacy attribute store: %s", e.what());
+    } catch (...) {
+        NRLOG_AGENT_VERBOSE(@"Failed to migrate legacy attribute store.");
     }
 }
 
@@ -1141,13 +885,12 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
 
 
 - (void) clearLastSessionsAnalytics {
+    [_sessionAttributeManager removeAllSessionAttributes];
     if([NRMAFlags shouldEnableNewEventSystem]){
-        [_sessionAttributeManager removeAllSessionAttributes];
         [_eventManager empty];
         [_eventManager resetTimestamp];
     } else {
         try {
-            _analyticsController->clearAttributesDuplicationStore();
             _analyticsController->resetEventTimestamp();
         } catch (std::exception& e) {
             NRLOG_AGENT_VERBOSE(@"Failed to clear last sessions' analytcs, %s",e.what());
@@ -1218,14 +961,13 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
         [self handleHarvest];
     }
 
-    if ([NRMAFlags shouldEnableEventPersistence]) {
-        [[NREventPersistenceController shared] performRetentionSweepWithNowMs:(int64_t)currentTimeMs];
-        NSString *sessionId = [[NewRelicAgentInternal sharedInstance] currentSessionId];
-        if (sessionId.length > 0) {
-            [[NREventPersistenceController shared] refreshSessionManifestWithSessionId:sessionId
-                                                                                   nowMs:(int64_t)currentTimeMs
-                                                                      sessionAttributes:[self currentSessionAttributesForPersistence]];
-        }
+    // Event retention is gated on the flag inside the controller; session manifests are
+    // refreshed and swept regardless.
+    [[NREventPersistenceController shared] performRetentionSweepWithNowMs:(int64_t)currentTimeMs];
+    NSString *sessionId = [[NewRelicAgentInternal sharedInstance] currentSessionId];
+    if (sessionId.length > 0) {
+        [[NRSessionStore shared] refreshSessionManifestWithSessionId:sessionId
+                                                               nowMs:(int64_t)currentTimeMs];
     }
 }
 

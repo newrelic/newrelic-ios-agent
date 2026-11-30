@@ -8,8 +8,9 @@
 import Foundation
 @_implementationOnly import NewRelicPrivate
 
-/// Coordinates the two event-persistence stores (`NRFileEventStore`,
-/// `NRSessionManifestStore`): write, recovery, confirmation, and retention.
+/// Coordinates event persistence (`NRFileEventStore`): write, recovery, confirmation, and
+/// retention. Session attributes live in `NRSessionStore` and are persisted regardless of the
+/// event-persistence flag; this controller only reads them to attribute recovered events.
 @objcMembers
 public class NREventPersistenceController: NSObject {
 
@@ -18,12 +19,11 @@ public class NREventPersistenceController: NSObject {
     /// Hard retention cap, in milliseconds -- 7 days.
     static let defaultRetentionMs: Int64 = 7 * 24 * 60 * 60 * 1000
 
-    /// Hard count caps, oldest-evicted first.
+    /// Hard count cap, oldest-evicted first.
     static let defaultMaxEventCount: Int = 1000
-    static let defaultMaxSessionManifestCount: Int = 32
 
     private let eventStore: NRFileEventStore
-    private let manifestStore: NRSessionManifestStore
+    private let sessionStore: NRSessionStore
 
     // UUIDs staged for an outgoing harvest, dropped only once that harvest succeeds.
     private var pendingConfirmationUUIDs: Set<String> = []
@@ -31,14 +31,14 @@ public class NREventPersistenceController: NSObject {
 
     public override convenience init() {
         self.init(eventStore: NRFileEventStore(storePath: NewRelicInternalUtils.getStorePath()),
-                   manifestStore: NRSessionManifestStore(storePath: NewRelicInternalUtils.getStorePath()))
+                   sessionStore: NRSessionStore.shared)
     }
 
     /// Testable entry point -- lets tests inject stores rooted at a temp
     /// directory instead of the real one.
-    init(eventStore: NRFileEventStore, manifestStore: NRSessionManifestStore) {
+    init(eventStore: NRFileEventStore, sessionStore: NRSessionStore) {
         self.eventStore = eventStore
-        self.manifestStore = manifestStore
+        self.sessionStore = sessionStore
         super.init()
     }
 
@@ -69,33 +69,6 @@ public class NREventPersistenceController: NSObject {
     public func discardPersistedEvent(eventUUID: String) {
         guard NRMAFlags.shouldEnableEventPersistence() else { return }
         eventStore.delete(eventUUIDs: [eventUUID])
-    }
-
-    // MARK: - Session manifest
-
-    /// Writes a fresh manifest at session start.
-    @objc(writeSessionManifestWithSessionId:realAgentId:sessionStartMs:sessionAttributes:)
-    public func writeSessionManifest(sessionId: String,
-                                      realAgentId: UInt64,
-                                      sessionStartMs: Int64,
-                                      sessionAttributes: [String: Any]) {
-        guard NRMAFlags.shouldEnableEventPersistence() else { return }
-        let manifest = NRSessionManifest(sessionId: sessionId,
-                                          realAgentId: realAgentId,
-                                          sessionStartMs: sessionStartMs,
-                                          lastUpdateMs: sessionStartMs,
-                                          sessionAttributes: sessionAttributes)
-        manifestStore.store(manifest)
-    }
-
-    /// Bumps `lastUpdateMs` and re-syncs `sessionAttributes` on each harvest tick.
-    @objc(refreshSessionManifestWithSessionId:nowMs:sessionAttributes:)
-    public func refreshSessionManifest(sessionId: String, nowMs: Int64, sessionAttributes: [String: Any]) {
-        guard NRMAFlags.shouldEnableEventPersistence() else { return }
-        guard var manifest = manifestStore.manifest(forSessionId: sessionId) else { return }
-        manifest.lastUpdateMs = nowMs
-        manifest.sessionAttributes = sessionAttributes
-        manifestStore.store(manifest)
     }
 
     // MARK: - Replay
@@ -140,28 +113,28 @@ public class NREventPersistenceController: NSObject {
     /// Manifest found -> its sessionAttributes. Missing/corrupt -> empty (graceful
     /// degradation; the record's own fields still ship, never dropped).
     private func resolveAttributes(for record: NREventRecord) -> [String: Any] {
-        guard let manifest = manifestStore.manifest(forSessionId: record.sessionId) else {
+        guard let attributes = sessionStore.attributes(forSessionId: record.sessionId) else {
             NRMASupportMetricHelper.enqueueEventPersistenceManifestMissingMetric()
             return [:]
         }
         NRMASupportMetricHelper.enqueueEventPersistenceReattributedMetric()
-        return manifest.sessionAttributes
+        return attributes
     }
 
     // MARK: - Crash path
 
-    /// Resolves a crash's true session's attributes from its manifest, for when the crash's
-    /// authoritative sessionId doesn't match whatever "last session" attributes were read at
-    /// next launch. Returns nil if no manifest is found -- caller falls back to dropping.
+    /// Resolves a crash's true session's attributes from its manifest. Independent of the
+    /// event-persistence flag (attributes are always persisted); the support metrics are only
+    /// emitted when it's on. Returns nil if no manifest is found.
     @objc(reattributeCrashAttributesForSessionId:)
     public func reattributeCrashAttributes(forSessionId crashSessionId: String) -> [String: Any]? {
-        guard NRMAFlags.shouldEnableEventPersistence() else { return nil }
-        guard let manifest = manifestStore.manifest(forSessionId: crashSessionId) else {
-            NRMASupportMetricHelper.enqueueEventPersistenceManifestMissingMetric()
+        let eventPersistenceOn = NRMAFlags.shouldEnableEventPersistence()
+        guard let attributes = sessionStore.attributes(forSessionId: crashSessionId) else {
+            if eventPersistenceOn { NRMASupportMetricHelper.enqueueEventPersistenceManifestMissingMetric() }
             return nil
         }
-        NRMASupportMetricHelper.enqueueEventPersistenceReattributedMetric()
-        return manifest.sessionAttributes
+        if eventPersistenceOn { NRMASupportMetricHelper.enqueueEventPersistenceReattributedMetric() }
+        return attributes
     }
 
     /// Fetches and deletes every persisted event for `sessionId`, for attaching to a crash report.
@@ -215,16 +188,18 @@ public class NREventPersistenceController: NSObject {
 
     // MARK: - Retention
 
-    /// 7-day age cap plus count cap on both stores.
+    /// 7-day age cap plus count cap on events (when the flag is on) and on session manifests
+    /// (always -- they're persisted regardless of the flag). Manifests of sessions that still
+    /// have persisted events are kept.
     @objc(performRetentionSweepWithNowMs:)
     public func performRetentionSweep(nowMs: Int64) {
-        eventStore.evictRecords(olderThanMs: NREventPersistenceController.defaultRetentionMs,
-                                 nowMs: nowMs,
-                                 maxCount: NREventPersistenceController.defaultMaxEventCount)
-        let liveSessionIds = Set(eventStore.fetchAll().map { $0.sessionId })
-        manifestStore.evictManifests(olderThanMs: NREventPersistenceController.defaultRetentionMs,
-                                      nowMs: nowMs,
-                                      liveSessionIds: liveSessionIds,
-                                      maxCount: NREventPersistenceController.defaultMaxSessionManifestCount)
+        var sessionsWithEvents = Set<String>()
+        if NRMAFlags.shouldEnableEventPersistence() {
+            eventStore.evictRecords(olderThanMs: NREventPersistenceController.defaultRetentionMs,
+                                     nowMs: nowMs,
+                                     maxCount: NREventPersistenceController.defaultMaxEventCount)
+            sessionsWithEvents = Set(eventStore.fetchAll().map { $0.sessionId })
+        }
+        sessionStore.evictManifests(nowMs: nowMs, protectedSessionIds: sessionsWithEvents)
     }
 }

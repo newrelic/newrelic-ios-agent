@@ -14,17 +14,11 @@
 #import "Constants.h"
 #import "NRMAAnalytics.h"
 #import "NRMAJSON.h"
+#import <NewRelic/NewRelic-Swift.h>
 
-@interface NRMASAM ()
-@end
-
+// Validates session attributes and delegates storage to NRSessionStore, which owns the live
+// attributes (and persists them) -- there is deliberately no copy of them here.
 @implementation NRMASAM {
-    NSMutableDictionary<NSString*, id> *attributeDict;
-    NSMutableDictionary<NSString*, id> *privateAttributeDict;
-    
-    PersistentEventStore * _attributePersistentStore;
-    PersistentEventStore * _privateAttributePersistentStore;
-
     __nullable id<AttributeValidatorProtocol> attributeValidator;
 }
 
@@ -33,29 +27,14 @@
     if (self) {
         attributeValidator = validator;
 
-        _attributePersistentStore = [[PersistentEventStore alloc] initWithFilename:[NRMASAM attributeFilePath] andMinimumDelay:.025];
-        
-        _privateAttributePersistentStore = [[PersistentEventStore alloc] initWithFilename:[NRMASAM privateAttributeFilePath] andMinimumDelay:.025];
-
-        // Load public attributes from file.
-        NSDictionary *lastSessionAttributes = [PersistentEventStore getLastSessionEventsFromFilename:[NRMASAM attributeFilePath]];
-        attributeDict = [[NSMutableDictionary alloc] init];
-        if (lastSessionAttributes != nil) {
-            for(NSString* key in [lastSessionAttributes allKeys]) {
-                [self setAttribute:key value:[lastSessionAttributes valueForKey:key]];
-            }
+        // Restore the previous session's attributes from its manifest.
+        NRPersistedSessionAttributes *persisted = [[NRSessionStore shared] latestSessionAttributes];
+        for (NSString *key in persisted.publicAttributes) {
+            [self setAttribute:key value:persisted.publicAttributes[key]];
         }
-
-        // Load private attributes from file.
-        NSDictionary *lastSessionPrivateAttributes = [PersistentEventStore getLastSessionEventsFromFilename:[NRMASAM privateAttributeFilePath]];
-        privateAttributeDict = [[NSMutableDictionary alloc] init];
-        
-        if (lastSessionPrivateAttributes != nil) {
-            for(NSString* key in [lastSessionPrivateAttributes allKeys]) {
-                [self setNRSessionAttribute:key value:[lastSessionPrivateAttributes valueForKey:key]];
-            }
+        for (NSString *key in persisted.privateAttributes) {
+            [self setNRSessionAttribute:key value:persisted.privateAttributes[key]];
         }
-        
     }
     return self;
 }
@@ -70,9 +49,11 @@
         value = @(([(NRMABool*) value value]));
     }
 
-    @synchronized (privateAttributeDict) {
-        [privateAttributeDict setValue:value forKey:name];
-        [_privateAttributePersistentStore setObject:value forKey:name];
+    // Mirrors NSMutableDictionary semantics: a nil value removes the key.
+    if (value == nil) {
+        [[NRSessionStore shared] removeSessionAttributeNamed:name isPrivate:YES];
+    } else {
+        [[NRSessionStore shared] setSessionAttributeNamed:name value:value isPrivate:YES];
     }
     return YES;
 }
@@ -82,35 +63,12 @@
 }
 
 -  (BOOL) setAttribute:(NSString*)name value:(id)value {
-    if ([self checkAttribute:name value:value]){
-        return YES;
-    }
-    return NO;
-}
-
--  (BOOL) checkAttribute:(NSString*)name value:(id)value {
-    BOOL validAttribute = [attributeValidator nameValidator:name];
-
     // We allow userId to be nil, so skip value validation in that case to prevent errant log.
-    BOOL validValue = NO;
-    if ([name isEqualToString: kNRMA_Attrib_userId] && !value ) {
-        validValue = YES;
-    }
-    else {
-        validValue = [attributeValidator valueValidator:value];
-    }
-
-
-    if ([name isEqualToString: kNRMA_Attrib_userId] && !value ) {
+    if ([name isEqualToString: kNRMA_Attrib_userId] && !value) {
         NRLOG_AGENT_VERBOSE(@"Successfully set userId to nil");
         return YES;
     }
-    if (!(validAttribute && validValue)) {
-        NRLOG_AGENT_VERBOSE(@"Failed to create attribute named %@", name);
-        return NO;
-    }
-    if (attributeDict.count >= kNRMA_Attrib_Max_Number_Attributes) {
-        NRLOG_AGENT_VERBOSE(@"Unable to add attribute %@, the max attribute limit (128) is reached", name);
+    if (![self isValidAttributeName:name value:value]) {
         return NO;
     }
 
@@ -118,12 +76,28 @@
         value = @(([(NRMABool*) value value]));
     }
 
-    @synchronized (attributeDict) {
-        [attributeDict setValue:value forKey:name];
-        [_attributePersistentStore setObject:value forKey:name];
+    if (![self storePublicAttribute:name transform:^id(id existing) { return value; }]) {
+        return NO;
     }
-
     return YES;
+}
+
+- (BOOL) isValidAttributeName:(NSString*)name value:(id)value {
+    BOOL validAttribute = [attributeValidator nameValidator:name];
+    BOOL validValue = [attributeValidator valueValidator:value];
+    if (!(validAttribute && validValue)) {
+        NRLOG_AGENT_VERBOSE(@"Failed to create attribute named %@", name);
+        return NO;
+    }
+    return YES;
+}
+
+// Atomic read-modify-write of a public attribute; refuses a *new* attribute at the limit.
+- (BOOL) storePublicAttribute:(NSString*)name transform:(id (NS_NOESCAPE ^)(id _Nullable existing))transform {
+    BOOL stored = [[NRSessionStore shared] updatePublicAttributeNamed:name
+                                                             maxCount:kNRMA_Attrib_Max_Number_Attributes
+                                                            transform:transform];
+    return stored;
 }
 
 - (BOOL) setUserId:(NSString *)userId {
@@ -131,111 +105,60 @@
 }
 
 - (BOOL) removeSessionAttributeNamed:(NSString*)name {
-    @synchronized (attributeDict) {
-        id value = [attributeDict objectForKey:name];
-
-        if (value) {
-            [attributeDict removeObjectForKey:name];
-            [_attributePersistentStore removeObjectForKey:name];
-            return YES;
-        }
-        else {
-            NRLOG_AGENT_VERBOSE(@"Failed to remove Session Attribute - it does not exist.");
-
-            return NO;
-        }
+    if ([[NRSessionStore shared] removeSessionAttributeNamed:name isPrivate:NO]) {
+        return YES;
     }
+    NRLOG_AGENT_VERBOSE(@"Failed to remove Session Attribute - it does not exist.");
+    return NO;
 }
 
 - (BOOL) removeNRSessionAttributeNamed:(NSString*)name {
-    @synchronized (privateAttributeDict) {
-        id value = [privateAttributeDict objectForKey:name];
-
-        if (value) {
-            [privateAttributeDict removeObjectForKey:name];
-            [_privateAttributePersistentStore removeObjectForKey:name];
-            return YES;
-        }
-        else {
-            NRLOG_AGENT_VERBOSE(@"Failed to remove Session Attribute - it does not exist.");
-
-            return NO;
-        }
+    if ([[NRSessionStore shared] removeSessionAttributeNamed:name isPrivate:YES]) {
+        return YES;
     }
+    NRLOG_AGENT_VERBOSE(@"Failed to remove Session Attribute - it does not exist.");
+    return NO;
 }
 
 - (BOOL) removeAllSessionAttributes {
-    @synchronized (attributeDict) {
-        @synchronized (privateAttributeDict) {
-
-            [attributeDict removeAllObjects];
-            [privateAttributeDict removeAllObjects];
-
-            [_attributePersistentStore clearAll];
-            [_privateAttributePersistentStore clearAll];
-        }
-    }
+    [[NRSessionStore shared] removeAllSessionAttributes];
     return YES;
 }
 
 - (BOOL) incrementSessionAttribute:(NSString*)name value:(NSNumber*)number {
-    @synchronized (attributeDict) {
-        id existingValue = [attributeDict objectForKey:name];
-        NSNumber *newValue;
-        
-        // if the existing value doesn't exist, the user meant to call setAttribute.
-        // Should this return NO, to indicate the attribute doesn't exist?
+    // Validated like a new attribute: if it doesn't exist yet, the user meant to call
+    // setAttribute.
+    if (![self isValidAttributeName:name value:number]) {
+        return NO;
+    }
+
+    return [self storePublicAttribute:name transform:^id(id existingValue) {
         if (!existingValue) {
-            if ([self checkAttribute:name value:number]){
-                [attributeDict setValue:number forKey:name];
-                [_attributePersistentStore setObject:number forKey:name];
-                return YES;
-            }
-            return NO;
+            return number;
         }
-        
+
         // cannot increment with non number values
         if (![NewRelicInternalUtils isInteger:number] && ![NewRelicInternalUtils isFloat:number]) {
-            return NO;
+            return nil;
         }
-        
+
         // Cannot increment a non-number attribute
         if (![existingValue isKindOfClass:[NSNumber class]] ||
             (![NewRelicInternalUtils isInteger:existingValue] && ![NewRelicInternalUtils isFloat:existingValue])) {
-            return NO;
+            return nil;
         }
-        
-        if ([NewRelicInternalUtils isInteger:existingValue]) {
-            unsigned long long incrementValueLongLong = [number unsignedLongLongValue];
-            newValue = [NSNumber numberWithUnsignedLongLong:[existingValue unsignedLongLongValue] + incrementValueLongLong];
-        } else if ([NewRelicInternalUtils isFloat:existingValue]) {
-            double incrementValueDouble = [number doubleValue];
-            newValue = [NSNumber numberWithDouble:[existingValue doubleValue] + incrementValueDouble];
-        } else {
-            // something that's not an integer or a floating point number got through
-            return NO;
-        }
-        
-        [attributeDict setValue:newValue forKey:name];
-        [_attributePersistentStore setObject:newValue forKey:name];
-    }
 
-    return YES;
+        if ([NewRelicInternalUtils isInteger:existingValue]) {
+            return [NSNumber numberWithUnsignedLongLong:[existingValue unsignedLongLongValue] + [number unsignedLongLongValue]];
+        }
+        return [NSNumber numberWithDouble:[existingValue doubleValue] + [number doubleValue]];
+    }];
 }
 
 // Includes Public and Private Attributes
 - (NSString*) sessionAttributeJSONString {
-    // Take a snapshot under the locks, then serialize outside them. This also
-    // keeps the critical section minimal in general, so retain it even though
-    // -dataWithJSONObject:below no longer re-enters tracing (see below).
-    NSDictionary *snapshot;
-    @synchronized (attributeDict) {
-        @synchronized (privateAttributeDict) {
-            NSMutableDictionary *merged = [attributeDict mutableCopy];
-            [merged addEntriesFromDictionary:privateAttributeDict];
-            snapshot = [merged copy];
-        }
-    }
+    // Snapshot first, then serialize outside the store's lock.
+    NSDictionary *snapshot = [[NRSessionStore shared] allSessionAttributes];
 
     // +isValidJSONObject: isn't instrumented by the method profiler (only
     // dataWithJSONObject:/JSONObjectWithData:/etc. are), so calling
@@ -259,42 +182,44 @@
 }
 
 - (NSDictionary*) currentSessionAttributes {
-    @synchronized (attributeDict) {
-        @synchronized (privateAttributeDict) {
-            NSMutableDictionary *merged = [attributeDict mutableCopy];
-            [merged addEntriesFromDictionary:privateAttributeDict];
-            return [merged copy];
-        }
-    }
+    return [[NRSessionStore shared] allSessionAttributes];
 }
 
 - (NSDictionary*) currentPrivateAttributes {
-    @synchronized (privateAttributeDict) {
-        return [privateAttributeDict copy];
-    }
+    return [[NRSessionStore shared] privateSessionAttributes];
 }
 
-+ (NSString*) getLastSessionsAttributes {
-    NSError *error;
-    NSString *lastSessionAttributesJsonString = nil;
-    NSDictionary *lastSessionAttributes = [PersistentEventStore getLastSessionEventsFromFilename:[NRMASAM attributeFilePath]];
-    NSDictionary *lastSessionPrivateAttributes = [PersistentEventStore getLastSessionEventsFromFilename:[NRMASAM privateAttributeFilePath]];
-
-    NSMutableDictionary *mergedDictionary = [NSMutableDictionary dictionary];
-    [mergedDictionary addEntriesFromDictionary:lastSessionAttributes];
-    [mergedDictionary addEntriesFromDictionary:lastSessionPrivateAttributes];
+// One-time upgrade path: the pre-manifest versions kept attributes in two archive files.
+// Import the last session from them (keyed by the sessionId they recorded, so a crash from
+// that session still resolves), then delete both. Must run before anything reads last-session
+// attributes.
++ (void) migrateLegacyAttributeFiles {
+    NSFileManager *fileManager = [NSFileManager defaultManager];
+    NSString *publicPath = [NRMASAM attributeFilePath];
+    NSString *privatePath = [NRMASAM privateAttributeFilePath];
+    BOOL hasPublic = [fileManager fileExistsAtPath:publicPath];
+    BOOL hasPrivate = [fileManager fileExistsAtPath:privatePath];
+    if (!hasPublic && !hasPrivate) {
+        return;
+    }
 
     @try {
-         NSData *lastSessionAttributesJsonData = [NRMAJSON dataWithJSONObject:mergedDictionary
-                                                                      options:0
-                                                                        error:&error];
-         lastSessionAttributesJsonString = [[NSString alloc] initWithData:lastSessionAttributesJsonData
-                                                                 encoding:NSUTF8StringEncoding];
-     }
-     @catch (NSException *e) {
-         NRLOG_AGENT_ERROR(@"FAILED TO CREATE LAST SESSION ATTRIBUTE JSON: %@", e.reason);
-     }
-    return lastSessionAttributesJsonString;
+        NSDictionary *publicAttributes = hasPublic ? [PersistentEventStore getLastSessionEventsFromFilename:publicPath] : nil;
+        NSDictionary *privateAttributes = hasPrivate ? [PersistentEventStore getLastSessionEventsFromFilename:privatePath] : nil;
+        NSString *sessionId = privateAttributes[@"sessionId"];
+        if ([sessionId isKindOfClass:[NSString class]] && sessionId.length > 0) {
+            NSDate *modified = [[fileManager attributesOfItemAtPath:(hasPrivate ? privatePath : publicPath) error:nil] fileModificationDate];
+            [[NRSessionStore shared] importLegacySessionWithSessionId:sessionId
+                                                         lastUpdateMs:(int64_t)([(modified ?: [NSDate date]) timeIntervalSince1970] * 1000.0)
+                                                    sessionAttributes:publicAttributes ?: @{}
+                                                    privateAttributes:privateAttributes ?: @{}];
+        }
+    } @catch (NSException *e) {
+        NRLOG_AGENT_ERROR(@"Failed to migrate legacy session attribute files: %@", e.reason);
+    }
+
+    [fileManager removeItemAtPath:publicPath error:nil];
+    [fileManager removeItemAtPath:privatePath error:nil];
 }
 
 // Helpers

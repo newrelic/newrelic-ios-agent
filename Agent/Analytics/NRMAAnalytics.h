@@ -23,7 +23,6 @@
 - (NSUInteger) getEventsEvictedCount;
 
 // Full current session attribute set, for a session's persisted manifest.
-- (NSDictionary*) currentSessionAttributesForPersistence;
 
 - (id) initWithSessionStartTimeMS:(long long) sessionStartTime;
 
@@ -61,7 +60,8 @@
 
 
 + (void) clearDuplicationStores;
-+ (NSString*) getLastSessionsAttributes;
+// Imports and clears the old analytics' duplicated attribute store. Call once at startup.
++ (void) migrateLegacyAttributeStore;
 - (void) clearLastSessionsAnalytics;
 
 - (BOOL) checkOfflineStatus;

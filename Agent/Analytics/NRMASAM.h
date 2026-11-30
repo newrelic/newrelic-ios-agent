@@ -25,7 +25,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL) removeNRSessionAttributeNamed:(NSString*)name;
 - (BOOL) removeAllSessionAttributes;
 
-+ (NSString*) getLastSessionsAttributes;
+// Imports and deletes the pre-manifest attribute files. Call once at startup, before
+// anything reads last-session attributes.
++ (void) migrateLegacyAttributeFiles;
 
 - (NSString*) sessionAttributeJSONString;
 - (BOOL) setLastInteraction:(NSString*)name;

@@ -14,6 +14,7 @@
 #import "Constants.h"
 #import "NRMABool.h"
 #import "NRMAAttributeValidator.h"
+#import <NewRelic/NewRelic-Swift.h>
 
 @interface NRMASAMTest : XCTestCase
 {
@@ -35,21 +36,18 @@
     
    // [NRLogger setLogLevels:NRLogLevelDebug];
 
+    // NRSessionStore.shared persists to the real store path, so start each test with no
+    // live session and no manifests to restore from.
+    [[NRSessionStore shared] resetLiveStateForTesting];
+    [[NRSessionStore shared] deleteAllManifestsForTesting];
+
     manager = [self samTest];
 }
 
 - (void) tearDown {
     [manager removeAllSessionAttributes];
-
-    // PersistentEventStore debounces disk writes (minimum delay of .025s). Give
-    // the pending writes triggered by -removeAllSessionAttributes time to settle
-    // before the next test's -setUp deletes the backing files, otherwise a
-    // straggling async write can recreate a file the next test also uses.
-    NSDate *settleDeadline = [NSDate dateWithTimeIntervalSinceNow:0.1];
-    while ([NSDate.date compare:settleDeadline] == NSOrderedAscending) {
-        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
-    }
-
+    [[NRSessionStore shared] resetLiveStateForTesting];
+    [[NRSessionStore shared] deleteAllManifestsForTesting];
     [super tearDown];
 }
 
@@ -247,6 +245,16 @@
     XCTAssertTrue([decode[@"userDefined"] isEqualToString:@"userDefinedValue"]);
 }
 
+- (void) testUpdatingExistingAttributeAtTheLimitStillSucceeds {
+    for (int i = 0; i < kNRMA_Attrib_Max_Number_Attributes; i++) {
+        NSString *name = [NSString stringWithFormat:@"userDefined%d", i];
+        XCTAssertTrue([manager setSessionAttribute:name value:@"v"]);
+    }
+    XCTAssertFalse([manager setSessionAttribute:@"oneTooMany" value:@"v"]);
+    XCTAssertTrue([manager setSessionAttribute:@"userDefined0" value:@"updated"], @"only *new* attributes are refused at the limit");
+    XCTAssertEqualObjects([manager currentSessionAttributes][@"userDefined0"], @"updated");
+}
+
 - (void) testMaxUserAttributes {
 
     // Fill to max private session Attribute
@@ -291,30 +299,6 @@
 
 }
 
-- (void)waitForAttributesToPersist:(NSArray<NSString *> *)expectedAttributes timeout:(NSTimeInterval)timeout {
-    NSDate *timeoutDate = [NSDate dateWithTimeIntervalSinceNow:timeout];
-    while ([timeoutDate timeIntervalSinceNow] > 0) {
-        NSString *attributes = [NRMASAM getLastSessionsAttributes];
-        NSDictionary *decode = [NSJSONSerialization JSONObjectWithData:[attributes dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-        
-        BOOL allAttributesPersisted = YES;
-        for (NSString *attribute in expectedAttributes) {
-            if (![decode objectForKey:attribute]) {
-                allAttributesPersisted = NO;
-                break;
-            }
-        }
-
-        if (allAttributesPersisted) {
-            return;
-        }
-
-        // Wait a short period before retrying
-        [NSThread sleepForTimeInterval:0.1];
-    }    
-    XCTFail(@"Failed to persist expected attributes.");
-}
-
 - (void)testPersistedSessionAnalytics {
     
     NSString *attribute = @"blarg";
@@ -322,6 +306,11 @@
     NSString *attribute3 = @"privateBlarg3";
     NSString *attribute4 = @"Blarg4";
     NSString *attribute5 = @"privateBlarg5";
+
+    // Attributes persist into the live session's manifest.
+    [[NRSessionStore shared] writeSessionManifestWithSessionId:@"previous-session"
+                                                   realAgentId:0
+                                                sessionStartMs:1000];
 
     // Set attributes
     XCTAssertTrue([manager setSessionAttribute:attribute value:@"blurg"], @"Failed to successfully set session attribute");
@@ -334,8 +323,13 @@
     XCTAssertEqual(decode.count, 3);
     
     manager = nil;
-    // Wait for persistence
-    [self waitForAttributesToPersist:@[attribute, attribute2, attribute3] timeout:10];
+    // Simulate a relaunch: the live session is gone, its manifest is the "last session".
+    [[NRSessionStore shared] flushPendingSessionAttributes];
+    [[NRSessionStore shared] resetLiveStateForTesting];
+
+    NRPersistedSessionAttributes *lastSession = [[NRSessionStore shared] latestSessionAttributes];
+    XCTAssertEqual(lastSession.publicAttributes.count + lastSession.privateAttributes.count, 3,
+                   @"The last session's attributes should be readable from its manifest.");
 
     manager = [self samTest];
 
@@ -350,6 +344,27 @@
     XCTAssertTrue([[decode allKeys] containsObject:attribute3], @"Should have persisted and new private attribute 3.");
     XCTAssertTrue([[decode allKeys] containsObject:attribute4], @"Should have persisted and new attribute 4.");
     XCTAssertTrue([[decode allKeys] containsObject:attribute5], @"Should have persisted and new private attribute 5.");
+}
+
+- (void)testMigrateLegacyAttributeFilesImportsLastSessionAndDeletesFiles {
+    NSString *publicPath = [NSString stringWithFormat:@"%@/%@", [NewRelicInternalUtils getStorePath], kNRMA_Attrib_file];
+    NSString *privatePath = [NSString stringWithFormat:@"%@/%@", [NewRelicInternalUtils getStorePath], kNRMA_Attrib_file_private];
+    NSData *publicData = [NSKeyedArchiver archivedDataWithRootObject:@{@"legacyPublic": @"x"} requiringSecureCoding:YES error:nil];
+    NSData *privateData = [NSKeyedArchiver archivedDataWithRootObject:@{@"sessionId": @"legacy-session", @"legacyPrivate": @"y"} requiringSecureCoding:YES error:nil];
+    XCTAssertTrue([publicData writeToFile:publicPath atomically:YES]);
+    XCTAssertTrue([privateData writeToFile:privatePath atomically:YES]);
+
+    [NRMASAM migrateLegacyAttributeFiles];
+
+    XCTAssertFalse([[NSFileManager defaultManager] fileExistsAtPath:publicPath]);
+    XCTAssertFalse([[NSFileManager defaultManager] fileExistsAtPath:privatePath]);
+    NSDictionary *migrated = [[NRSessionStore shared] attributesForSessionId:@"legacy-session"];
+    XCTAssertEqualObjects(migrated[@"legacyPublic"], @"x");
+    XCTAssertEqualObjects(migrated[@"legacyPrivate"], @"y");
+
+    NRMASAM *restored = [self samTest];
+    XCTAssertEqualObjects([restored currentSessionAttributes][@"legacyPublic"], @"x");
+    XCTAssertEqualObjects([restored currentPrivateAttributes][@"legacyPrivate"], @"y");
 }
 
 - (void) testClearPersistedSessionAnalytics {

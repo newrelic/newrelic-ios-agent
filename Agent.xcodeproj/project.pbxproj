@@ -1589,15 +1589,18 @@
 		6F782469220480030F46990C /* NREventRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAF477F7878EB58F9A357381 /* NREventRecord.swift */; };
 		79A0C299EFDE7326117DD693 /* NREventPersistenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FF2D94373D02FBD4BA34ED2 /* NREventPersistenceController.swift */; };
 		79D1F449EE53D7E2BF957ABF /* NRSessionManifestStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DF4BCF85F775B00808CB344 /* NRSessionManifestStore.swift */; };
+		4B1E9DD1C9E64BCEBA3A5349 /* NRSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52B806DBBF08072C009B7B16 /* NRSessionStore.swift */; };
 		CD7B568366E7A77761E26EC1 /* NREventPersistenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FF2D94373D02FBD4BA34ED2 /* NREventPersistenceController.swift */; };
 		1561CCFA9F44442D307F3282 /* NRFileEventStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 726E617FC862C3DA3F61F113 /* NRFileEventStore.swift */; };
 		FB3B683305849C4A1B025968 /* NRSessionManifestStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DF4BCF85F775B00808CB344 /* NRSessionManifestStore.swift */; };
+		5A715A00F0B14227AE3F845B /* NRSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52B806DBBF08072C009B7B16 /* NRSessionStore.swift */; };
 		737AE5A663A595C50E07A9DB /* NRSessionManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 288A179D64B7F09964470B1B /* NRSessionManifest.swift */; };
 		B95F3017F43E86743040CA20 /* NREventRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAF477F7878EB58F9A357381 /* NREventRecord.swift */; };
 		C34FC2B1987CEC301FB10B3D /* NREventPersistenceFileSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0AD23EEDED47813EE5C9F9A /* NREventPersistenceFileSupport.swift */; };
 		E9B84E3B9BB25162079987BD /* NREventPersistenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FF2D94373D02FBD4BA34ED2 /* NREventPersistenceController.swift */; };
 		3E06340B9FE67A3A657F3B65 /* NRFileEventStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 726E617FC862C3DA3F61F113 /* NRFileEventStore.swift */; };
 		219CF03582CEAEEA9B5D05F7 /* NRSessionManifestStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DF4BCF85F775B00808CB344 /* NRSessionManifestStore.swift */; };
+		8B60237C75E90E883226ED52 /* NRSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52B806DBBF08072C009B7B16 /* NRSessionStore.swift */; };
 		09878047265E53E3A3E20C99 /* NRSessionManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 288A179D64B7F09964470B1B /* NRSessionManifest.swift */; };
 		39AA724C3F740AAA0207FAD7 /* NREventRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAF477F7878EB58F9A357381 /* NREventRecord.swift */; };
 		07EC0C2FCBB7893ADA0012A4 /* NREventPersistenceFileSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0AD23EEDED47813EE5C9F9A /* NREventPersistenceFileSupport.swift */; };
@@ -2527,6 +2530,7 @@
 		02FF4AFB24DC8CB200115469 /* base.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = base.h; sourceTree = "<group>"; };
 		02FF4CAC24E3201400115469 /* NewRelic.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = NewRelic.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		0DF4BCF85F775B00808CB344 /* NRSessionManifestStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRSessionManifestStore.swift; sourceTree = "<group>"; };
+		52B806DBBF08072C009B7B16 /* NRSessionStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRSessionStore.swift; sourceTree = "<group>"; };
 		1FF2D94373D02FBD4BA34ED2 /* NREventPersistenceController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NREventPersistenceController.swift; sourceTree = "<group>"; };
 		211E17D2CBA445C41F75AA9C /* NREventPersistenceControllerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NREventPersistenceControllerTests.swift; sourceTree = "<group>"; };
 		288A179D64B7F09964470B1B /* NRSessionManifest.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRSessionManifest.swift; sourceTree = "<group>"; };
@@ -4243,6 +4247,7 @@
 				F0AD23EEDED47813EE5C9F9A /* NREventPersistenceFileSupport.swift */,
 				726E617FC862C3DA3F61F113 /* NRFileEventStore.swift */,
 				0DF4BCF85F775B00808CB344 /* NRSessionManifestStore.swift */,
+				52B806DBBF08072C009B7B16 /* NRSessionStore.swift */,
 				1FF2D94373D02FBD4BA34ED2 /* NREventPersistenceController.swift */,
 			);
 			path = EventPersistence;
@@ -5910,6 +5915,7 @@
 				02C7B82B94A3CD70B91D7419 /* NREventPersistenceFileSupport.swift in Sources */,
 				24B7EF45605FE8876A9671F4 /* NRFileEventStore.swift in Sources */,
 				79D1F449EE53D7E2BF957ABF /* NRSessionManifestStore.swift in Sources */,
+				4B1E9DD1C9E64BCEBA3A5349 /* NRSessionStore.swift in Sources */,
 				79A0C299EFDE7326117DD693 /* NREventPersistenceController.swift in Sources */,
 				40F96BBB07C73E4DF54CAA0D /* NRMAEventPersistenceBridge.mm in Sources */,
 			);
@@ -6061,6 +6067,7 @@
 				CD7B568366E7A77761E26EC1 /* NREventPersistenceController.swift in Sources */,
 				1561CCFA9F44442D307F3282 /* NRFileEventStore.swift in Sources */,
 				FB3B683305849C4A1B025968 /* NRSessionManifestStore.swift in Sources */,
+				5A715A00F0B14227AE3F845B /* NRSessionStore.swift in Sources */,
 				737AE5A663A595C50E07A9DB /* NRSessionManifest.swift in Sources */,
 				B95F3017F43E86743040CA20 /* NREventRecord.swift in Sources */,
 				C34FC2B1987CEC301FB10B3D /* NREventPersistenceFileSupport.swift in Sources */,
@@ -6404,6 +6411,7 @@
 				E9B84E3B9BB25162079987BD /* NREventPersistenceController.swift in Sources */,
 				3E06340B9FE67A3A657F3B65 /* NRFileEventStore.swift in Sources */,
 				219CF03582CEAEEA9B5D05F7 /* NRSessionManifestStore.swift in Sources */,
+				8B60237C75E90E883226ED52 /* NRSessionStore.swift in Sources */,
 				09878047265E53E3A3E20C99 /* NRSessionManifest.swift in Sources */,
 				39AA724C3F740AAA0207FAD7 /* NREventRecord.swift in Sources */,
 				07EC0C2FCBB7893ADA0012A4 /* NREventPersistenceFileSupport.swift in Sources */,

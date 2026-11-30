@@ -53,7 +53,9 @@
 
 - (void)setUp {
     [super setUp];
-    // Put setup code here. This method is called before the invocation of each test method in the class.
+    // NRSessionStore.shared keeps live attributes across tests; start each with none.
+    [[NRSessionStore shared] resetLiveStateForTesting];
+    [[NRSessionStore shared] deleteAllManifestsForTesting];
 }
 
 - (void)tearDown {
@@ -215,10 +217,10 @@
     [NRMAFlags enableFeatures:NRFeatureFlag_EventPersistence];
 
     NSString *crashSessionId = @"crash-true-session-reattribution-test";
-    [[NREventPersistenceController shared] writeSessionManifestWithSessionId:crashSessionId
+    [[NRSessionStore shared] writeSessionManifestWithSessionId:crashSessionId
                                                                    realAgentId:7
-                                                                sessionStartMs:0
-                                                            sessionAttributes:@{@"appVersion": @"2.0"}];
+                                                                sessionStartMs:0];
+    [[NRSessionStore shared] setSessionAttributeNamed:@"appVersion" value:@"2.0" isPrivate:NO];
 
     NSDictionary *metaDictionary = @{@kNRMAMetaKey_Session: crashSessionId};
     // Primary source now when the flag is on, so these must be ignored.
@@ -244,10 +246,10 @@
     [NRMAFlags enableFeatures:NRFeatureFlag_EventPersistence];
 
     NSString *crashSessionId = @"crash-has-replay-preservation-test";
-    [[NREventPersistenceController shared] writeSessionManifestWithSessionId:crashSessionId
+    [[NRSessionStore shared] writeSessionManifestWithSessionId:crashSessionId
                                                                    realAgentId:7
-                                                                sessionStartMs:0
-                                                            sessionAttributes:@{@"appVersion": @"2.0"}];
+                                                                sessionStartMs:0];
+    [[NRSessionStore shared] setSessionAttributeNamed:@"appVersion" value:@"2.0" isPrivate:NO];
 
     NSDictionary *metaDictionary = @{@kNRMAMetaKey_Session: crashSessionId};
     NSDictionary *passedInAttributes = @{kNRMA_RA_hasReplay: @YES};
@@ -264,7 +266,7 @@
     [NRMAFlags disableFeatures:NRFeatureFlag_EventPersistence];
 }
 
-- (void)testCrashDataWriterDropsEverythingWhenFlagEnabledButNoManifestFound {
+- (void)testCrashDataWriterDropsEverythingWhenNoManifestFound {
     [NRMAFlags enableFeatures:NRFeatureFlag_EventPersistence];
 
     NSDictionary *metaDictionary = @{@kNRMAMetaKey_Session: @"crash-session-with-no-manifest"};
@@ -280,14 +282,31 @@
     [NRMAFlags disableFeatures:NRFeatureFlag_EventPersistence];
 }
 
+- (void)testCrashDataWriterUsesPersistedManifestAttributesWhenFlagDisabled {
+    NSString *crashSessionId = @"crash-attributes-without-event-persistence";
+    [[NRSessionStore shared] writeSessionManifestWithSessionId:crashSessionId
+                                                    realAgentId:7
+                                                 sessionStartMs:0];
+    [[NRSessionStore shared] setSessionAttributeNamed:@"appVersion" value:@"2.0" isPrivate:NO];
+
+    NSDictionary *json = [self writeCrashReportAndReadBackJSONWithMetaData:@{@kNRMAMetaKey_Session: crashSessionId}
+                                                           sessionAttributes:@{@"sessionId": @"some-other-session", @"stale": @"shouldNotAppear"}];
+
+    NSDictionary *writtenAttributes = json[kNRMA_CR_sessionAttributes];
+    XCTAssertEqualObjects(writtenAttributes[@"appVersion"], @"2.0",
+                          @"session attributes are persisted regardless of the event-persistence flag");
+    XCTAssertNil(writtenAttributes[@"stale"]);
+    XCTAssertEqualObjects(json[kNRMA_CR_analyticsEvents], [NSNull null], @"no events are persisted with the flag off");
+}
+
 - (void)testCrashDataWriterUsesPersistedEventsAsPrimarySourceAndClaimsThem {
     [NRMAFlags enableFeatures:NRFeatureFlag_EventPersistence];
 
     NSString *crashSessionId = @"crash-primary-event-source-test";
-    [[NREventPersistenceController shared] writeSessionManifestWithSessionId:crashSessionId
+    [[NRSessionStore shared] writeSessionManifestWithSessionId:crashSessionId
                                                                    realAgentId:7
-                                                                sessionStartMs:0
-                                                            sessionAttributes:@{@"appVersion": @"2.0"}];
+                                                                sessionStartMs:0];
+    [[NRSessionStore shared] setSessionAttributeNamed:@"appVersion" value:@"2.0" isPrivate:NO];
     [[NREventPersistenceController shared] recordEventWithEventUUID:@"primary-event-source-uuid"
                                                             eventType:@"Mobile"
                                                           timestampMs:1000
@@ -309,33 +328,6 @@
                    @"otherwise the same events could also be delivered via the next ordinary harvest's recovery sweep");
 
     [NRMAFlags disableFeatures:NRFeatureFlag_EventPersistence];
-}
-
-- (void)testCrashDataWriterStillDropsOnSessionMismatchWhenFlagDisabled {
-    NSDictionary *metaDictionary = @{@kNRMAMetaKey_Session: @"crash-true-session"};
-    NSDictionary *mismatchedAttributes = @{@"sessionId": @"some-other-session", @"stale": @"shouldNotAppear"};
-
-    NSDictionary *json = [self writeCrashReportAndReadBackJSONWithMetaData:metaDictionary
-                                                           sessionAttributes:mismatchedAttributes];
-
-    XCTAssertEqualObjects(json[kNRMA_CR_sessionAttributes], [NSNull null],
-                          @"with the flag disabled, a session mismatch must drop attributes exactly as before this feature existed");
-    XCTAssertEqualObjects(json[kNRMA_CR_analyticsEvents], [NSNull null]);
-}
-
-- (void)testCrashDataWriterUsesPassedInAttributesWhenFlagDisabledAndSessionMatches {
-    NSDictionary *metaDictionary = @{@kNRMAMetaKey_Session: @"matching-session"};
-    NSDictionary *matchingAttributes = @{@"sessionId": @"matching-session", @"appVersion": @"1.0"};
-
-    NSDictionary *json = [self writeCrashReportAndReadBackJSONWithMetaData:metaDictionary
-                                                           sessionAttributes:matchingAttributes];
-
-    NSDictionary *writtenAttributes = json[kNRMA_CR_sessionAttributes];
-    XCTAssertEqualObjects(writtenAttributes[@"appVersion"], @"1.0",
-                          @"with the flag disabled and a matching session, the passed-in attributes must be used unchanged");
-    // The legacy event duplication store is no longer written to, so there is no
-    // event source left for this path -- events must always be absent here.
-    XCTAssertEqualObjects(json[kNRMA_CR_analyticsEvents], [NSNull null]);
 }
 
  -(void) testExceptionHandlerManager {
