@@ -858,6 +858,12 @@ final class NREventPersistenceStressTests: XCTestCase {
         XCTAssertEqual(Set(eventStore.fetchAll().map { $0.eventUUID }), ["uuid-2"])
     }
 
+    /// Recovered events are staged for grouped upload rather than returned; read them back from there.
+    private func recoveredUUIDs(from controller: NREventPersistenceController) -> [String] {
+        _ = controller.recoverPersistedEventsStagingForHarvest()
+        return controller.pendingGroupedRecoveryUploads().flatMap { $0["eventUUIDs"] as? [String] ?? [] }
+    }
+
     // 2c'. App terminated during an attempted harvest: the events were pulled for it, the upload
     // never completed, and nothing confirmed. They must still be on disk and recovered on relaunch.
     func testTerminationDuringHarvestLeavesEventsForRecoveryOnRelaunch() {
@@ -868,7 +874,7 @@ final class NREventPersistenceStressTests: XCTestCase {
 
         let relaunched = NREventPersistenceController(eventStore: NRFileEventStore(storePath: storePath),
                                                       sessionStore: NRSessionStore(manifestStore: NRSessionManifestStore(storePath: storePath)))
-        XCTAssertEqual(relaunched.recoverPersistedEventsStagingForHarvest().count, 2,
+        XCTAssertEqual(recoveredUUIDs(from: relaunched).count, 2,
                        "events from an interrupted harvest must be recovered, not lost")
     }
 
@@ -879,13 +885,14 @@ final class NREventPersistenceStressTests: XCTestCase {
         let relaunchedStore = NRFileEventStore(storePath: storePath)
         let relaunched = NREventPersistenceController(eventStore: relaunchedStore,
                                                       sessionStore: NRSessionStore(manifestStore: NRSessionManifestStore(storePath: storePath)))
-        XCTAssertEqual(relaunched.recoverPersistedEventsStagingForHarvest().count, 2)
-        relaunched.confirmLastRecoveryHarvestSucceeded()
+        let uuids = recoveredUUIDs(from: relaunched)
+        XCTAssertEqual(uuids.count, 2)
+        relaunched.confirmGroupedRecoveryUploadSucceeded(eventUUIDs: uuids)
         relaunchedStore.synchronize() // the delete is async; drain it before the next "launch" scans the disk
 
         let relaunchedAgain = NREventPersistenceController(eventStore: NRFileEventStore(storePath: storePath),
                                                            sessionStore: NRSessionStore(manifestStore: NRSessionManifestStore(storePath: storePath)))
-        XCTAssertEqual(relaunchedAgain.recoverPersistedEventsStagingForHarvest().count, 0)
+        XCTAssertEqual(recoveredUUIDs(from: relaunchedAgain).count, 0)
     }
 
     // 2d. Manifest write/refresh race: final manifest must be one of the written values and parseable.
@@ -1051,7 +1058,8 @@ final class NREventPersistenceStressTests: XCTestCase {
                 let c = self.sut.claimPersistedEvents(forCrashSessionId: "s3")
                 lock.lock(); claimed += c; lock.unlock()
             case 1:
-                let r = self.sut.recoverPersistedEventsStagingForHarvest(excludingSessionId: "s3")
+                _ = self.sut.recoverPersistedEventsStagingForHarvest(excludingSessionId: "s3")
+                let r = self.sut.pendingGroupedRecoveryUploads().flatMap { $0["events"] as? [[String: Any]] ?? [] }
                 lock.lock(); recovered += r; lock.unlock()
             case 2:
                 self.sut.performRetentionSweep(nowMs: 1_000)
