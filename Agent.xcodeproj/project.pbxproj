@@ -1686,6 +1686,10 @@
 		F891A6BF2CB6F5C1007675F4 /* NRAutoLogCollector.m in Sources */ = {isa = PBXBuildFile; fileRef = F891A6BD2CB6F5C1007675F4 /* NRAutoLogCollector.m */; };
 		F891A6C02CB6F5C1007675F4 /* NRAutoLogCollector.m in Sources */ = {isa = PBXBuildFile; fileRef = F891A6BD2CB6F5C1007675F4 /* NRAutoLogCollector.m */; };
 		F8A455482AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m in Sources */ = {isa = PBXBuildFile; fileRef = F8A455472AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m */; };
+		D7A1E0012F00000000000002 /* NRMADistributedTraceWireMatchTests.m in Sources */ = {isa = PBXBuildFile; fileRef = D7A1E0012F00000000000001 /* NRMADistributedTraceWireMatchTests.m */; };
+		D7A1E0012F00000000000003 /* NRMADistributedTraceWireMatchTests.m in Sources */ = {isa = PBXBuildFile; fileRef = D7A1E0012F00000000000001 /* NRMADistributedTraceWireMatchTests.m */; };
+		D7A1E0012F00000000000005 /* NRMAAsyncURLSessionHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A1E0012F00000000000004 /* NRMAAsyncURLSessionHelper.swift */; };
+		D7A1E0012F00000000000006 /* NRMAAsyncURLSessionHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A1E0012F00000000000004 /* NRMAAsyncURLSessionHelper.swift */; };
 		F8A455492AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m in Sources */ = {isa = PBXBuildFile; fileRef = F8A455472AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m */; };
 		F8AC3E932938FD6C002B4AA8 /* NRMAFakeDataHelper.m in Sources */ = {isa = PBXBuildFile; fileRef = F8AC3E922938FD6C002B4AA8 /* NRMAFakeDataHelper.m */; };
 		F8AC3E942938FD6C002B4AA8 /* NRMAFakeDataHelper.m in Sources */ = {isa = PBXBuildFile; fileRef = F8AC3E922938FD6C002B4AA8 /* NRMAFakeDataHelper.m */; };
@@ -2696,6 +2700,8 @@
 		F891A6BD2CB6F5C1007675F4 /* NRAutoLogCollector.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRAutoLogCollector.m; sourceTree = "<group>"; };
 		F891A6D42CB6F5D8007675F4 /* NRAutoLogCollector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NRAutoLogCollector.h; sourceTree = "<group>"; };
 		F8A455472AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMAURLSessionHeaderTrackingTestsOldEventSystem.m; sourceTree = "<group>"; };
+		D7A1E0012F00000000000001 /* NRMADistributedTraceWireMatchTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMADistributedTraceWireMatchTests.m; sourceTree = "<group>"; };
+		D7A1E0012F00000000000004 /* NRMAAsyncURLSessionHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NRMAAsyncURLSessionHelper.swift; sourceTree = "<group>"; };
 		F8AC3E922938FD6C002B4AA8 /* NRMAFakeDataHelper.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMAFakeDataHelper.m; sourceTree = "<group>"; };
 		F8AC3EA72938FDDB002B4AA8 /* NRMAFakeDataHelper.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NRMAFakeDataHelper.h; sourceTree = "<group>"; };
 		F8B30FAA2EEB3C77008E74FB /* UIImagePngDataTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIImagePngDataTest.swift; sourceTree = "<group>"; };
@@ -3004,6 +3010,8 @@
 			children = (
 				F858F35F2AE04B0C00CF9EB5 /* NRMAURLSessionHeaderTrackingTests.m */,
 				F8A455472AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m */,
+				D7A1E0012F00000000000001 /* NRMADistributedTraceWireMatchTests.m */,
+				D7A1E0012F00000000000004 /* NRMAAsyncURLSessionHelper.swift */,
 				0209ABFC24E7070800E45C90 /* NRMASessionExclusivityWithDelegateTests.m */,
 				0209ABF824E7070800E45C90 /* NRMASessionExclusivityWithoutDelegateTests.m */,
 				0209ABF624E7070800E45C90 /* NRMAURLSessionNetworkErrorTests.m */,
@@ -5516,6 +5524,8 @@
 				F85ABB652F155B780098A2CF /* UIFont+CSSConversion.swift in Sources */,
 				F8BF15512F3A38B700EF5628 /* XrayDecoder+Children.swift in Sources */,
 				F8A455482AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m in Sources */,
+				D7A1E0012F00000000000002 /* NRMADistributedTraceWireMatchTests.m in Sources */,
+				D7A1E0012F00000000000005 /* NRMAAsyncURLSessionHelper.swift in Sources */,
 				F81C3D223049FD410063C9C0 /* NRMAWebViewSupportability.m in Sources */,
 				343883562834405700B31C2E /* NRMAURLTransformerTests.m in Sources */,
 				0209AC0C24E7071500E45C90 /* APIMethodTraceTest.m in Sources */,
@@ -5990,6 +6000,8 @@
 				0256584524EB19BF00FE3125 /* NRMAInternalUtilsTests.m in Sources */,
 				0256584624EB19BF00FE3125 /* NRMeasurementConsumerHelper.m in Sources */,
 				F8A455492AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m in Sources */,
+				D7A1E0012F00000000000003 /* NRMADistributedTraceWireMatchTests.m in Sources */,
+				D7A1E0012F00000000000006 /* NRMAAsyncURLSessionHelper.swift in Sources */,
 				0256584724EB19BF00FE3125 /* NRReachabilityTest.m in Sources */,
 				0256584824EB19BF00FE3125 /* APIInteractionTraceTest.m in Sources */,
 				0256584A24EB19BF00FE3125 /* NRNSURLConnectionDelegateBaseTest.m in Sources */,
