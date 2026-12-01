@@ -2,12 +2,12 @@
 
 ## Releasing X.Y.Z
 
-Production deploys run from the release tag, so the tag exists before anything reaches `ios_agent/`.
+Production deploys run from the release tag, so the tag exists before anything reaches `ios_agent/`. Every check compares against the zip's build-derived sha256 (see [The build-derived hash](#the-build-derived-hash)).
 
-1. Merge the version bump to `main`. `main.yml` builds it and uploads `ios-v5/NewRelic_XCFramework_Agent_X.Y.Z.zip`.
-2. Run `prepareRelease.yml` on `main` with `version: X.Y.Z`. It opens the `auto-production-release-X.Y.Z` PR with the production `Package.swift` (checksum taken from the `ios-v5/` zip) and `NewRelicAgent.podspec`.
-3. Merge the PR. `tagRelease.yml` tags the merge commit `X.Y.Z` and opens a draft GitHub Release.
-4. Run `productionDeploy.yml` from the tag: `gh workflow run productionDeploy.yml --ref X.Y.Z -f version=X.Y.Z`. It refuses to run from a branch, from a tag that isn't on `main`, or when `Package.swift` at the tag doesn't match the `ios-v5/` zip. It copies the zip to `ios_agent/`, pushes to CocoaPods trunk, and tags `newrelic-ios-agent-spm`.
+1. Merge the version bump to `main`. `main.yml` builds it, hashes and attests the zip, and uploads `ios-v5/NewRelic_XCFramework_Agent_X.Y.Z.zip`.
+2. Run `prepareRelease.yml` on `main` with `version: X.Y.Z`. It opens the `auto-production-release-X.Y.Z` PR with the production `Package.swift` and `NewRelicAgent.podspec`, both carrying the build-derived sha256.
+3. Merge the PR. `tagRelease.yml` tags the merge commit `X.Y.Z` and opens a draft GitHub Release with a `SHA256SUMS` asset.
+4. Run `productionDeploy.yml` from the tag: `gh workflow run productionDeploy.yml --ref X.Y.Z -f version=X.Y.Z`. It refuses to run from a branch, from a tag that isn't on `main`, or when the hashes at the tag aren't the build-derived sha256 of the `ios-v5/` zip. It copies the verified zip to `ios_agent/`, checks what the CDN serves, and tags `newrelic-ios-agent-spm`.
 5. Add the release notes to the draft release and publish it.
 
 Between steps 3 and 4, `Package.swift` at the `X.Y.Z` tag points at an `ios_agent/` URL that doesn't exist yet, so run step 4 right after step 3.
@@ -25,8 +25,28 @@ Release tags are created only by these workflows.
 If `tagRelease.yml` fails, fix the cause and re-run it with `workflow_dispatch`, passing the merge commit as `sha`. It fails when:
 
 - `X.Y.Z` is already tagged at another commit.
-- The `Package.swift` URL isn't `ios_agent/NewRelic_XCFramework_Agent_X.Y.Z.zip`.
-- The `ios-v5/` zip doesn't match the `Package.swift` checksum.
+- The `Package.swift` or podspec URL isn't `ios_agent/NewRelic_XCFramework_Agent_X.Y.Z.zip`.
+- The podspec `:sha256` and the `Package.swift` checksum differ.
+- The `ios-v5/` zip has no build provenance attestation from `main.yml` on `main`, or its sha256 isn't the `Package.swift` checksum.
+
+## The build-derived hash
+
+`main.yml`'s `DeployS3` job hashes the zip it built and attests it with [`actions/attest-build-provenance`](https://github.com/actions/attest-build-provenance). The signed attestation records the zip name, its sha256, and the workflow, ref and commit that built it. Later workflows take a zip's hash only from that attestation (`scripts/build_sha256.sh`): a zip in S3 or on the CDN is accepted only if `gh attestation verify` passes for it with `main.yml` on `main` as the signer.
+
+| Where | What | Written by |
+|---|---|---|
+| Attestation | zip name and sha256, signed | `main.yml` (`DeployS3`) |
+| `Package.swift` at the `X.Y.Z` tag, both repos | SPM `checksum` | `prepareRelease.yml`; `productionDeploy.yml` copies it to `newrelic-ios-agent-spm` |
+| `NewRelicAgent.podspec` at the `X.Y.Z` tag | `:sha256` of the `:http` source | `prepareRelease.yml` |
+| `SHA256SUMS` on the GitHub Release | `<sha256>  NewRelic_XCFramework_Agent_X.Y.Z.zip` | `tagRelease.yml` |
+
+Promotion (`scripts/promote_release_zip.sh`) downloads the `ios-v5/` object, checks it against the hash, and uploads those same bytes to `ios_agent/`. It fails if `ios_agent/` already holds a zip with a different hash.
+
+The `SHA256SUMS` on the 7.7.8–7.7.11 releases come from `scripts/backfill_release_sha256sums.sh`. Their build-derived hashes are gone, because their `ios-v5/` zips were rebuilt after release, so those files hold the checksum recorded in `newrelic-ios-agent-spm` at release time, checked against the zip served from `ios_agent/`.
+
+## CocoaPods
+
+CocoaPods trunk has been read-only since 2 December 2026, so releases aren't pushed to trunk. The podspec for each release is `NewRelicAgent.podspec` at its `X.Y.Z` tag, and the README shows how to install from it.
 
 ## A published tag is permanent
 
