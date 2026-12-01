@@ -33,7 +33,7 @@ jobs:
         with:
           submodules: true
       
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           ruby-version: '3.2'
           bundler-cache: false
@@ -52,7 +52,7 @@ jobs:
         run: echo "version=${{ env.version }}"  >> $GITHUB_OUTPUT
 
       - name: Configure AWS credentials via GitHub OIDC
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: us-east-1
@@ -75,7 +75,7 @@ jobs:
         with:
           path: main
 
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           ruby-version: '3.2'
           bundler-cache: false
@@ -132,7 +132,7 @@ jobs:
         # The following step creates a PR containing that new NewRelicAgent.podspec and Package.swift file at the root of the repo.
         # Since production builds are infrequent this creates a PR that must be manually approved and merged.
       - name: Create Pull Request
-        uses: peter-evans/create-pull-request@15733dbdfeedb4f7fdb73d13c6f5ac83b710fab8 # v8.1.2
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           path: main
           title: "[${{ env.version }}] Production Release"
