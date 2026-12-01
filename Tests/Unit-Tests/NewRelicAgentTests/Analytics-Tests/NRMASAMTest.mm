@@ -346,6 +346,27 @@
     XCTAssertTrue([[decode allKeys] containsObject:attribute5], @"Should have persisted and new private attribute 5.");
 }
 
+- (void)testMigrateLegacyAttributeStoreRemovesStaleLegacyStoreFiles {
+    NSFileManager *fileManager = [NSFileManager defaultManager];
+    NSString *storePath = [NewRelicInternalUtils getStorePath];
+    NSArray *stale = @[@"eventsStore.txt", @"eventsStore.txt.bak", @"eventsDupStore.txt", @"eventsDupStore.txt.bak",
+                       @"attributeDupStore.txt.bak"];
+    // Not stale: the C++ controller still keeps a live store under this name.
+    NSString *live = [storePath stringByAppendingPathComponent:@"persistentAttributeStore.txt"];
+    for (NSString *name in stale) {
+        XCTAssertTrue([@"x" writeToFile:[storePath stringByAppendingPathComponent:name] atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+    }
+    XCTAssertTrue([@"x" writeToFile:live atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+
+    [NRMAAnalytics migrateLegacyAttributeStore];
+
+    for (NSString *name in stale) {
+        XCTAssertFalse([fileManager fileExistsAtPath:[storePath stringByAppendingPathComponent:name]], @"%@ should be removed", name);
+    }
+    XCTAssertTrue([fileManager fileExistsAtPath:live], @"the live persistent attribute store must be left alone");
+    [fileManager removeItemAtPath:live error:nil];
+}
+
 - (void)testMigrateLegacyAttributeFilesImportsLastSessionAndDeletesFiles {
     NSString *publicPath = [NSString stringWithFormat:@"%@/%@", [NewRelicInternalUtils getStorePath], kNRMA_Attrib_file];
     NSString *privatePath = [NSString stringWithFormat:@"%@/%@", [NewRelicInternalUtils getStorePath], kNRMA_Attrib_file_private];

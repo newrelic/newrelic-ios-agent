@@ -128,6 +128,93 @@ final class NREventPersistenceControllerTests: XCTestCase {
         XCTAssertNil(manifestStore.manifest(forSessionId: "no-such-session"))
     }
 
+    // MARK: - Launch prune of finished sessions
+
+    private func sessionDirectoryExists(_ sessionId: String) -> Bool {
+        FileManager.default.fileExists(atPath: (storePath as NSString).appendingPathComponent("nr_event_cache/\(sessionId)"))
+    }
+
+    private func storeOldManifest(_ sessionId: String) {
+        manifestStore.store(NRSessionManifest(sessionId: sessionId, realAgentId: 7, sessionStartMs: 0, lastUpdateMs: 0,
+                                               sessionAttributes: ["a": 1]))
+    }
+
+    func testPruneRemovesAFinishedSessionsDirectoryWhenItHasNoEvents() {
+        storeOldManifest("old")
+        sessionStore.writeSessionManifest(sessionId: "live", realAgentId: 7, sessionStartMs: 1)
+        manifestStore.synchronize()
+
+        sut.pruneFinishedSessions(excludingSessionId: nil)
+        manifestStore.synchronize()
+
+        XCTAssertFalse(sessionDirectoryExists("old"), "a finished session with no events must not leave its directory behind")
+        XCTAssertTrue(sessionDirectoryExists("live"))
+    }
+
+    func testPruneKeepsASessionThatStillHasEvents() {
+        storeOldManifest("old")
+        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "old"))
+        sessionStore.writeSessionManifest(sessionId: "live", realAgentId: 7, sessionStartMs: 1)
+        eventStore.synchronize(); manifestStore.synchronize()
+
+        sut.pruneFinishedSessions(excludingSessionId: nil)
+        manifestStore.synchronize()
+
+        XCTAssertNotNil(manifestStore.manifest(forSessionId: "old"), "its events still need the manifest's attributes")
+        XCTAssertEqual(eventStore.fetchAll().count, 1)
+    }
+
+    func testPruneKeepsThePendingCrashSessionsManifest() {
+        storeOldManifest("crashed")
+        sessionStore.writeSessionManifest(sessionId: "live", realAgentId: 7, sessionStartMs: 1)
+        manifestStore.synchronize()
+
+        sut.pruneFinishedSessions(excludingSessionId: "crashed")
+        manifestStore.synchronize()
+
+        XCTAssertNotNil(manifestStore.manifest(forSessionId: "crashed"), "the crash report still resolves its attributes from it")
+    }
+
+    func testPruneRunsWithEventPersistenceDisabled() {
+        NRMAFlags.disableFeatures(NRMAFeatureFlags.NRFeatureFlag_EventPersistence)
+        storeOldManifest("old")
+        sessionStore.writeSessionManifest(sessionId: "live", realAgentId: 7, sessionStartMs: 1)
+        manifestStore.synchronize()
+
+        sut.pruneFinishedSessions(excludingSessionId: nil)
+        manifestStore.synchronize()
+
+        XCTAssertFalse(sessionDirectoryExists("old"))
+        XCTAssertTrue(sessionDirectoryExists("live"))
+    }
+
+    func testPruneDoesNothingBeforeTheLiveSessionHasAManifest() {
+        storeOldManifest("old")
+        manifestStore.synchronize()
+
+        sut.pruneFinishedSessions(excludingSessionId: nil)
+        manifestStore.synchronize()
+
+        XCTAssertNotNil(manifestStore.manifest(forSessionId: "old"),
+                        "until the previous attributes are carried into a live manifest, nothing is safe to prune")
+    }
+
+    func testSessionDirectoryGoesOnceItsLastEventIsConfirmedAndTheNextLaunchPrunes() {
+        storeOldManifest("old")
+        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "old"))
+        eventStore.synchronize(); manifestStore.synchronize()
+        _ = sut.recoverPersistedEventsStagingForHarvest()
+        sut.confirmGroupedRecoveryUploadSucceeded(eventUUIDs: sut.pendingGroupedRecoveryUploads().flatMap { $0["eventUUIDs"] as? [String] ?? [] })
+        eventStore.synchronize()
+        XCTAssertTrue(sessionDirectoryExists("old"), "the manifest is left once the events are gone")
+
+        sessionStore.writeSessionManifest(sessionId: "live", realAgentId: 7, sessionStartMs: 1)
+        sut.pruneFinishedSessions(excludingSessionId: nil)
+        manifestStore.synchronize()
+
+        XCTAssertFalse(sessionDirectoryExists("old"))
+    }
+
     // MARK: - Session attributes (write-on-mutation)
 
     private func flushManifest() {

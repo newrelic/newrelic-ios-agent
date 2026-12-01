@@ -671,6 +671,15 @@ static NSString* kNRMAAnalyticsInitializationLock = @"AnalyticsInitializationLoc
     }
 #endif
 
+    // Leave a pending crash's session untouched -- NRMACrashDataWriter claims it instead.
+    // NRMACrashReportFileManager isn't built for watchOS (no PLCrashReporter pipeline there).
+    NSString *pendingCrashSessionId = nil;
+#if !TARGET_OS_WATCH
+    if ([NRMAFlags shouldEnableCrashReporting]) {
+        pendingCrashSessionId = [NRMACrashReportFileManager pendingCrashSessionId];
+    }
+#endif
+
     // Recover events persisted by a previous force-quit/crashed session and stage them
     // for the next harvest. Runs here, not in -initialize, since every caller starts the
     // harvester only *after* this method, guaranteeing staging lands before its first execute.
@@ -678,19 +687,14 @@ static NSString* kNRMAAnalyticsInitializationLock = @"AnalyticsInitializationLoc
         int64_t nowMs = (int64_t)([[NSDate date] timeIntervalSince1970] * 1000.0);
         [[NREventPersistenceController shared] performRetentionSweepWithNowMs:nowMs];
 
-        // Leave a pending crash's session untouched -- NRMACrashDataWriter claims it instead.
-        // NRMACrashReportFileManager isn't built for watchOS (no PLCrashReporter pipeline there).
-        NSString *pendingCrashSessionId = nil;
-#if !TARGET_OS_WATCH
-        if ([NRMAFlags shouldEnableCrashReporting]) {
-            pendingCrashSessionId = [NRMACrashReportFileManager pendingCrashSessionId];
-        }
-#endif
-
         // Recovered events are staged internally for upload,
         // flushed from NRMAHarvester once this session's connect succeeds
         [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:pendingCrashSessionId];
     }
+
+    // After recovery has read the manifests it needs: drop finished sessions' leftovers. Session
+    // attributes are persisted regardless of the event flag, so this isn't flag-gated.
+    [[NREventPersistenceController shared] pruneFinishedSessionsExcludingSessionId:pendingCrashSessionId];
 
     // Attempt to upload crash report files (if any exist)
     if ([NRMAFlags shouldEnableCrashReporting]) {

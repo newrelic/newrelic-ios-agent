@@ -865,10 +865,31 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
             }
         }
         [self clearDuplicationStores];
+        // Only once the attributes are safely imported: the emptied store's file is now stale.
+        [self removeStaleLegacyStoreFiles:@[@"attributeDupStore.txt", @"attributeDupStore.txt.bak"]];
     } catch (std::exception& e) {
         NRLOG_AGENT_VERBOSE(@"Failed to migrate legacy attribute store: %s", e.what());
     } catch (...) {
         NRLOG_AGENT_VERBOSE(@"Failed to migrate legacy attribute store.");
+    }
+
+    // Nothing reads or writes the old events files any more (events persist under nr_event_cache/).
+    // Their contents aren't migrated: they only ever fed a crash report's event list.
+    [self removeStaleLegacyStoreFiles:@[@"eventsStore.txt", @"eventsStore.txt.bak",
+                                        @"eventsDupStore.txt", @"eventsDupStore.txt.bak"]];
+}
+
++ (void) removeStaleLegacyStoreFiles:(NSArray<NSString *> *)filenames {
+    NSFileManager *fileManager = [NSFileManager defaultManager];
+    NSString *storePath = [NewRelicInternalUtils getStorePath];
+    for (NSString *filename in filenames) {
+        NSString *path = [storePath stringByAppendingPathComponent:filename];
+        if ([fileManager fileExistsAtPath:path]) {
+            NSError *error = nil;
+            if (![fileManager removeItemAtPath:path error:&error]) {
+                NRLOG_AGENT_VERBOSE(@"Failed to remove stale legacy store file %@: %@", filename, error.localizedDescription);
+            }
+        }
     }
 }
 

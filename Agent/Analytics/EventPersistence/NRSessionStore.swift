@@ -254,6 +254,21 @@ public final class NRSessionStore: NSObject {
 
     // MARK: - Retention
 
+    /// Removes the manifests of every session except the live one and `protectedSessionIds`.
+    /// For launch, once the previous session's attributes have been carried into the live
+    /// session's manifest, so a finished session doesn't leave its directory behind.
+    func removeFinishedManifests(protectedSessionIds: Set<String>) {
+        stateLock.lock()
+        var keep = protectedSessionIds
+        if let liveId = liveSession?.sessionId { keep.insert(liveId) }
+        let hasLiveSession = liveSession != nil
+        stateLock.unlock()
+        // Without a live manifest the previous session's attributes may not have been carried
+        // over yet, so there's nothing safe to prune against.
+        guard hasLiveSession else { return }
+        manifestStore.deleteManifests(keeping: keep)
+    }
+
     /// Evicts manifests past the 7-day cap, then the oldest past the count cap. Never evicts
     /// the live session or any in `protectedSessionIds` (sessions that still have persisted events).
     func evictManifests(nowMs: Int64, protectedSessionIds: Set<String>) {

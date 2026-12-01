@@ -231,10 +231,9 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
         ASSERT_EQ("world", (*json)["hello"].as_string());
     }
 
-    // The event half of this test (an added event showing up via fetchDuplicatedEvents)
-    // was removed along with the event duplication store -- EventManager::addEvent no
-    // longer writes to one at all, so there is nothing left for that mechanism to prove.
-    TEST_F(AnalyticsControllerTest, testDuplicateStores) {
+    // Session attributes are owned and persisted by NRSessionStore; the controller must no
+    // longer duplicate them into the legacy attribute dup store.
+    TEST_F(AnalyticsControllerTest, testAttributesAreNotDuplicated) {
         AnalyticsController controller(epoch_time_ms, sessionDataPath, attributeStore);
 
         controller.addSessionAttribute("hello", "world");
@@ -243,7 +242,8 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
 
         auto attributeJSON = controller.fetchDuplicatedAttributes(attributeStore, false);
 
-        ASSERT_EQ("world", (*attributeJSON)["hello"].as_string());
+        ASSERT_TRUE(attributeJSON->begin() == attributeJSON->end());
+        ASSERT_EQ("world", (*controller.getSessionAttributeJSON())["hello"].as_string());
     }
 
     TEST_F(AnalyticsControllerTest, testBoolInput) {
@@ -252,9 +252,7 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
         ASSERT_TRUE(controller.addSessionAttribute("thisIsTrue", value));
         ASSERT_TRUE(controller.addSessionAttribute("thisIsFalse",false));
 
-        attributeStore.synchronize();
-
-        auto attributeJSON = controller.fetchDuplicatedAttributes(attributeStore, false);
+        auto attributeJSON = controller.getSessionAttributeJSON();
 
         ASSERT_EQ(true,(*attributeJSON)["thisIsTrue"].as_bool());
         ASSERT_EQ(false,(*attributeJSON)["thisIsFalse"].as_bool());

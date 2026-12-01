@@ -257,4 +257,15 @@ public class NREventPersistenceController: NSObject {
         }
         sessionStore.evictManifests(nowMs: nowMs, protectedSessionIds: sessionsWithEvents)
     }
+
+    /// Launch cleanup: removes the manifest (and so the session directory) of every finished
+    /// session that has no persisted events left. Keeps the live session, `excludingSessionId`
+    /// (a pending crash, whose report still needs its manifest) and any session that still has
+    /// events. Independent of the event-persistence flag -- manifests exist regardless of it.
+    @objc(pruneFinishedSessionsExcludingSessionId:)
+    public func pruneFinishedSessions(excludingSessionId: String?) {
+        var protected = eventStore.sessionIdsWithEvents()
+        if let excludingSessionId { protected.insert(excludingSessionId) }
+        sessionStore.removeFinishedManifests(protectedSessionIds: protected)
+    }
 }

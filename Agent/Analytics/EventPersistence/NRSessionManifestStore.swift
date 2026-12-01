@@ -93,6 +93,18 @@ final class NRSessionManifestStore {
         }
     }
 
+    /// Removes every session's manifest except those in `keeping`, and each session directory that
+    /// ends up empty (one still holding event files stays). Event files are never touched.
+    func deleteManifests(keeping sessionIds: Set<String>) {
+        queue.async {
+            let directories = (try? FileManager.default.contentsOfDirectory(at: self.rootURL, includingPropertiesForKeys: nil)) ?? []
+            for directory in directories
+            where !sessionIds.contains(NREventPersistenceFileSupport.decodedName(directory.lastPathComponent)) {
+                self.removeManifest(in: directory)
+            }
+        }
+    }
+
     /// Blocks until every store/delete/evict enqueued before this call has
     /// finished. Used by tests.
     func synchronize() {
