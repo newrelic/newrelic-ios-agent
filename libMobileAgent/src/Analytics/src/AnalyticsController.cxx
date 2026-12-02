@@ -69,8 +69,7 @@ namespace NewRelic {
         return currentSessionLength_ms / 1000.0;
     }
 
-    AnalyticsController::AnalyticsController(unsigned long long sessionStartTime_ms, const char *sharedPath,
-                                             PersistentStore <std::string, BaseValue> &attributeDupStore) :
+    AnalyticsController::AnalyticsController(unsigned long long sessionStartTime_ms, const char *sharedPath) :
             _session_start_time_ms(sessionStartTime_ms),//todo: ensure these things are floats when sent to server
             _attributeValidator(
                     [=](const char *name) {
@@ -153,12 +152,10 @@ namespace NewRelic {
 
                         return true;
                     }),
-            _attributeDuplicationStore(attributeDupStore),
             _attributeStore(ATTRIBUTE_STORE_DB_FILENAME, sharedPath,
                             (std::shared_ptr<BaseValue>(*)(std::istream & )) & Value::createValue),
             _eventManager(),
             _sessionAttributeManager(_attributeStore,
-                                     _attributeDuplicationStore,
                                      _attributeValidator) {}
 
     void AnalyticsController::setMaxEventBufferTime(unsigned int seconds) {
@@ -997,10 +994,6 @@ namespace NewRelic {
             attributeStore.clear();
         }
         return SessionAttributeManager::generateJSONObject(attributesMap);
-    }
-
-    void AnalyticsController::clearAttributesDuplicationStore() {
-        _attributeDuplicationStore.clear();
     }
 
     void AnalyticsController::resetEventTimestamp() {

@@ -16,7 +16,6 @@ using namespace NewRelic;
 
 class HexContextTester : public ::testing::Test {
 public:
-    PersistentStore<std::string, BaseValue> attributeStore;
     Hex::HexPublisher* publisher;
     std::shared_ptr<Hex::HexStore> store;
     Hex::Report::ApplicationLicense applicationLicense;
@@ -24,13 +23,10 @@ public:
     Hex::HexController hexController;
     const char* path = "";
     HexContextTester() :
-            attributeStore(AnalyticsController::getAttributeDupStoreName(),
-                           "",
-                           (std::shared_ptr<BaseValue>(*)(std::istream&))&Value::createValue),
             publisher(new Hex::HexPublisher(".")),
             store(std::make_shared<Hex::HexStore>(".")),
             applicationLicense("AAABBB123"),
-            analyticsController(std::make_shared<AnalyticsController>(0, "", attributeStore)),
+            analyticsController(std::make_shared<AnalyticsController>(0, "")),
             hexController(std::shared_ptr<AnalyticsController>(analyticsController),
                           std::make_shared<Hex::Report::AppInfo>(&applicationLicense,fbs::Platform_iOS),
                           publisher,
@@ -153,8 +149,6 @@ TEST_F(HexContextTester, testSessionAttributeOverride) {
 
 class AppInfoVersionTester : public ::testing::Test {
 public:
-    PersistentStore<std::string, AnalyticEvent> eventStore;
-    PersistentStore<std::string, BaseValue> attributeStore;
     Hex::HexPublisher* publisher;
     std::shared_ptr<Hex::HexStore> store;
     Hex::Report::ApplicationLicense applicationLicense;
@@ -162,16 +156,10 @@ public:
     std::shared_ptr<Hex::Report::AppInfo> appInfo;
     Hex::HexController hexController;
     AppInfoVersionTester() :
-            eventStore(AnalyticsController::getEventDupStoreName(),
-                       "",
-                       &EventManager::newEvent),
-            attributeStore(AnalyticsController::getAttributeDupStoreName(),
-                           "",
-                           (std::shared_ptr<BaseValue>(*)(std::istream&))&Value::createValue),
             publisher(new Hex::HexPublisher(".")),
             store(std::make_shared<Hex::HexStore>(".")),
             applicationLicense("AAABBB123"),
-            analyticsController(std::make_shared<AnalyticsController>(0, "", eventStore, attributeStore)),
+            analyticsController(std::make_shared<AnalyticsController>(0, "")),
             appInfo(std::make_shared<Hex::Report::AppInfo>(&applicationLicense, fbs::Platform_iOS,
                                                             "9.9-origin")),
             hexController(std::shared_ptr<AnalyticsController>(analyticsController),

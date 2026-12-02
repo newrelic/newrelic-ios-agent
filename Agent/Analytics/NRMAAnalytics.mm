@@ -55,6 +55,8 @@ using namespace NewRelic;
     id<AttributeValidatorProtocol> _attributeValidator;
 }
 
+// The legacy attribute dup store: nothing writes it any more, it's only read (then cleared and
+// deleted) by +migrateLegacyAttributeStore.
 static PersistentStore<std::string,BaseValue>* __attributeStore;
 + (PersistentStore<std::string, BaseValue> &) attributeDupStore
 {
@@ -138,7 +140,7 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
             }
 
             NSString* documentDirURL = [NewRelicInternalUtils getStorePath];
-            _analyticsController = std::make_shared<NewRelic::AnalyticsController>(sessionStartTime,documentDirURL.UTF8String, [NRMAAnalytics attributeDupStore]);
+            _analyticsController = std::make_shared<NewRelic::AnalyticsController>(sessionStartTime,documentDirURL.UTF8String);
             NewRelic::EventManager::setPersistenceBridge(std::make_shared<NewRelic::NRMAEventPersistenceBridge>(NewRelic::NRMAEventPersistenceBridge()));
         }
 

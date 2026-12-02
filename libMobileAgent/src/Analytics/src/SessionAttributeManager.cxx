@@ -395,9 +395,8 @@ bool SessionAttributeManager::clearSessionAttributes() {
     }
 
 SessionAttributeManager::SessionAttributeManager(PersistentStore<std::string,BaseValue>& attributeStore,
-                                                     PersistentStore<std::string,BaseValue>& attributeDuplicationStore,
                                                      AttributeValidator& validator)
-        : _sessionAttributeStore(attributeStore), _attributeDuplicationStore(attributeDuplicationStore),_attributeValidator(validator){
+        : _sessionAttributeStore(attributeStore), _attributeValidator(validator){
     restorePersistentAttributes();
 }
 
