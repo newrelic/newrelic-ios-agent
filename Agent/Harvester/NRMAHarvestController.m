@@ -498,6 +498,7 @@ static NSObject* NRMAHarvestControllerAccessorLock;
 
 + (void) uploadRecoveredAnalyticsEvents:(NSArray*)events
                               eventUUIDs:(NSArray*)eventUUIDs
+                         clusterAgentId:(long long)clusterAgentId
                              realAgentId:(long long)realAgentId
 {
     if (events.count == 0) return;
@@ -508,10 +509,11 @@ static NSObject* NRMAHarvestControllerAccessorLock;
         return;
     }
 
-    // clusterAgentId is invariant across app versions, so this session's current value
-    // is fine; realAgentId must be the one these events were actually recorded under.
+    // clusterAgentId is invariant across app versions, so this session's value is fine; it comes
+    // from the caller because harvestData.dataToken isn't set until the session transitions to
+    // connected, after this runs. realAgentId must be the one these events were recorded under.
     NRMADataToken* dataToken = [[NRMADataToken alloc] init];
-    dataToken.clusterAgentId = harvester.harvestData.dataToken.clusterAgentId;
+    dataToken.clusterAgentId = clusterAgentId;
     dataToken.realAgentId = realAgentId;
 
     NRMARecoveredEventsUpload* upload = [[NRMARecoveredEventsUpload alloc] initWithDataToken:dataToken events:events];

@@ -577,6 +577,7 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
             for (NSDictionary* bucket in [[NREventPersistenceController shared] pendingGroupedRecoveryUploads]) {
                 [NRMAHarvestController uploadRecoveredAnalyticsEvents:bucket[@"events"]
                                                             eventUUIDs:bucket[@"eventUUIDs"]
+                                                        clusterAgentId:configuration.data_token.clusterAgentId
                                                            realAgentId:[bucket[@"realAgentId"] longLongValue]];
             }
         }
@@ -629,6 +630,7 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
             for (NSDictionary* bucket in [[NREventPersistenceController shared] pendingGroupedRecoveryUploads]) {
                 [NRMAHarvestController uploadRecoveredAnalyticsEvents:bucket[@"events"]
                                                             eventUUIDs:bucket[@"eventUUIDs"]
+                                                        clusterAgentId:collectorConfiguration.data_token.clusterAgentId
                                                            realAgentId:[bucket[@"realAgentId"] longLongValue]];
             }
         }
