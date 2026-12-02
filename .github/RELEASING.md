@@ -52,10 +52,7 @@ CocoaPods trunk has been read-only since 2 December 2026, so releases aren't pus
 
 Release tags in this repo and in `newrelic-ios-agent-spm` are never moved or deleted. Swift Package Manager resolves a version through its tag and records the tag's commit in each app's `Package.resolved`, so a moved tag breaks resolution for every app pinned to it.
 
-When a release is bad:
-
-1. Ship the fix as the next patch version.
-2. Edit the bad version's GitHub Release in both repos so it starts with `Do not use X.Y.Z: <reason>. Use X.Y.Z+1.`
+When a release is bad or compromised, or a release credential leaks, follow the [release incident runbook](INCIDENT_RUNBOOK.md).
 
 ## Tags that differ from their release
 
