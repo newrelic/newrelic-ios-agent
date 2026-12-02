@@ -21,8 +21,7 @@ class WatchAppDelegate: NSObject, WKApplicationDelegate {
                                  NRMAFeatureFlags.NRFeatureFlag_OfflineStorage])
 
 
-        NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_SwiftAsyncURLSessionSupport,
-                                 NRMAFeatureFlags.NRFeatureFlag_NewEventSystem])
+        NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_SwiftAsyncURLSessionSupport])
 
         //NewRelic.replaceDeviceIdentifier("myDeviceId")
 

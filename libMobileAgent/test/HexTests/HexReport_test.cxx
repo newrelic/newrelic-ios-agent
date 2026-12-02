@@ -5,7 +5,6 @@
 #include <gmock/gmock.h>
 #include <Hex/HexPublisher.hpp>
 #include <fstream>
-#include <Analytics/AnalyticsController.hpp>
 #include <Hex/HexController.hpp>
 #include <Hex/hex-agent-data_generated.h>
 
@@ -19,16 +18,13 @@ public:
     Hex::HexPublisher* publisher;
     std::shared_ptr<Hex::HexStore> store;
     Hex::Report::ApplicationLicense applicationLicense;
-    std::shared_ptr<AnalyticsController> analyticsController;
     Hex::HexController hexController;
     const char* path = "";
     HexContextTester() :
             publisher(new Hex::HexPublisher(".")),
             store(std::make_shared<Hex::HexStore>(".")),
             applicationLicense("AAABBB123"),
-            analyticsController(std::make_shared<AnalyticsController>(0, "")),
-            hexController(std::shared_ptr<AnalyticsController>(analyticsController),
-                          std::make_shared<Hex::Report::AppInfo>(&applicationLicense,fbs::Platform_iOS),
+            hexController(std::make_shared<Hex::Report::AppInfo>(&applicationLicense,fbs::Platform_iOS),
                           publisher,
                           store,
                           "1")
@@ -41,12 +37,12 @@ public:
 
 
 TEST_F(HexContextTester, testPublishMultiContext) {
-    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception",
+    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception", {},
                                               std::vector<std::shared_ptr<Hex::Report::Thread>>());
 
     hexController.submit(report);
 
-    report = hexController.createReport(1, "the tea is too hot", "hot tea exception",
+    report = hexController.createReport(1, "the tea is too hot", "hot tea exception", {},
                                          std::vector<std::shared_ptr<Hex::Report::Thread>>());
     hexController.submit(report);
 
@@ -56,7 +52,7 @@ TEST_F(HexContextTester, testPublishMultiContext) {
 
 TEST_F(HexContextTester, testCustomAttributes) {
 
-    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception",
+    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception", {},
                                               std::vector<std::shared_ptr<Hex::Report::Thread>>());
     ASSERT_TRUE(report->getBooleanAttributes()->get_attributes().size() == 0);
     ASSERT_TRUE(report->getLongAttributes()->get_attributes().size() == 0);
@@ -108,7 +104,7 @@ TEST_F(HexContextTester, testSessionAttributeOverride) {
     analyticsController->addSessionAttribute("BoolValue", false);
     analyticsController->addSessionAttribute("stringValue", "str");
 
-    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception",
+    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception", {},
                                               std::vector<std::shared_ptr<Hex::Report::Thread>>());
 
     ASSERT_TRUE(report->getBooleanAttributes()->get_attributes().size() == 1);
@@ -152,18 +148,15 @@ public:
     Hex::HexPublisher* publisher;
     std::shared_ptr<Hex::HexStore> store;
     Hex::Report::ApplicationLicense applicationLicense;
-    std::shared_ptr<AnalyticsController> analyticsController;
     std::shared_ptr<Hex::Report::AppInfo> appInfo;
     Hex::HexController hexController;
     AppInfoVersionTester() :
             publisher(new Hex::HexPublisher(".")),
             store(std::make_shared<Hex::HexStore>(".")),
             applicationLicense("AAABBB123"),
-            analyticsController(std::make_shared<AnalyticsController>(0, "")),
             appInfo(std::make_shared<Hex::Report::AppInfo>(&applicationLicense, fbs::Platform_iOS,
                                                             "9.9-origin")),
-            hexController(std::shared_ptr<AnalyticsController>(analyticsController),
-                          appInfo,
+            hexController(appInfo,
                           publisher,
                           store,
                           "1")
@@ -174,7 +167,7 @@ public:
 };
 
 TEST_F(AppInfoVersionTester, serializesAppVersion) {
-    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception",
+    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception", {},
                                               std::vector<std::shared_ptr<Hex::Report::Thread>>());
 
     flatbuffers::FlatBufferBuilder builder;

@@ -20,7 +20,8 @@
 #include <execinfo.h>
 #include <exception>
 #import "NRMAFlags.h"
-#include <Analytics/AnalyticsController.hpp>
+#include <Analytics/Constants.hpp>
+#include <Utilities/Value.hpp>
 #import "NRMABool.h"
 #import "NRMASupportMetricHelper.h"
 #import "Constants.h"
@@ -28,11 +29,6 @@
 
 // Session Replay Error Sampling
 // END
-
-@interface NRMAAnalytics(Protected)
-// Because the NRMAAnalytics class interfaces with non Objective-C++ files, we cannot expose the API on the header. Therefore, we must use this reference. 
-- (std::shared_ptr<NewRelic::AnalyticsController>&) analyticsController;
-@end
 
 const NSString* kHexBackupStoreFolder = @"hexbkup/";
 
@@ -51,7 +47,6 @@ const NSString* kHexBackupStoreFolder = @"hexbkup/";
 
 @implementation NRMAHandledExceptions {
     NewRelic::Hex::HexController* _controller;
-    std::shared_ptr<NewRelic::AnalyticsController> _analytics;
     std::shared_ptr<NewRelic::Hex::HexPersistenceManager> _persistenceManager;
     std::shared_ptr<NewRelic::Hex::HexStore> _store;
     NewRelic::Hex::Report::ApplicationLicense* _appLicense;
@@ -102,7 +97,6 @@ const NSString* kHexBackupStoreFolder = @"hexbkup/";
         
         _attributeValidator = [attributeValidator retain];
 
-        _analytics = std::shared_ptr<NewRelic::AnalyticsController>([analytics analyticsController]);
         self.sessionStartDate = sessionStartDate;
         std::vector<std::shared_ptr<NewRelic::Hex::Report::Library>> libs;
         NSString* appToken = agentConfiguration.applicationToken.value;
@@ -159,7 +153,7 @@ const NSString* kHexBackupStoreFolder = @"hexbkup/";
 
         _persistenceManager = std::make_shared<NewRelic::Hex::HexPersistenceManager>(_store,_publisher);
 
-        _controller = new NewRelic::Hex::HexController(std::shared_ptr<const NewRelic::AnalyticsController>(_analytics), std::make_shared<NewRelic::Hex::Report::AppInfo>(_appLicense, [self fbsPlatformFromString:platform], version.UTF8String), _publisher, _store, sessionId.UTF8String);
+        _controller = new NewRelic::Hex::HexController(std::make_shared<NewRelic::Hex::Report::AppInfo>(_appLicense, [self fbsPlatformFromString:platform], version.UTF8String), _publisher, _store, sessionId.UTF8String);
     }
     return self;
 }
@@ -296,53 +290,27 @@ const NSString* kHexBackupStoreFolder = @"hexbkup/";
                          callstack:(void* _Nonnull * _Nonnull)callstack
                             length:(int)frames
 {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        auto resultMap = [self getSessionAttributesResultMap];
+    auto resultMap = [self getSessionAttributesResultMap];
 
-        auto report = _controller->createReport(uint64_t([[[NSDate new] autorelease] timeIntervalSince1970] * 1000),
-                                                error.localizedDescription.UTF8String,
-                                                error.domain.UTF8String,
-                                                resultMap,
-                                                [self createThreadVector:callstack length:frames]
-                                                );
-        
-        NRMAExceptionReportAdaptor* contextAdapter = [[[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:_attributeValidator] autorelease];
+    auto report = _controller->createReport(uint64_t([[[NSDate new] autorelease] timeIntervalSince1970] * 1000),
+                                            error.localizedDescription.UTF8String,
+                                            error.domain.UTF8String,
+                                            resultMap,
+                                            [self createThreadVector:callstack length:frames]
+                                            );
+    
+    NRMAExceptionReportAdaptor* contextAdapter = [[[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:_attributeValidator] autorelease];
 
-        if (attributes != nil) {
-            [contextAdapter addAttributesNewValidation:attributes];
-        }
-
-        report->setAttributeNoValidation("timeSinceLoad", [[[NSDate new] autorelease] timeIntervalSinceDate:self.sessionStartDate]);
-
-        report->setAttributeNoValidation("isHandledError", true);
-        [self checkOffline:report];
-        
-        _controller->submit(report);
+    if (attributes != nil) {
+        [contextAdapter addAttributesNewValidation:attributes];
     }
-    else {
-        // The C++ controller no longer holds session attributes; pass them explicitly.
-        auto resultMap = [self getSessionAttributesResultMap];
-        auto report = _controller->createReport(uint64_t([[[NSDate new] autorelease] timeIntervalSince1970] * 1000),
-                                                error.localizedDescription.UTF8String,
-                                                error.domain.UTF8String,
-                                                resultMap,
-                                                [self createThreadVector:callstack length:frames]
-                                                );
-        
-        NRMAExceptionReportAdaptor* contextAdapter = [[[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:_attributeValidator] autorelease];
 
-        if (attributes != nil) {
-            [contextAdapter addAttributes:attributes];
-        }
-        
-        report->setAttribute("timeSinceLoad", [[[NSDate new] autorelease] timeIntervalSinceDate:self.sessionStartDate]);
-        
-        report->setAttribute("isHandledError", true);
-        
-        [self checkOffline:report];
+    report->setAttributeNoValidation("timeSinceLoad", [[[NSDate new] autorelease] timeIntervalSinceDate:self.sessionStartDate]);
 
-        _controller->submit(report);
-    }
+    report->setAttributeNoValidation("isHandledError", true);
+    [self checkOffline:report];
+    
+    _controller->submit(report);
 }
 
 - (void) nrma_recordHandledExceptionUnguarded:(NSException*)exception
@@ -367,48 +335,24 @@ const NSString* kHexBackupStoreFolder = @"hexbkup/";
     if(exception.reason) {
         eReason = exception.reason;
     }
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        auto resultMap = [self getSessionAttributesResultMap];
-        auto report = _controller->createReport(uint64_t([[[NSDate new] autorelease] timeIntervalSince1970] * 1000),
-                                                eReason.UTF8String,
-                                                eName.UTF8String,
-                                                resultMap,
-                                                [self createThreadVector:exception]
-                                                );
-        report->setAttributeNoValidation("timeSinceLoad", [[[NSDate new] autorelease] timeIntervalSinceDate:self.sessionStartDate]);
-        
-        [self checkOffline:report];
+    auto resultMap = [self getSessionAttributesResultMap];
+    auto report = _controller->createReport(uint64_t([[[NSDate new] autorelease] timeIntervalSince1970] * 1000),
+                                            eReason.UTF8String,
+                                            eName.UTF8String,
+                                            resultMap,
+                                            [self createThreadVector:exception]
+                                            );
+    report->setAttributeNoValidation("timeSinceLoad", [[[NSDate new] autorelease] timeIntervalSinceDate:self.sessionStartDate]);
+    
+    [self checkOffline:report];
 
-        NRMAExceptionReportAdaptor* contextAdapter = [[[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:_attributeValidator] autorelease];
+    NRMAExceptionReportAdaptor* contextAdapter = [[[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:_attributeValidator] autorelease];
 
-        if (attributes != nil) {
-            [contextAdapter addAttributesNewValidation:attributes];
-        }
-
-        _controller->submit(report);
+    if (attributes != nil) {
+        [contextAdapter addAttributesNewValidation:attributes];
     }
-    else {
-        // The C++ controller no longer holds session attributes; pass them explicitly.
-        auto resultMap = [self getSessionAttributesResultMap];
-        auto report = _controller->createReport(uint64_t([[[NSDate new] autorelease] timeIntervalSince1970] * 1000),
-                                                eReason.UTF8String,
-                                                eName.UTF8String,
-                                                resultMap,
-                                                [self createThreadVector:exception]);
 
-
-        report->setAttribute("timeSinceLoad", [[[NSDate new] autorelease] timeIntervalSinceDate:self.sessionStartDate]);
-        
-        [self checkOffline:report];
-
-        NRMAExceptionReportAdaptor* contextAdapter = [[[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:_attributeValidator] autorelease];
-
-        if (attributes != nil) {
-            [contextAdapter addAttributes:attributes];
-        }
-
-        _controller->submit(report);
-    }
+    _controller->submit(report);
 }
 
 - (void) recordHandledException:(NSException*)exception {
@@ -491,44 +435,22 @@ static const int kNRMARecordErrorAgentFrames = 2;
     threadVector.push_back(std::make_shared<NewRelic::Hex::Report::Thread>(frameVector));
     // END: Assemble threadVector from the stackTraceElements dict.
 
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        auto resultMap = [self getSessionAttributesResultMap];
-        auto report = _controller->createReport(uint64_t([[[NSDate new] autorelease] timeIntervalSince1970] * 1000),
-                                                eReason.UTF8String,
-                                                eName.UTF8String,
-                                                resultMap,
-                                                threadVector);
-        report->setAttributeNoValidation("timeSinceLoad", [[[NSDate new] autorelease] timeIntervalSinceDate:self.sessionStartDate]);
-        [self checkOffline:report];
+    auto resultMap = [self getSessionAttributesResultMap];
+    auto report = _controller->createReport(uint64_t([[[NSDate new] autorelease] timeIntervalSince1970] * 1000),
+                                            eReason.UTF8String,
+                                            eName.UTF8String,
+                                            resultMap,
+                                            threadVector);
+    report->setAttributeNoValidation("timeSinceLoad", [[[NSDate new] autorelease] timeIntervalSinceDate:self.sessionStartDate]);
+    [self checkOffline:report];
 
-        NRMAExceptionReportAdaptor* contextAdapter = [[[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:_attributeValidator] autorelease];
+    NRMAExceptionReportAdaptor* contextAdapter = [[[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:_attributeValidator] autorelease];
 
-        if (exceptionDictionary != nil) {
-            [contextAdapter addAttributesNewValidation:exceptionDictionary];
-        }
-
-        _controller->submit(report);
+    if (exceptionDictionary != nil) {
+        [contextAdapter addAttributesNewValidation:exceptionDictionary];
     }
-    else {
-        // The C++ controller no longer holds session attributes; pass them explicitly.
-        auto resultMap = [self getSessionAttributesResultMap];
-        auto report = _controller->createReport(uint64_t([[[NSDate new] autorelease] timeIntervalSince1970] * 1000),
-                                                eReason.UTF8String,
-                                                eName.UTF8String,
-                                                resultMap,
-                                                threadVector);
 
-        report->setAttribute("timeSinceLoad", [[[NSDate new] autorelease] timeIntervalSinceDate:self.sessionStartDate]);
-        [self checkOffline:report];
-
-        NRMAExceptionReportAdaptor* contextAdapter = [[[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:_attributeValidator] autorelease];
-
-        if (exceptionDictionary != nil) {
-            [contextAdapter addAttributes:exceptionDictionary];
-        }
-
-        _controller->submit(report);
-    }
+    _controller->submit(report);
 }
 
 - (std::map<std::string, std::shared_ptr<NewRelic::AttributeBase> >) getSessionAttributesResultMap {

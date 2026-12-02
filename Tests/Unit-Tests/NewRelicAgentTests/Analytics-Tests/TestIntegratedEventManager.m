@@ -68,8 +68,6 @@
 
 - (void)setUp {
 
-    [NRMAFlags enableFeatures:NRFeatureFlag_NewEventSystem];
-
     // Put setup code here. This method is called before the invocation of each test method in the class.
     sut = [[NRMAEventManager alloc] init];
 
@@ -86,7 +84,6 @@
 
 - (void)tearDown {
     // Put teardown code here. This method is called after the invocation of each test method in the class.
-    [NRMAFlags disableFeatures:NRFeatureFlag_NewEventSystem];
 }
 
 - (void)testRetrieveEventJSON {

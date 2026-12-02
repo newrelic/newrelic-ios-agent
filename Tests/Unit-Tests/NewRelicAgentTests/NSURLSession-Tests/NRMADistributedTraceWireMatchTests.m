@@ -86,7 +86,7 @@ static NSMutableDictionary<NSString*, NSDictionary<NSString*, NSString*>*>* __wi
 - (void) setUp {
     [super setUp];
     [NRMAFlags enableFeatures:NRFeatureFlag_NetworkRequestEvents | NRFeatureFlag_DistributedTracing];
-    [NRMAFlags disableFeatures:NRFeatureFlag_NewEventSystem | NRFeatureFlag_SwiftAsyncURLSessionSupport];
+    [NRMAFlags disableFeatures:NRFeatureFlag_SwiftAsyncURLSessionSupport];
 
     [NRMAWireHeaderRecordingProtocol reset];
     [NSURLProtocol registerClass:[NRMAWireHeaderRecordingProtocol class]];
@@ -114,14 +114,13 @@ static NSMutableDictionary<NSString*, NSDictionary<NSString*, NSString*>*>* __wi
     [NRMAURLSessionOverride deinstrument];
     [NSURLProtocol unregisterClass:[NRMAWireHeaderRecordingProtocol class]];
     [self.mockNewRelicInternals stopMocking];
-    [NRMAFlags disableFeatures:NRFeatureFlag_NewEventSystem | NRFeatureFlag_SwiftAsyncURLSessionSupport];
+    [NRMAFlags disableFeatures:NRFeatureFlag_SwiftAsyncURLSessionSupport];
     [super tearDown];
 }
 
 // Instrumentation is installed after the flags for the test are set, since -beginInstrumentation
 // reads NRFeatureFlag_SwiftAsyncURLSessionSupport.
-- (void) instrumentWithNewEventSystem:(BOOL)newEventSystem swiftAsync:(BOOL)swiftAsync {
-    if (newEventSystem) { [NRMAFlags enableFeatures:NRFeatureFlag_NewEventSystem]; }
+- (void) instrumentWithSwiftAsync:(BOOL)swiftAsync {
     if (swiftAsync) { [NRMAFlags enableFeatures:NRFeatureFlag_SwiftAsyncURLSessionSupport]; }
 
     self.agent.analyticsController = [[NRMAAnalytics alloc] initWithSessionStartTimeMS:0.0];
@@ -259,26 +258,15 @@ static NSMutableDictionary<NSString*, NSDictionary<NSString*, NSString*>*>* __wi
     [self assertEventForPath:path matchesWireIn:path];
 }
 
-- (void) testOldEventSystem {
-    [self instrumentWithNewEventSystem:NO swiftAsync:NO];
-    [self runAllScenariosNamed:@"old"];
+- (void) testEventMatchesWire {
+    [self instrumentWithSwiftAsync:NO];
+    [self runAllScenariosNamed:@"sync"];
 }
 
-- (void) testOldEventSystemSwiftAsync {
-    [self instrumentWithNewEventSystem:NO swiftAsync:YES];
-    [self runAllScenariosNamed:@"old-async"];
-    [self runSwiftAsyncScenariosNamed:@"old-async"];
-}
-
-- (void) testNewEventSystem {
-    [self instrumentWithNewEventSystem:YES swiftAsync:NO];
-    [self runAllScenariosNamed:@"new"];
-}
-
-- (void) testNewEventSystemSwiftAsync {
-    [self instrumentWithNewEventSystem:YES swiftAsync:YES];
-    [self runAllScenariosNamed:@"new-async"];
-    [self runSwiftAsyncScenariosNamed:@"new-async"];
+- (void) testEventMatchesWireSwiftAsync {
+    [self instrumentWithSwiftAsync:YES];
+    [self runAllScenariosNamed:@"async"];
+    [self runSwiftAsyncScenariosNamed:@"async"];
 }
 
 @end

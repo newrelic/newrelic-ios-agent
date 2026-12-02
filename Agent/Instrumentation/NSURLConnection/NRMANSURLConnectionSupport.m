@@ -14,7 +14,6 @@
 #import "NRMAHTTPUtilities.h"
 #import "NRMANSURLConnectionDelegate.h"
 #import "NRMANetworkFacade.h"
-#import "NRMAPayloadContainer.h"
 #import "NRMAHarvestController.h"
 // adapted from
 // https://bitbucket.org/martijnthe/nsurlconnectionvcr/src/09f7a286eec76a4fa456ed5b92060c48c7d11def/NSURLConnectionVCR/NSURLConnectionVCR.m?at=master

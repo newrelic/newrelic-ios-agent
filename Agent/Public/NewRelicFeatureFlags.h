@@ -107,7 +107,7 @@ typedef NS_OPTIONS(unsigned long long, NRMAFeatureFlags){
     NRFeatureFlag_FedRampEnabled                        = 1 << 17, // Disabled by default
     NRFeatureFlag_SwiftAsyncURLSessionSupport           = 1 << 18, // Disabled by default
     NRFeatureFlag_LogReporting                          = 1 << 19, // Disabled by default
-    NRFeatureFlag_NewEventSystem                        = 1 << 20, // Disabled by default
+    NRFeatureFlag_NewEventSystem                        = 1 << 20, // Deprecated: no effect. The agent always uses the new event system.
     NRFeatureFlag_OfflineStorage                        = 1 << 21, // Disabled by default
     NRFeatureFlag_BackgroundReporting                   = 1 << 22, // Disabled by default
     NRFeatureFlag_AutoCollectLogs                       = 1 << 23, // Disabled by default

@@ -27,7 +27,6 @@
 #import "NRTimer.h"
 #import "NRMAAnalytics.h"
 #import "NewRelicInternalUtils.h"
-#import <Connectivity/Payload.hpp>
 
 static NewRelicAgentInternal* _sharedInstance;
 
@@ -39,15 +38,11 @@ static NewRelicAgentInternal* _sharedInstance;
 
 // The trace-header parse and the payload appliers are internal to the facade. The events only
 // report the trace-id and span-id, so the remaining components the tracestate supplies (account,
-// application, trusted account key, timestamp) are asserted against the appliers directly. The
-// legacy analytics path cannot be driven end-to-end in this harness either (see the note at the
-// bottom of this file), so its applier is exercised directly against a Connectivity::Payload.
+// application, trusted account key, timestamp) are asserted against the appliers directly.
 @interface NRMANetworkFacade (TraceHeaderTesting)
 + (id) callerTraceContextFromTraceHeaders:(NSDictionary<NSString*,NSString*>*)traceHeaders;
 + (void) applyCallerTraceContext:(id)context
                    toNRMAPayload:(NRMAPayload*)payload;
-+ (void) applyCallerTraceContext:(id)context
-                    toCppPayload:(std::unique_ptr<NewRelic::Connectivity::Payload>&)payload;
 @end
 
 @interface NRMANetworkFacadeTraceHeaderTests : XCTestCase {
@@ -62,7 +57,7 @@ static NewRelicAgentInternal* _sharedInstance;
 - (void)setUp {
     [super setUp];
     _originalFlags = [NRMAFlags featureFlags];
-    [NRMAFlags enableFeatures:NRFeatureFlag_NetworkRequestEvents | NRFeatureFlag_RequestErrorEvents | NRFeatureFlag_NewEventSystem];
+    [NRMAFlags enableFeatures:NRFeatureFlag_NetworkRequestEvents | NRFeatureFlag_RequestErrorEvents];
 
     // Route the facade's [[NewRelicAgentInternal sharedInstance] analyticsController]
     // to a real, inspectable NRMAAnalytics instance.
@@ -499,15 +494,18 @@ static NSString* const kNativeTraceId = @"11111111111111111111111111111111";
     id context = [NRMANetworkFacade callerTraceContextFromTraceHeaders:nullTraceState];
     XCTAssertNotNil(context, @"a usable traceparent must survive a non-string tracestate");
 
-    auto payload = std::make_unique<NewRelic::Connectivity::Payload>();
-    payload->setAccountId("native-account");
-    payload->setAppId("native-app");
-    [NRMANetworkFacade applyCallerTraceContext:context toCppPayload:payload];
+    NRMAPayload* payload = [[NRMAPayload alloc] initWithTimestamp:1
+                                                         accountID:@"native-account"
+                                                             appID:@"native-app"
+                                                           traceID:@"native-trace"
+                                                          parentID:@""
+                                                 trustedAccountKey:@"native-key"];
+    [NRMANetworkFacade applyCallerTraceContext:context toNRMAPayload:payload];
 
-    XCTAssertEqualObjects(@(payload->getTraceId().c_str()), kCallerTraceId);
-    XCTAssertEqualObjects(@(payload->getId().c_str()), kCallerSpanId);
-    XCTAssertEqualObjects(@(payload->getAccountId().c_str()), @"native-account", @"account must fall back to the native context");
-    XCTAssertEqualObjects(@(payload->getAppId().c_str()), @"native-app", @"application must fall back to the native context");
+    XCTAssertEqualObjects(payload.traceId, kCallerTraceId);
+    XCTAssertEqualObjects(payload.id, kCallerSpanId);
+    XCTAssertEqualObjects(payload.accountId, @"native-account", @"account must fall back to the native context");
+    XCTAssertEqualObjects(payload.appId, @"native-app", @"application must fall back to the native context");
 }
 
 #pragma mark - The trace-attribute shape: applied with no parsing
@@ -606,57 +604,5 @@ static NSString* const kNativeTraceId = @"11111111111111111111111111111111";
     XCTAssertNotNil(event[@"guid"]);
     XCTAssertNotEqualObjects(event[@"traceId"], kCallerTraceId);
 }
-
-#pragma mark - Legacy (C++) event system: the same components reach Connectivity::Payload
-
-- (void) testLegacyCppPayloadReceivesEveryCallerComponent {
-    auto payload = std::make_unique<NewRelic::Connectivity::Payload>();
-    payload->setTraceId("1111111111111111111111111111111");
-    payload->setId("2222222222222222");
-    payload->setAccountId("native-account");
-    payload->setAppId("native-app");
-    payload->setTrustedAccountKey("native-key");
-    payload->setTimestamp(1);
-
-    id context = [NRMANetworkFacade callerTraceContextFromTraceHeaders:[self callerSuppliedTraceHeaders]];
-    XCTAssertNotNil(context, @"the supplied headers carry a usable trace");
-
-    [NRMANetworkFacade applyCallerTraceContext:context toCppPayload:payload];
-
-    XCTAssertEqualObjects(@(payload->getTraceId().c_str()), kCallerTraceId);
-    XCTAssertEqualObjects(@(payload->getId().c_str()), kCallerSpanId);
-    XCTAssertEqualObjects(@(payload->getAccountId().c_str()), kCallerAccountId);
-    XCTAssertEqualObjects(@(payload->getAppId().c_str()), kCallerAppId);
-    XCTAssertEqualObjects(@(payload->getTrustedAccountKey().c_str()), kCallerTrustedAccountKey);
-    XCTAssertEqualObjects(@(payload->getParentId().c_str()), @"0");
-    XCTAssertTrue(payload->getDistributedTracing());
-    // Connectivity::Payload's timestamp is in milliseconds, as NRMAPayload's is, so the
-    // tracestate value passes through unscaled.
-    XCTAssertEqual(payload->getTimestamp(), kCallerTimestampMillis);
-}
-
-// The parse is shared by both event systems, so unusable headers yield no context on the
-// legacy path either -- and with no context the facade never fabricates a payload.
-- (void) testLegacyUnusableHeadersYieldNoContext {
-    XCTAssertNil([NRMANetworkFacade callerTraceContextFromTraceHeaders:nil]);
-    XCTAssertNil([NRMANetworkFacade callerTraceContextFromTraceHeaders:@{}]);
-    XCTAssertNil([NRMANetworkFacade callerTraceContextFromTraceHeaders:@{@"traceparent": @"garbage"}]);
-    XCTAssertNil([NRMANetworkFacade callerTraceContextFromTraceHeaders:@{@"tracestate": @"1@nr=0-2-1-2-3----4"}]);
-    XCTAssertNil(([NRMANetworkFacade callerTraceContextFromTraceHeaders:@{@"traceparent": [NSString stringWithFormat:@"00-00000000000000000000000000000000-%@-01", kCallerSpanId]}]));
-
-    // A nil context must leave an existing payload untouched rather than half-applying.
-    auto payload = std::make_unique<NewRelic::Connectivity::Payload>();
-    payload->setTraceId("native-trace");
-    [NRMANetworkFacade applyCallerTraceContext:nil toCppPayload:payload];
-    XCTAssertEqualObjects(@(payload->getTraceId().c_str()), @"native-trace");
-    XCTAssertFalse(payload->getDistributedTracing());
-}
-
-// Note: neither event system emits a `payload` attribute; both carry DT as
-// guid/traceId attributes. The legacy path receives the identical
-// `traceHeaders => apply to payload` fix in NRMANetworkFacade; it is not covered by an end-to-end test here because
-// pushing a populated C++ Connectivity::Payload through the legacy analytics
-// controller in isolation (outside a fully-initialized agent) segfaults in this
-// unit-test harness — a pre-existing harness limitation unrelated to this change.
 
 @end

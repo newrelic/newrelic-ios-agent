@@ -20,7 +20,6 @@
 
 - (void)setUp {
     [super setUp];
-    [NRMAFlags enableFeatures: NRFeatureFlag_NewEventSystem];
 }
 
 - (void) testStress {

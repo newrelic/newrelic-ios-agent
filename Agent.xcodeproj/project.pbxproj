@@ -266,7 +266,6 @@
 		02FF485C24DC615A00115469 /* NRMANetworkRequestData.mm in Sources */ = {isa = PBXBuildFile; fileRef = 02FF485124DC615900115469 /* NRMANetworkRequestData.mm */; };
 		02FF485D24DC615A00115469 /* NRMALoggerBridge.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 02FF485224DC615900115469 /* NRMALoggerBridge.hpp */; };
 		02FF485E24DC615A00115469 /* NRMALoggerBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = 02FF485324DC615900115469 /* NRMALoggerBridge.mm */; };
-		02FF485F24DC615A00115469 /* NRMAAnalytics+cppInterface.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF485424DC615900115469 /* NRMAAnalytics+cppInterface.h */; };
 		02FF486024DC615A00115469 /* NRMANetworkResponseData.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF485524DC615900115469 /* NRMANetworkResponseData.h */; };
 		02FF486124DC615A00115469 /* NRMANetworkRequestData+CppInterface.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF485624DC615900115469 /* NRMANetworkRequestData+CppInterface.h */; };
 		02FF486224DC615A00115469 /* NRMANetworkResponseData+CppInterface.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF485724DC615900115469 /* NRMANetworkResponseData+CppInterface.h */; };
@@ -532,12 +531,8 @@
 		02FF4AB724DC653A00115469 /* NRMADEBUG_Reachability.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4AB524DC653A00115469 /* NRMADEBUG_Reachability.h */; };
 		02FF4ABB24DC654D00115469 /* NRMAReachability.m in Sources */ = {isa = PBXBuildFile; fileRef = 02FF4AB924DC654D00115469 /* NRMAReachability.m */; };
 		02FF4ABC24DC654D00115469 /* NRMAReachability.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4ABA24DC654D00115469 /* NRMAReachability.h */; };
-		02FF4AC324DC656900115469 /* NRMAPayloadContainer.mm in Sources */ = {isa = PBXBuildFile; fileRef = 02FF4ABE24DC656800115469 /* NRMAPayloadContainer.mm */; };
-		02FF4AC424DC656900115469 /* NRMAPayloadContainer+cppInterface.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4ABF24DC656800115469 /* NRMAPayloadContainer+cppInterface.h */; };
 		02FF4AC524DC656900115469 /* NRMAAssociate.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4AC024DC656800115469 /* NRMAAssociate.h */; };
-		02FF4AC624DC656900115469 /* NRMAPayloadContainer.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4AC124DC656800115469 /* NRMAPayloadContainer.h */; };
 		02FF4AC724DC656900115469 /* NRMAAssociate.m in Sources */ = {isa = PBXBuildFile; fileRef = 02FF4AC224DC656800115469 /* NRMAAssociate.m */; };
-		02FF4ACE24DC657B00115469 /* NRMAHTTPUtilities+cppInterface.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4AC924DC657B00115469 /* NRMAHTTPUtilities+cppInterface.h */; };
 		02FF4ACF24DC657B00115469 /* NRMAHTTPUtilities.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4ACA24DC657B00115469 /* NRMAHTTPUtilities.h */; };
 		02FF4AD024DC657B00115469 /* NRMANetworkFacade.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4ACB24DC657B00115469 /* NRMANetworkFacade.h */; };
 		02FF4AD124DC657B00115469 /* NRMAHTTPUtilities.mm in Sources */ = {isa = PBXBuildFile; fileRef = 02FF4ACC24DC657B00115469 /* NRMAHTTPUtilities.mm */; };
@@ -627,7 +622,6 @@
 		02FF4B7C24E3201400115469 /* NRMACrashReport_Stack.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF490224DC624300115469 /* NRMACrashReport_Stack.h */; };
 		02FF4B7D24E3201400115469 /* NRMAActingClassUtils.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF48B824DC61F600115469 /* NRMAActingClassUtils.h */; };
 		02FF4B7E24E3201400115469 /* NRMANSURLConnectionSupport+private.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF487924DC61A100115469 /* NRMANSURLConnectionSupport+private.h */; };
-		02FF4B7F24E3201400115469 /* NRMAAnalytics+cppInterface.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF485424DC615900115469 /* NRMAAnalytics+cppInterface.h */; };
 		02FF4B8124E3201400115469 /* NRMAMachineMeasurementConsumer.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4A1024DC648500115469 /* NRMAMachineMeasurementConsumer.h */; };
 		02FF4B8324E3201400115469 /* NRMAMeasurementConsumer.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4A0F24DC648500115469 /* NRMAMeasurementConsumer.h */; };
 		02FF4B8424E3201400115469 /* NRMAHandledExceptions.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF492824DC625A00115469 /* NRMAHandledExceptions.h */; };
@@ -675,7 +669,6 @@
 		02FF4BB224E3201400115469 /* NRMADeviceInformation.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF497424DC62B400115469 /* NRMADeviceInformation.h */; };
 		02FF4BB324E3201400115469 /* NRMAMeasurementEngine.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF49F524DC647100115469 /* NRMAMeasurementEngine.h */; };
 		02FF4BB424E3201400115469 /* NRMAHTTPUtilities.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4ACA24DC657B00115469 /* NRMAHTTPUtilities.h */; };
-		02FF4BB524E3201400115469 /* NRMAHTTPUtilities+cppInterface.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4AC924DC657B00115469 /* NRMAHTTPUtilities+cppInterface.h */; };
 		02FF4BB824E3201400115469 /* NRMANetworkFacade.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4ACB24DC657B00115469 /* NRMANetworkFacade.h */; };
 		02FF4BB924E3201400115469 /* NRMAScopedMeasurements.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF497924DC62B400115469 /* NRMAScopedMeasurements.h */; };
 		02FF4BBA24E3201400115469 /* NRMACrashReport_SignalInfo.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF490124DC624300115469 /* NRMACrashReport_SignalInfo.h */; };
@@ -691,7 +684,6 @@
 		02FF4BC624E3201400115469 /* NRMAHarvesterConfiguration.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF495C24DC628F00115469 /* NRMAHarvesterConfiguration.h */; };
 		02FF4BC724E3201400115469 /* NRMAAppToken.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4A8224DC652C00115469 /* NRMAAppToken.h */; };
 		02FF4BC824E3201400115469 /* NewRelicCustomInteractionInterface.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF47E424DB567600115469 /* NewRelicCustomInteractionInterface.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		02FF4BC924E3201400115469 /* NRMAPayloadContainer+cppInterface.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4ABF24DC656800115469 /* NRMAPayloadContainer+cppInterface.h */; };
 		02FF4BCA24E3201400115469 /* NRMAHarvester.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF494924DC626E00115469 /* NRMAHarvester.h */; };
 		02FF4BCD24E3201400115469 /* NRMAHarvestAware.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF494524DC626E00115469 /* NRMAHarvestAware.h */; };
 		02FF4BCF24E3201400115469 /* NRMAExceptionHandlerJSONKeys.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF48D424DC622600115469 /* NRMAExceptionHandlerJSONKeys.h */; };
@@ -707,7 +699,6 @@
 		02FF4BDA24E3201400115469 /* NRMAGestureRecognizerInstrumentation.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF481524DB5B8100115469 /* NRMAGestureRecognizerInstrumentation.h */; };
 		02FF4BDB24E3201400115469 /* NRMARetryTracker.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF492D24DC625A00115469 /* NRMARetryTracker.h */; };
 		02FF4BDC24E3201400115469 /* NRMAHarvestable.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF49D324DC636100115469 /* NRMAHarvestable.h */; };
-		02FF4BDD24E3201400115469 /* NRMAPayloadContainer.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4AC124DC656800115469 /* NRMAPayloadContainer.h */; };
 		02FF4BDE24E3201400115469 /* NRMAFileCleanup.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4A9524DC652D00115469 /* NRMAFileCleanup.h */; };
 		02FF4BDF24E3201400115469 /* NRMAMeasurementTransmitter.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4A1324DC648600115469 /* NRMAMeasurementTransmitter.h */; };
 		02FF4BE124E3201400115469 /* NRMAClassDataContainer.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF48B024DC61F500115469 /* NRMAClassDataContainer.h */; };
@@ -744,7 +735,6 @@
 		02FF4C0724E3201400115469 /* NRMAActivityNameGenerator.m in Sources */ = {isa = PBXBuildFile; fileRef = 02FF483C24DC614200115469 /* NRMAActivityNameGenerator.m */; };
 		02FF4C0824E3201400115469 /* NRMAScopedMeasurement.m in Sources */ = {isa = PBXBuildFile; fileRef = 02FF499624DC62B700115469 /* NRMAScopedMeasurement.m */; };
 		02FF4C0924E3201400115469 /* NRMAAppToken.m in Sources */ = {isa = PBXBuildFile; fileRef = 02FF4A8E24DC652D00115469 /* NRMAAppToken.m */; };
-		02FF4C0A24E3201400115469 /* NRMAPayloadContainer.mm in Sources */ = {isa = PBXBuildFile; fileRef = 02FF4ABE24DC656800115469 /* NRMAPayloadContainer.mm */; };
 		02FF4C0B24E3201400115469 /* NRMAHarvestableTrace.m in Sources */ = {isa = PBXBuildFile; fileRef = 02FF499124DC62B700115469 /* NRMAHarvestableTrace.m */; };
 		02FF4C0C24E3201400115469 /* NRMAHarvestController.m in Sources */ = {isa = PBXBuildFile; fileRef = 02FF494024DC626E00115469 /* NRMAHarvestController.m */; };
 		02FF4C0D24E3201400115469 /* NRMADEBUG_Reachability.m in Sources */ = {isa = PBXBuildFile; fileRef = 02FF4AB424DC653900115469 /* NRMADEBUG_Reachability.m */; };
@@ -1054,7 +1044,6 @@
 		2BF42C6D28B8106F006E9C27 /* NRMAStartTimer.m in Sources */ = {isa = PBXBuildFile; fileRef = 2BF42C6B28B8106F006E9C27 /* NRMAStartTimer.m */; };
 		2BFFB1EB28CA683F00392E3B /* NRMASupportMetricHelperTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 2BFFB1EA28CA683F00392E3B /* NRMASupportMetricHelperTests.m */; };
 		2BFFB1EC28CA683F00392E3B /* NRMASupportMetricHelperTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 2BFFB1EA28CA683F00392E3B /* NRMASupportMetricHelperTests.m */; };
-		2E09B50AB94FA05636CF3CE0 /* NRMAEventDuplicationStoreTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = F7B230ED67A6A98DA7DB0F8E /* NRMAEventDuplicationStoreTests.mm */; };
 		340A8CE42DAD8EAB00BC2B01 /* IncrementalDiffGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 340A8CE32DAD8EAB00BC2B01 /* IncrementalDiffGenerator.swift */; };
 		340D64142AA92FCE00E63CC1 /* PersistentEventStore.h in Headers */ = {isa = PBXBuildFile; fileRef = 340D64122AA92FCE00E63CC1 /* PersistentEventStore.h */; };
 		340D64152AA92FCE00E63CC1 /* PersistentEventStore.h in Headers */ = {isa = PBXBuildFile; fileRef = 340D64122AA92FCE00E63CC1 /* PersistentEventStore.h */; };
@@ -1194,14 +1183,10 @@
 		3482323D2BC5F0D90070FAC3 /* NewRelicAgentInternal.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF47F324DB56B000115469 /* NewRelicAgentInternal.h */; };
 		3482323E2BC5F0DC0070FAC3 /* NRMAHTTPUtilities.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4ACA24DC657B00115469 /* NRMAHTTPUtilities.h */; };
 		3482323F2BC5F0E00070FAC3 /* NRMAHTTPUtilities.mm in Sources */ = {isa = PBXBuildFile; fileRef = 02FF4ACC24DC657B00115469 /* NRMAHTTPUtilities.mm */; };
-		348232402BC5F0E30070FAC3 /* NRMAHTTPUtilities+cppInterface.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4AC924DC657B00115469 /* NRMAHTTPUtilities+cppInterface.h */; };
 		348232412BC5F0E70070FAC3 /* NRMANetworkFacade.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4ACB24DC657B00115469 /* NRMANetworkFacade.h */; };
 		348232422BC5F0E90070FAC3 /* NRMANetworkFacade.mm in Sources */ = {isa = PBXBuildFile; fileRef = 02FF4ACD24DC657B00115469 /* NRMANetworkFacade.mm */; };
 		348232432BC5F0EE0070FAC3 /* NRMAAssociate.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4AC024DC656800115469 /* NRMAAssociate.h */; };
 		348232442BC5F0F10070FAC3 /* NRMAAssociate.m in Sources */ = {isa = PBXBuildFile; fileRef = 02FF4AC224DC656800115469 /* NRMAAssociate.m */; };
-		348232452BC5F0F30070FAC3 /* NRMAPayloadContainer.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4AC124DC656800115469 /* NRMAPayloadContainer.h */; };
-		348232462BC5F0F60070FAC3 /* NRMAPayloadContainer.mm in Sources */ = {isa = PBXBuildFile; fileRef = 02FF4ABE24DC656800115469 /* NRMAPayloadContainer.mm */; };
-		348232472BC5F0F80070FAC3 /* NRMAPayloadContainer+cppInterface.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF4ABF24DC656800115469 /* NRMAPayloadContainer+cppInterface.h */; };
 		348232482BC5F0FD0070FAC3 /* NRMATraceContext.h in Headers */ = {isa = PBXBuildFile; fileRef = F6E79CED25A66887006277FB /* NRMATraceContext.h */; };
 		348232492BC5F1000070FAC3 /* NRMATraceContext.mm in Sources */ = {isa = PBXBuildFile; fileRef = F6E79CEE25A66887006277FB /* NRMATraceContext.mm */; };
 		3482324A2BC5F1040070FAC3 /* W3CTraceParent.h in Headers */ = {isa = PBXBuildFile; fileRef = F6E79C7225A65346006277FB /* W3CTraceParent.h */; };
@@ -1488,7 +1473,6 @@
 		3482336C2BC5F3040070FAC3 /* NRMANetworkResponseData.mm in Sources */ = {isa = PBXBuildFile; fileRef = 02FF485924DC615A00115469 /* NRMANetworkResponseData.mm */; settings = {COMPILER_FLAGS = "-fno-objc-arc"; }; };
 		3482336D2BC5F3040070FAC3 /* NRMANetworkResponseData.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF485524DC615900115469 /* NRMANetworkResponseData.h */; };
 		3482336E2BC5F3040070FAC3 /* NRMANetworkResponseData+CppInterface.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF485724DC615900115469 /* NRMANetworkResponseData+CppInterface.h */; };
-		3482336F2BC5F3040070FAC3 /* NRMAAnalytics+cppInterface.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF485424DC615900115469 /* NRMAAnalytics+cppInterface.h */; };
 		348233702BC5F3040070FAC3 /* BlockAttributeValidator.h in Headers */ = {isa = PBXBuildFile; fileRef = 342C4B562A3BD15A00116992 /* BlockAttributeValidator.h */; };
 		348233712BC5F3040070FAC3 /* NRMALoggerBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = 02FF485324DC615900115469 /* NRMALoggerBridge.mm */; };
 		348233722BC5F3040070FAC3 /* BlockAttributeValidator.m in Sources */ = {isa = PBXBuildFile; fileRef = 342C4B572A3BD15A00116992 /* BlockAttributeValidator.m */; };
@@ -1588,10 +1572,6 @@
 		34EA78CB2A39221E0071CC95 /* NRMACustomEvent.m in Sources */ = {isa = PBXBuildFile; fileRef = 34EA78C72A39221E0071CC95 /* NRMACustomEvent.m */; };
 		34EA78E02A3924CC0071CC95 /* TestCustomEvents.m in Sources */ = {isa = PBXBuildFile; fileRef = 34EA78DF2A3924CC0071CC95 /* TestCustomEvents.m */; };
 		3815DBFD4E3986391C08820D /* NRSessionManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 288A179D64B7F09964470B1B /* NRSessionManifest.swift */; };
-		40F96BBB07C73E4DF54CAA0D /* NRMAEventPersistenceBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = 2DAD7BA83545FDA1775DD352 /* NRMAEventPersistenceBridge.mm */; };
-		280EBE0A4C223BDC99652B19 /* NRMAEventPersistenceBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = 2DAD7BA83545FDA1775DD352 /* NRMAEventPersistenceBridge.mm */; };
-		538DF67C32D02CF62B824802 /* NRMAEventPersistenceBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = 2DAD7BA83545FDA1775DD352 /* NRMAEventPersistenceBridge.mm */; };
-		471C24AF2EAC11B89528A08D /* NRMAEventDuplicationStoreTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = F7B230ED67A6A98DA7DB0F8E /* NRMAEventDuplicationStoreTests.mm */; };
 		6F782469220480030F46990C /* NREventRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAF477F7878EB58F9A357381 /* NREventRecord.swift */; };
 		79A0C299EFDE7326117DD693 /* NREventPersistenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FF2D94373D02FBD4BA34ED2 /* NREventPersistenceController.swift */; };
 		79D1F449EE53D7E2BF957ABF /* NRSessionManifestStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DF4BCF85F775B00808CB344 /* NRSessionManifestStore.swift */; };
@@ -1615,10 +1595,8 @@
 		8C672328F5A42BAB6B34BB8A /* NRMAMethodSwizzlingTest.m in Sources */ = {isa = PBXBuildFile; fileRef = A4DECDA19300C86CE55C9A25 /* NRMAMethodSwizzlingTest.m */; };
 		8CFEEE488F89BDEF1F6C95B4 /* NRSessionManifestStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CA5067CBEED045A92FED7B6 /* NRSessionManifestStoreTests.swift */; };
 		C19D4E11BE76ED064BB72AEA /* NRFileEventStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AFA14801A22964F63E665F4 /* NRFileEventStoreTests.swift */; };
-		471C24AF2EAC11B89528A08D /* NRMAEventDuplicationStoreTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = F7B230ED67A6A98DA7DB0F8E /* NRMAEventDuplicationStoreTests.mm */; };
 		8B498242383AF7020CD36D72 /* NRMANetworkFacadeTraceHeaderTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = 578D57D9E9373167EBE8C0CF /* NRMANetworkFacadeTraceHeaderTests.mm */; };
 		8C672328F5A42BAB6B34BB8A /* NRMAMethodSwizzlingTest.m in Sources */ = {isa = PBXBuildFile; fileRef = A4DECDA19300C86CE55C9A25 /* NRMAMethodSwizzlingTest.m */; };
-		C73D061AD79A3E9824817E16 /* NRMAEventDuplicationStoreTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = F7B230ED67A6A98DA7DB0F8E /* NRMAEventDuplicationStoreTests.mm */; };
 		C94590EE289AC0EC0062A4DE /* SwiftTestHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0209ACA424E7393B00E45C90 /* SwiftTestHelper.swift */; };
 		C94590EF289AC0F00062A4DE /* NRMASwiftInstrumentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0209AC8324E7393200E45C90 /* NRMASwiftInstrumentationTests.swift */; };
 		C94F518D28577E0000E81E01 /* InstrumentationTests.m in Sources */ = {isa = PBXBuildFile; fileRef = C94F518C28577E0000E81E01 /* InstrumentationTests.m */; };
@@ -1643,7 +1621,6 @@
 		D4C36C982FC902B7001DD597 /* TestGuidUniqueness.mm in Sources */ = {isa = PBXBuildFile; fileRef = D4C36C952FC902B7001DD597 /* TestGuidUniqueness.mm */; };
 		D4DCC24030192068008B5C59 /* UIHostingViewRecordOrchestratorWidthOffsetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4DCC23F30192068008B5C59 /* UIHostingViewRecordOrchestratorWidthOffsetTests.swift */; };
 		DCAB5F6909F780269A00D79C /* NRMAMethodSwizzlingTest.m in Sources */ = {isa = PBXBuildFile; fileRef = A4DECDA19300C86CE55C9A25 /* NRMAMethodSwizzlingTest.m */; };
-		ED94544ADF615488AEBB580C /* NRMAEventPersistenceBridge.hpp in Headers */ = {isa = PBXBuildFile; fileRef = FA256B8E983A2EF625091482 /* NRMAEventPersistenceBridge.hpp */; };
 		F6E79C7325A65347006277FB /* W3CTraceState.mm in Sources */ = {isa = PBXBuildFile; fileRef = F6E79C6D25A65346006277FB /* W3CTraceState.mm */; };
 		F6E79C7425A65347006277FB /* W3CTraceState.mm in Sources */ = {isa = PBXBuildFile; fileRef = F6E79C6D25A65346006277FB /* W3CTraceState.mm */; };
 		F6E79C7525A65347006277FB /* W3CTraceState.h in Headers */ = {isa = PBXBuildFile; fileRef = F6E79C6E25A65346006277FB /* W3CTraceState.h */; };
@@ -1714,12 +1691,10 @@
 		F891A6BE2CB6F5C1007675F4 /* NRAutoLogCollector.m in Sources */ = {isa = PBXBuildFile; fileRef = F891A6BD2CB6F5C1007675F4 /* NRAutoLogCollector.m */; };
 		F891A6BF2CB6F5C1007675F4 /* NRAutoLogCollector.m in Sources */ = {isa = PBXBuildFile; fileRef = F891A6BD2CB6F5C1007675F4 /* NRAutoLogCollector.m */; };
 		F891A6C02CB6F5C1007675F4 /* NRAutoLogCollector.m in Sources */ = {isa = PBXBuildFile; fileRef = F891A6BD2CB6F5C1007675F4 /* NRAutoLogCollector.m */; };
-		F8A455482AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m in Sources */ = {isa = PBXBuildFile; fileRef = F8A455472AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m */; };
 		D7A1E0012F00000000000002 /* NRMADistributedTraceWireMatchTests.m in Sources */ = {isa = PBXBuildFile; fileRef = D7A1E0012F00000000000001 /* NRMADistributedTraceWireMatchTests.m */; };
 		D7A1E0012F00000000000003 /* NRMADistributedTraceWireMatchTests.m in Sources */ = {isa = PBXBuildFile; fileRef = D7A1E0012F00000000000001 /* NRMADistributedTraceWireMatchTests.m */; };
 		D7A1E0012F00000000000005 /* NRMAAsyncURLSessionHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A1E0012F00000000000004 /* NRMAAsyncURLSessionHelper.swift */; };
 		D7A1E0012F00000000000006 /* NRMAAsyncURLSessionHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A1E0012F00000000000004 /* NRMAAsyncURLSessionHelper.swift */; };
-		F8A455492AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m in Sources */ = {isa = PBXBuildFile; fileRef = F8A455472AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m */; };
 		F8AC3E932938FD6C002B4AA8 /* NRMAFakeDataHelper.m in Sources */ = {isa = PBXBuildFile; fileRef = F8AC3E922938FD6C002B4AA8 /* NRMAFakeDataHelper.m */; };
 		F8AC3E942938FD6C002B4AA8 /* NRMAFakeDataHelper.m in Sources */ = {isa = PBXBuildFile; fileRef = F8AC3E922938FD6C002B4AA8 /* NRMAFakeDataHelper.m */; };
 		F8B30FBE2EEB3CAC008E74FB /* UIImagePngDataTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8B30FAA2EEB3C77008E74FB /* UIImagePngDataTest.swift */; };
@@ -2257,7 +2232,6 @@
 		02FF485124DC615900115469 /* NRMANetworkRequestData.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = NRMANetworkRequestData.mm; sourceTree = "<group>"; };
 		02FF485224DC615900115469 /* NRMALoggerBridge.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = NRMALoggerBridge.hpp; sourceTree = "<group>"; };
 		02FF485324DC615900115469 /* NRMALoggerBridge.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = NRMALoggerBridge.mm; sourceTree = "<group>"; };
-		02FF485424DC615900115469 /* NRMAAnalytics+cppInterface.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = "NRMAAnalytics+cppInterface.h"; sourceTree = "<group>"; };
 		02FF485524DC615900115469 /* NRMANetworkResponseData.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NRMANetworkResponseData.h; sourceTree = "<group>"; };
 		02FF485624DC615900115469 /* NRMANetworkRequestData+CppInterface.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = "NRMANetworkRequestData+CppInterface.h"; sourceTree = "<group>"; };
 		02FF485724DC615900115469 /* NRMANetworkResponseData+CppInterface.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = "NRMANetworkResponseData+CppInterface.h"; sourceTree = "<group>"; };
@@ -2523,12 +2497,8 @@
 		02FF4AB524DC653A00115469 /* NRMADEBUG_Reachability.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NRMADEBUG_Reachability.h; sourceTree = "<group>"; };
 		02FF4AB924DC654D00115469 /* NRMAReachability.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NRMAReachability.m; sourceTree = "<group>"; };
 		02FF4ABA24DC654D00115469 /* NRMAReachability.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NRMAReachability.h; sourceTree = "<group>"; };
-		02FF4ABE24DC656800115469 /* NRMAPayloadContainer.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = NRMAPayloadContainer.mm; sourceTree = "<group>"; };
-		02FF4ABF24DC656800115469 /* NRMAPayloadContainer+cppInterface.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = "NRMAPayloadContainer+cppInterface.h"; sourceTree = "<group>"; };
 		02FF4AC024DC656800115469 /* NRMAAssociate.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NRMAAssociate.h; sourceTree = "<group>"; };
-		02FF4AC124DC656800115469 /* NRMAPayloadContainer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NRMAPayloadContainer.h; sourceTree = "<group>"; };
 		02FF4AC224DC656800115469 /* NRMAAssociate.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NRMAAssociate.m; sourceTree = "<group>"; };
-		02FF4AC924DC657B00115469 /* NRMAHTTPUtilities+cppInterface.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = "NRMAHTTPUtilities+cppInterface.h"; sourceTree = "<group>"; };
 		02FF4ACA24DC657B00115469 /* NRMAHTTPUtilities.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NRMAHTTPUtilities.h; sourceTree = "<group>"; };
 		02FF4ACB24DC657B00115469 /* NRMANetworkFacade.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NRMANetworkFacade.h; sourceTree = "<group>"; };
 		02FF4ACC24DC657B00115469 /* NRMAHTTPUtilities.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = NRMAHTTPUtilities.mm; sourceTree = "<group>"; };
@@ -2616,7 +2586,6 @@
 		2BF42C6B28B8106F006E9C27 /* NRMAStartTimer.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMAStartTimer.m; sourceTree = "<group>"; };
 		2BFFB1D728CA683F00392E3B /* NRMASupportMetricHelperTests.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = NRMASupportMetricHelperTests.h; sourceTree = "<group>"; };
 		2BFFB1EA28CA683F00392E3B /* NRMASupportMetricHelperTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NRMASupportMetricHelperTests.m; sourceTree = "<group>"; };
-		2DAD7BA83545FDA1775DD352 /* NRMAEventPersistenceBridge.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = NRMAEventPersistenceBridge.mm; sourceTree = "<group>"; };
 		340A8CE32DAD8EAB00BC2B01 /* IncrementalDiffGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncrementalDiffGenerator.swift; sourceTree = "<group>"; };
 		340D64122AA92FCE00E63CC1 /* PersistentEventStore.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PersistentEventStore.h; sourceTree = "<group>"; };
 		340D64132AA92FCE00E63CC1 /* PersistentEventStore.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PersistentEventStore.m; sourceTree = "<group>"; };
@@ -2708,7 +2677,6 @@
 		F6E79D0225A75E6E006277FB /* TestNRMATraceContext.mm */ = {isa = PBXFileReference; explicitFileType = sourcecode.cpp.objcpp; path = TestNRMATraceContext.mm; sourceTree = "<group>"; };
 		F6E79D1A25A78689006277FB /* TestW3CTraceParent.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = TestW3CTraceParent.mm; sourceTree = "<group>"; };
 		F6E79D2A25A788AB006277FB /* TestW3CTraceState.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = TestW3CTraceState.mm; sourceTree = "<group>"; };
-		F7B230ED67A6A98DA7DB0F8E /* NRMAEventDuplicationStoreTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = NRMAEventDuplicationStoreTests.mm; sourceTree = "<group>"; };
 		F806E4122D9C7D150003B9D6 /* SessionReplayReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionReplayReporter.swift; sourceTree = "<group>"; };
 		F806E4272D9C7E3F0003B9D6 /* SessionReplayManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionReplayManager.swift; sourceTree = "<group>"; };
 		D7843D9099B79EB4F17F2C8B /* ReactNativeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReactNativeStyle.swift; sourceTree = "<group>"; };
@@ -2739,7 +2707,6 @@
 		F89167382BC9D1540085BCFC /* libc++.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = "libc++.tbd"; path = "Platforms/WatchOS.platform/Developer/SDKs/WatchOS10.2.sdk/usr/lib/libc++.tbd"; sourceTree = DEVELOPER_DIR; };
 		F891A6BD2CB6F5C1007675F4 /* NRAutoLogCollector.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRAutoLogCollector.m; sourceTree = "<group>"; };
 		F891A6D42CB6F5D8007675F4 /* NRAutoLogCollector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NRAutoLogCollector.h; sourceTree = "<group>"; };
-		F8A455472AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMAURLSessionHeaderTrackingTestsOldEventSystem.m; sourceTree = "<group>"; };
 		D7A1E0012F00000000000001 /* NRMADistributedTraceWireMatchTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMADistributedTraceWireMatchTests.m; sourceTree = "<group>"; };
 		D7A1E0012F00000000000004 /* NRMAAsyncURLSessionHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NRMAAsyncURLSessionHelper.swift; sourceTree = "<group>"; };
 		F8AC3E922938FD6C002B4AA8 /* NRMAFakeDataHelper.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMAFakeDataHelper.m; sourceTree = "<group>"; };
@@ -2771,7 +2738,6 @@
 		F8FBFA862A7AE6A200CDC8C5 /* NRMANetworkErrorEvent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NRMANetworkErrorEvent.h; sourceTree = "<group>"; };
 		F8FBFB1E2A83CEBD00CDC8C5 /* Constants.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Constants.m; sourceTree = "<group>"; };
 		F8FBFB212A83CEDC00CDC8C5 /* Constants.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Constants.h; sourceTree = "<group>"; };
-		FA256B8E983A2EF625091482 /* NRMAEventPersistenceBridge.hpp */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.h; path = NRMAEventPersistenceBridge.hpp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2965,7 +2931,6 @@
 				F8FBFA582A77FA3000CDC8C5 /* TestRequestEvents.m */,
 				F8FBFA5E2A78336200CDC8C5 /* TestNRMAPayload.m */,
 				340D642D2AA9301900E63CC1 /* PersistentStoreTests.m */,
-				F7B230ED67A6A98DA7DB0F8E /* NRMAEventDuplicationStoreTests.mm */,
 				3AFA14801A22964F63E665F4 /* NRFileEventStoreTests.swift */,
 				8CA5067CBEED045A92FED7B6 /* NRSessionManifestStoreTests.swift */,
 				211E17D2CBA445C41F75AA9C /* NREventPersistenceControllerTests.swift */,
@@ -3053,7 +3018,6 @@
 			isa = PBXGroup;
 			children = (
 				F858F35F2AE04B0C00CF9EB5 /* NRMAURLSessionHeaderTrackingTests.m */,
-				F8A455472AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m */,
 				D7A1E0012F00000000000001 /* NRMADistributedTraceWireMatchTests.m */,
 				D7A1E0012F00000000000004 /* NRMAAsyncURLSessionHelper.swift */,
 				0209ABFC24E7070800E45C90 /* NRMASessionExclusivityWithDelegateTests.m */,
@@ -3499,7 +3463,6 @@
 				2BDCA8A92A8C41160005740D /* NRMASAM.mm */,
 				02FF485A24DC615A00115469 /* NRMAAnalytics.h */,
 				02FF485824DC615900115469 /* NRMAAnalytics.mm */,
-				02FF485424DC615900115469 /* NRMAAnalytics+cppInterface.h */,
 				02FF485224DC615900115469 /* NRMALoggerBridge.hpp */,
 				02FF485324DC615900115469 /* NRMALoggerBridge.mm */,
 				02FF485024DC615900115469 /* NRMANetworkRequestData.h */,
@@ -3519,8 +3482,6 @@
 				340D64122AA92FCE00E63CC1 /* PersistentEventStore.h */,
 				340D64132AA92FCE00E63CC1 /* PersistentEventStore.m */,
 				BBCA3EC7014F07234272250C /* EventPersistence */,
-				FA256B8E983A2EF625091482 /* NRMAEventPersistenceBridge.hpp */,
-				2DAD7BA83545FDA1775DD352 /* NRMAEventPersistenceBridge.mm */,
 			);
 			path = Analytics;
 			sourceTree = "<group>";
@@ -4019,9 +3980,6 @@
 			children = (
 				02FF4AC024DC656800115469 /* NRMAAssociate.h */,
 				02FF4AC224DC656800115469 /* NRMAAssociate.m */,
-				02FF4AC124DC656800115469 /* NRMAPayloadContainer.h */,
-				02FF4ABE24DC656800115469 /* NRMAPayloadContainer.mm */,
-				02FF4ABF24DC656800115469 /* NRMAPayloadContainer+cppInterface.h */,
 			);
 			path = Connectivity;
 			sourceTree = "<group>";
@@ -4031,7 +3989,6 @@
 			children = (
 				02FF4ACA24DC657B00115469 /* NRMAHTTPUtilities.h */,
 				02FF4ACC24DC657B00115469 /* NRMAHTTPUtilities.mm */,
-				02FF4AC924DC657B00115469 /* NRMAHTTPUtilities+cppInterface.h */,
 				02FF4ACB24DC657B00115469 /* NRMANetworkFacade.h */,
 				02FF4ACD24DC657B00115469 /* NRMANetworkFacade.mm */,
 			);
@@ -4485,7 +4442,6 @@
 				02FF491624DC624400115469 /* NRMACrashReport_Stack.h in Headers */,
 				02FF48C224DC61F600115469 /* NRMAActingClassUtils.h in Headers */,
 				02FF488024DC61A100115469 /* NRMANSURLConnectionSupport+private.h in Headers */,
-				02FF485F24DC615A00115469 /* NRMAAnalytics+cppInterface.h in Headers */,
 				02FF4A1F24DC648600115469 /* NRMAMachineMeasurementConsumer.h in Headers */,
 				02FF4A1E24DC648600115469 /* NRMAMeasurementConsumer.h in Headers */,
 				02FF493624DC625A00115469 /* NRMAHandledExceptions.h in Headers */,
@@ -4533,7 +4489,6 @@
 				02FF49A224DC62B800115469 /* NRMADeviceInformation.h in Headers */,
 				02FF49FF24DC647200115469 /* NRMAMeasurementEngine.h in Headers */,
 				02FF4ACF24DC657B00115469 /* NRMAHTTPUtilities.h in Headers */,
-				02FF4ACE24DC657B00115469 /* NRMAHTTPUtilities+cppInterface.h in Headers */,
 				02FF4AD024DC657B00115469 /* NRMANetworkFacade.h in Headers */,
 				344E494B2D93288F008174A1 /* APrivateHeader.h in Headers */,
 				02FF49A724DC62B800115469 /* NRMAScopedMeasurements.h in Headers */,
@@ -4550,7 +4505,6 @@
 				02FF49C124DC62B800115469 /* NRMAHarvestableEvent.h in Headers */,
 				02FF496824DC629000115469 /* NRMAHarvesterConfiguration.h in Headers */,
 				02FF4A9D24DC652E00115469 /* NRMAAppToken.h in Headers */,
-				02FF4AC424DC656900115469 /* NRMAPayloadContainer+cppInterface.h in Headers */,
 				02FF495424DC626E00115469 /* NRMAHarvester.h in Headers */,
 				02FF495024DC626E00115469 /* NRMAHarvestAware.h in Headers */,
 				02FF48E824DC622700115469 /* NRMAExceptionHandlerJSONKeys.h in Headers */,
@@ -4580,7 +4534,6 @@
 				2BF42C6428B80B82006E9C27 /* NRMASysctlBinding.h in Headers */,
 				2B5CCB1D287DE5E300A88F5C /* NRMASupportMetricHelper.h in Headers */,
 				02FF49DE24DC636100115469 /* NRMAHarvestable.h in Headers */,
-				02FF4AC624DC656900115469 /* NRMAPayloadContainer.h in Headers */,
 				02FF4AB024DC652E00115469 /* NRMAFileCleanup.h in Headers */,
 				02FF4A2224DC648600115469 /* NRMAMeasurementTransmitter.h in Headers */,
 				02FF48BA24DC61F600115469 /* NRMAClassDataContainer.h in Headers */,
@@ -4595,7 +4548,6 @@
 				02FF484C24DC614200115469 /* NRMAThreadLocalStore.h in Headers */,
 				02FF47FA24DB56B100115469 /* NRMAAgentVersion.h in Headers */,
 				02FF485B24DC615A00115469 /* NRMANetworkRequestData.h in Headers */,
-				ED94544ADF615488AEBB580C /* NRMAEventPersistenceBridge.hpp in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4696,7 +4648,6 @@
 				02FF4B7C24E3201400115469 /* NRMACrashReport_Stack.h in Headers */,
 				02FF4B7D24E3201400115469 /* NRMAActingClassUtils.h in Headers */,
 				02FF4B7E24E3201400115469 /* NRMANSURLConnectionSupport+private.h in Headers */,
-				02FF4B7F24E3201400115469 /* NRMAAnalytics+cppInterface.h in Headers */,
 				02FF4B8124E3201400115469 /* NRMAMachineMeasurementConsumer.h in Headers */,
 				02FF4B8324E3201400115469 /* NRMAMeasurementConsumer.h in Headers */,
 				02FF4B8424E3201400115469 /* NRMAHandledExceptions.h in Headers */,
@@ -4748,7 +4699,6 @@
 				02FF4BB224E3201400115469 /* NRMADeviceInformation.h in Headers */,
 				02FF4BB324E3201400115469 /* NRMAMeasurementEngine.h in Headers */,
 				02FF4BB424E3201400115469 /* NRMAHTTPUtilities.h in Headers */,
-				02FF4BB524E3201400115469 /* NRMAHTTPUtilities+cppInterface.h in Headers */,
 				02FF4BB824E3201400115469 /* NRMANetworkFacade.h in Headers */,
 				02FF4BB924E3201400115469 /* NRMAScopedMeasurements.h in Headers */,
 				02FF4BBA24E3201400115469 /* NRMACrashReport_SignalInfo.h in Headers */,
@@ -4765,7 +4715,6 @@
 				02FF4BC624E3201400115469 /* NRMAHarvesterConfiguration.h in Headers */,
 				02FF4BC724E3201400115469 /* NRMAAppToken.h in Headers */,
 				02FF4BC824E3201400115469 /* NewRelicCustomInteractionInterface.h in Headers */,
-				02FF4BC924E3201400115469 /* NRMAPayloadContainer+cppInterface.h in Headers */,
 				02FF4BCA24E3201400115469 /* NRMAHarvester.h in Headers */,
 				02FF4BCD24E3201400115469 /* NRMAHarvestAware.h in Headers */,
 				02FF4BCF24E3201400115469 /* NRMAExceptionHandlerJSONKeys.h in Headers */,
@@ -4795,7 +4744,6 @@
 				2BF42C6528B80B82006E9C27 /* NRMASysctlBinding.h in Headers */,
 				2B5CCB1E287DE5E400A88F5C /* NRMASupportMetricHelper.h in Headers */,
 				02FF4BDC24E3201400115469 /* NRMAHarvestable.h in Headers */,
-				02FF4BDD24E3201400115469 /* NRMAPayloadContainer.h in Headers */,
 				02FF4BDE24E3201400115469 /* NRMAFileCleanup.h in Headers */,
 				02FF4BDF24E3201400115469 /* NRMAMeasurementTransmitter.h in Headers */,
 				02FF4BE124E3201400115469 /* NRMAClassDataContainer.h in Headers */,
@@ -4923,7 +4871,6 @@
 				348232A42BC5F1DD0070FAC3 /* NRMAActivityTraceMeasurementProducer.h in Headers */,
 				3482332D2BC5F2270070FAC3 /* NRMAExceptionMetaDataStore.h in Headers */,
 				348233392BC5F2490070FAC3 /* NRMAActingClassUtils.h in Headers */,
-				3482336F2BC5F3040070FAC3 /* NRMAAnalytics+cppInterface.h in Headers */,
 				348232912BC5F1D70070FAC3 /* NRMAMeasurement.h in Headers */,
 				3482326D2BC5F19D0070FAC3 /* NRMAStartTimer.h in Headers */,
 				348233432BC5F2500070FAC3 /* NRMAWKWebViewDelegateBase_Private.h in Headers */,
@@ -4987,15 +4934,12 @@
 				348232622BC5F16E0070FAC3 /* NRMABool.h in Headers */,
 				348233AE2BC5F32B0070FAC3 /* NRMAAgentVersion.h in Headers */,
 				348232CD2BC5F2050070FAC3 /* NRMADataToken.h in Headers */,
-				348232472BC5F0F80070FAC3 /* NRMAPayloadContainer+cppInterface.h in Headers */,
 				348232CA2BC5F2050070FAC3 /* NRMAScopedMeasurement.h in Headers */,
-				348232402BC5F0E30070FAC3 /* NRMAHTTPUtilities+cppInterface.h in Headers */,
 				3482333F2BC5F2490070FAC3 /* NRMAMethodSwizzling.h in Headers */,
 				3482333D2BC5F2490070FAC3 /* NRMAClassNode.h in Headers */,
 				3482328C2BC5F1B30070FAC3 /* NRMAMetric.h in Headers */,
 				348233472BC5F2710070FAC3 /* NRMAURLSessionOverride.h in Headers */,
 				348232C72BC5F1FE0070FAC3 /* NRMATimedTraceSegment.h in Headers */,
-				348232452BC5F0F30070FAC3 /* NRMAPayloadContainer.h in Headers */,
 				348232D82BC5F2050070FAC3 /* NRMAHTTPTransactions.h in Headers */,
 				3482330E2BC5F21B0070FAC3 /* NRMACrashDataUploader.h in Headers */,
 				348232E32BC5F2050070FAC3 /* NRMAHarvestableTrace.h in Headers */,
@@ -5584,7 +5528,6 @@
 				0209AC9724E7393300E45C90 /* NRNSURLConnectionSupportTests.m in Sources */,
 				F85ABB652F155B780098A2CF /* UIFont+CSSConversion.swift in Sources */,
 				F8BF15512F3A38B700EF5628 /* XrayDecoder+Children.swift in Sources */,
-				F8A455482AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m in Sources */,
 				D7A1E0012F00000000000002 /* NRMADistributedTraceWireMatchTests.m in Sources */,
 				D7A1E0012F00000000000005 /* NRMAAsyncURLSessionHelper.swift in Sources */,
 				F81C3D223049FD410063C9C0 /* NRMAWebViewSupportability.m in Sources */,
@@ -5653,7 +5596,6 @@
 				F8AC3E932938FD6C002B4AA8 /* NRMAFakeDataHelper.m in Sources */,
 				F8BF15592F3A3AE800EF5628 /* UIViewThingy.swift in Sources */,
 				0209AC4E24E7079400E45C90 /* NRMAAnalyticsTest.mm in Sources */,
-				471C24AF2EAC11B89528A08D /* NRMAEventDuplicationStoreTests.mm in Sources */,
 				F87954D529E89D5F00319FCD /* NRMAWKWebViewTests.m in Sources */,
 				0209AC3F24E7075200E45C90 /* NRHarvesterStateTest.m in Sources */,
 				0209AC2F24E7073800E45C90 /* NRMAHarvestableHTTPReqeustTests.m in Sources */,
@@ -5732,7 +5674,6 @@
 				3493DF332D4C332500BF5BED /* NRMASessionReplay.swift in Sources */,
 				02FF4AA924DC652E00115469 /* NRMAAppToken.m in Sources */,
 				F8D23CF42F7C0DC9000FFD31 /* NRMASessionDurationManager.swift in Sources */,
-				02FF4AC324DC656900115469 /* NRMAPayloadContainer.mm in Sources */,
 				2BDB78D12E8C42B900357BC1 /* SwiftUIViewAttributes.swift in Sources */,
 				02FF49BF24DC62B800115469 /* NRMAHarvestableTrace.m in Sources */,
 				02FF494B24DC626E00115469 /* NRMAHarvestController.m in Sources */,
@@ -5963,7 +5904,6 @@
 				79D1F449EE53D7E2BF957ABF /* NRSessionManifestStore.swift in Sources */,
 				4B1E9DD1C9E64BCEBA3A5349 /* NRSessionStore.swift in Sources */,
 				79A0C299EFDE7326117DD693 /* NREventPersistenceController.swift in Sources */,
-				40F96BBB07C73E4DF54CAA0D /* NRMAEventPersistenceBridge.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -6050,7 +5990,6 @@
 				0256583324EB19BF00FE3125 /* NRURLSessionTaskOverrideWithDelegateTest.m in Sources */,
 				0256583424EB19BF00FE3125 /* TestHandledExceptionController.mm in Sources */,
 				0256583524EB19BF00FE3125 /* NRMAAnalyticsTest.mm in Sources */,
-				C73D061AD79A3E9824817E16 /* NRMAEventDuplicationStoreTests.mm in Sources */,
 				0256583624EB19BF00FE3125 /* NRHarvesterStateTest.m in Sources */,
 				0256583724EB19BF00FE3125 /* NRMAHarvestableHTTPReqeustTests.m in Sources */,
 				F6E79D3A25A78B42006277FB /* TestW3CTraceParent.mm in Sources */,
@@ -6071,7 +6010,6 @@
 				0256584424EB19BF00FE3125 /* NRHarvestControllerTest.m in Sources */,
 				0256584524EB19BF00FE3125 /* NRMAInternalUtilsTests.m in Sources */,
 				0256584624EB19BF00FE3125 /* NRMeasurementConsumerHelper.m in Sources */,
-				F8A455492AFBE31E0057B1E0 /* NRMAURLSessionHeaderTrackingTestsOldEventSystem.m in Sources */,
 				D7A1E0012F00000000000003 /* NRMADistributedTraceWireMatchTests.m in Sources */,
 				D7A1E0012F00000000000006 /* NRMAAsyncURLSessionHelper.swift in Sources */,
 				0256584724EB19BF00FE3125 /* NRReachabilityTest.m in Sources */,
@@ -6111,7 +6049,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				280EBE0A4C223BDC99652B19 /* NRMAEventPersistenceBridge.mm in Sources */,
 				CD7B568366E7A77761E26EC1 /* NREventPersistenceController.swift in Sources */,
 				1561CCFA9F44442D307F3282 /* NRFileEventStore.swift in Sources */,
 				FB3B683305849C4A1B025968 /* NRSessionManifestStore.swift in Sources */,
@@ -6163,7 +6100,6 @@
 				34544D172A3142F900B5A8D1 /* NRMAEventManager.m in Sources */,
 				2B81C34F2E99800F002F5593 /* UIVIewAssociations.swift in Sources */,
 				02FF4C0924E3201400115469 /* NRMAAppToken.m in Sources */,
-				02FF4C0A24E3201400115469 /* NRMAPayloadContainer.mm in Sources */,
 				2B570A662EF0C33A007D9E39 /* TouchEvent.swift in Sources */,
 				2B570A7F2EF0C4CB007D9E39 /* CustomTextThingy.swift in Sources */,
 				02FF4C0B24E3201400115469 /* NRMAHarvestableTrace.m in Sources */,
@@ -6431,7 +6367,6 @@
 				3431DD762BED49AD00FF145F /* MachineMeasurementsTest.m in Sources */,
 				3431DD882BED4C8000FF145F /* NRMARequestEvents.mm in Sources */,
 				3431DD892BED4C8000FF145F /* NRMAAnalyticsTest.mm in Sources */,
-				2E09B50AB94FA05636CF3CE0 /* NRMAEventDuplicationStoreTests.mm in Sources */,
 				3431DD8A2BED4C8000FF145F /* NRMASAMTest.mm in Sources */,
 				3431DD8B2BED4C8000FF145F /* NRMAURLTransformerTests.m in Sources */,
 				3431DD7D2BED4A5200FF145F /* NRHarvestControllerTest.m in Sources */,
@@ -6456,7 +6391,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				538DF67C32D02CF62B824802 /* NRMAEventPersistenceBridge.mm in Sources */,
 				E9B84E3B9BB25162079987BD /* NREventPersistenceController.swift in Sources */,
 				3E06340B9FE67A3A657F3B65 /* NRFileEventStore.swift in Sources */,
 				219CF03582CEAEEA9B5D05F7 /* NRSessionManifestStore.swift in Sources */,
@@ -6577,7 +6511,6 @@
 				348233002BC5F2140070FAC3 /* (null) in Sources */,
 				3482337E2BC5F3120070FAC3 /* NRMAActivityTrace.m in Sources */,
 				348232732BC5F1A80070FAC3 /* NRMAMeasurementEngine.m in Sources */,
-				348232462BC5F0F60070FAC3 /* NRMAPayloadContainer.mm in Sources */,
 				348232552BC5F16E0070FAC3 /* NRLogger.m in Sources */,
 				348232562BC5F16E0070FAC3 /* NewRelicInternalUtils.m in Sources */,
 				3482327E2BC5F1AE0070FAC3 /* NRMASummaryMeasurementConsumer.m in Sources */,

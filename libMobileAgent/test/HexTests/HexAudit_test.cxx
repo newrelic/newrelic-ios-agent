@@ -6,7 +6,6 @@
 #include <Hex/HexAuditor.hpp>
 #include <Hex/HexPublisher.hpp>
 #include <fstream>
-#include <Analytics/AnalyticsController.hpp>
 #include <Hex/HexController.hpp>
 
 using ::testing::_;
@@ -18,7 +17,6 @@ public:
     Hex::HexPublisher* publisher;
     std::shared_ptr<Hex::HexStore> store;
     Hex::Report::ApplicationLicense applicationLicense;
-    std::shared_ptr<AnalyticsController> analyticsController;
     Hex::HexController hexController;
     const char* path = "";
 
@@ -33,9 +31,7 @@ HexAuditTest::HexAuditTest() :
         publisher(new Hex::HexPublisher("")),
         store(std::make_shared<Hex::HexStore>("")),
         applicationLicense("AAABBB123"),
-        analyticsController{std::make_shared<AnalyticsController>(0, "")},
-        hexController(std::shared_ptr<AnalyticsController>{analyticsController},
-                      std::make_shared<Hex::Report::AppInfo>(&applicationLicense, fbs::Platform_iOS),
+        hexController(std::make_shared<Hex::Report::AppInfo>(&applicationLicense, fbs::Platform_iOS),
                       publisher, store, "1") {}
 
 TEST_F(HexAuditTest, testAuditor) {
@@ -43,7 +39,7 @@ TEST_F(HexAuditTest, testAuditor) {
 //    std::vector<Hex::Report::Frame> frames;
 //    frames.push_back(Hex::Report::Frame("0\t0xDEADBEEF\t-[object message]:23\t(libMobileAgent.a)",1231234543323));
 //    threads.push_back(std::make_shared<Hex::Report::Thread>(frames));
-//    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception", threads);
+//    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception", {}, threads);
 //    flatbuffers::FlatBufferBuilder builder;
 //    report->finalize(builder);
 //
