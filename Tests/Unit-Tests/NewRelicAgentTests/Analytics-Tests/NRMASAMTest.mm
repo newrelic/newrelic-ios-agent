@@ -400,13 +400,28 @@
     XCTAssertTrue([manager setNRSessionAttribute:attribute3 value:@"blurg2"], @"Failed to successfully set private session attribute");
 
 
-    [manager removeAllSessionAttributes];
+    [manager removeAllSessionAndPrivateAttributes];
     NSString* attributes = [manager sessionAttributeJSONString];
 
     NSDictionary* decode = [NSJSONSerialization JSONObjectWithData:[attributes dataUsingEncoding:NSUTF8StringEncoding]
                                                            options:0
                                                              error:nil];
     XCTAssertEqual(decode.count, 0, @"Should have emptied session attributes.");
+}
+
+- (void) testRemoveAllSessionAttributesKeepsAgentAttributes {
+    NRMASAM *manager = [self samTest];
+    XCTAssertTrue([manager setSessionAttribute:@"userAttr" value:@"v"]);
+    XCTAssertTrue([manager setNRSessionAttribute:@"sessionId" value:@"abc"]);
+    XCTAssertTrue([manager setNRSessionAttribute:@"osName" value:@"iOS"]);
+
+    XCTAssertTrue([manager removeAllSessionAttributes]);
+
+    NSDictionary *all = [manager currentSessionAttributes];
+    XCTAssertNil(all[@"userAttr"]);
+    XCTAssertEqualObjects(all[@"sessionId"], @"abc");
+    XCTAssertEqualObjects(all[@"osName"], @"iOS");
+    XCTAssertEqualObjects([manager currentPrivateAttributes][@"osName"], @"iOS");
 }
 
 -(void) testSetSessionAttributeNameFailed {

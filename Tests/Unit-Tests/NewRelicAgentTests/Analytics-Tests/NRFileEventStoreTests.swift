@@ -31,8 +31,7 @@ final class NRFileEventStoreTests: XCTestCase {
                        name: "TestEvent",
                        timestamp: timestampMs,
                        attributes: ["foo": "bar"],
-                       sessionId: "session-1",
-                       realAgentId: 42)
+                       sessionId: "session-1")
     }
 
     func testEmptyStoreHasNoPersistedRecords() {

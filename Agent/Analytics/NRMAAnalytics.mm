@@ -908,7 +908,7 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
 
 
 - (void) clearLastSessionsAnalytics {
-    [_sessionAttributeManager removeAllSessionAttributes];
+    [_sessionAttributeManager removeAllSessionAndPrivateAttributes];
     if([NRMAFlags shouldEnableNewEventSystem]){
         [_eventManager empty];
         [_eventManager resetTimestamp];

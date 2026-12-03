@@ -47,8 +47,7 @@ namespace NewRelic {
                                                                     eventType:eventTypeString
                                                                   timestampMs:timestampMs
                                                                    attributes:attributes
-                                                                    sessionId:sessionId
-                                                                  realAgentId:NRMA_getAgentId()];
+                                                                    sessionId:sessionId];
         } @catch (NSException *exception) {
             NRLOG_AGENT_ERROR(@"NREventPersistence: failed to persist legacy-path event: %@", exception.reason);
         }

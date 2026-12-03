@@ -53,6 +53,11 @@
     [super setUp];
     [NRLogger setLogLevels:NRLogLevelNone];
     [NRMAFlags disableFeatures:NRFeatureFlag_NewEventSystem];
+    // Recovery applies the session's saved realAgentId to its events, and holds them back
+    // while it's unknown -- so give the session events are recorded under a connected one.
+    [[NRSessionStore shared] writeSessionManifestWithSessionId:[[NewRelicAgentInternal sharedInstance] currentSessionId] ?: @""
+                                                   realAgentId:1234
+                                                sessionStartMs:0];
 
     /*  FIXME: don't use PersistentEventsStore/PersistentAttributeStore atm
      const char* dupAttributeStoreName = NewRelic::AnalyticsController::getAttributeDupStoreName();
@@ -64,6 +69,8 @@
 }
 
 - (void)tearDown {
+    [[NRSessionStore shared] resetLiveStateForTesting];
+    [[NRSessionStore shared] deleteAllManifestsForTesting];
     [NRMASupportMetricHelper processDeferredMetrics];
     // Reset the buffer size/time globals while NRFeatureFlag_NewEventSystem is still
     // disabled (as set by -setUp above, and unchanged by any test in this class), so
@@ -1270,11 +1277,18 @@
     [super setUp];
     [NRLogger setLogLevels:NRLogLevelNone];
     [NRMAFlags enableFeatures:NRFeatureFlag_NewEventSystem];
+    // Recovery applies the session's saved realAgentId to its events, and holds them back
+    // while it's unknown -- so give the session events are recorded under a connected one.
+    [[NRSessionStore shared] writeSessionManifestWithSessionId:[[NewRelicAgentInternal sharedInstance] currentSessionId] ?: @""
+                                                   realAgentId:1234
+                                                sessionStartMs:0];
 
     [NRMAAnalytics clearDuplicationStores];
 }
 
 - (void)tearDown {
+    [[NRSessionStore shared] resetLiveStateForTesting];
+    [[NRSessionStore shared] deleteAllManifestsForTesting];
     [NRMASupportMetricHelper processDeferredMetrics];
     [NRMAFlags enableFeatures:NRFeatureFlag_NewEventSystem];
 

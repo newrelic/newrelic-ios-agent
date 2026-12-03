@@ -27,8 +27,8 @@ public class NREventPersistenceController: NSObject {
 
     // UUIDs staged for an outgoing harvest, dropped only once that harvest succeeds.
     private var pendingConfirmationUUIDs: Set<String> = []
-    // Recovered events, bucketed by the realAgentId they were actually recorded under
-    // (NREventRecord.realAgentId) -- ingest resolves appVersion from data_token's
+    // Recovered events, bucketed by the realAgentId of the session they were recorded in
+    // (saved with its manifest) -- ingest resolves appVersion from data_token's
     // server-side mapping only, ignoring JSON attributes and header overrides, so every
     // bucket ships in its own upload stamped with that historical token. Keyed by
     // eventUUID, not a plain array, so a record re-discovered by a later sweep (this is
@@ -53,21 +53,19 @@ public class NREventPersistenceController: NSObject {
     // MARK: - Write path
 
     /// Persists a freshly-recorded event. No-ops when the feature flag is disabled.
-    @objc(recordEventWithEventUUID:eventType:timestampMs:attributes:sessionId:realAgentId:)
+    @objc(recordEventWithEventUUID:eventType:timestampMs:attributes:sessionId:)
     public func recordEvent(eventUUID: String,
                              eventType: String,
                              timestampMs: Int64,
                              attributes: [String: Any],
-                             sessionId: String,
-                             realAgentId: UInt64) {
+                             sessionId: String) {
         guard NRMAFlags.shouldEnableEventPersistence() else { return }
         let record = NREventRecord(eventUUID: eventUUID,
                                     eventType: eventType,
                                     name: attributes[kNRMA_Attrib_name] as? String,
                                     timestamp: timestampMs,
                                     attributes: attributes,
-                                    sessionId: sessionId,
-                                    realAgentId: realAgentId)
+                                    sessionId: sessionId)
         eventStore.store(record)
     }
 
@@ -103,10 +101,16 @@ public class NREventPersistenceController: NSObject {
 
         let records = eventStore.fetchAll().filter { $0.sessionId != excludingSessionId && !inFlightUUIDs.contains($0.eventUUID) }
         guard !records.isEmpty else { return [] }
-        NRLOG_AGENT_VERBOSE("NREventPersistence: recovering \(records.count) persisted event(s) from a previous session")
+        NRLOG_AGENT_DEBUG("NREventPersistence: recovering \(records.count) persisted event(s) from a previous session")
 
         var grouped: [UInt64: [String: [String: Any]]] = [:]
         for record in records {
+            // Every event in a session shares that session's realAgentId, applied here from the
+            // ID saved with its manifest once connect succeeded -- events don't carry one, as
+            // they may have been recorded before the first connect.
+            let realAgentId = sessionStore.savedRealAgentId(forSessionId: record.sessionId)
+            guard realAgentId > 0 else { continue }
+
             let sessionAttributes = resolveAttributes(for: record)
 
             // Session attributes first, then the event's own fields on top -- otherwise
@@ -120,7 +124,7 @@ public class NREventPersistenceController: NSObject {
             json[kNRMA_RA_eventType] = record.eventType
             json[kNRMA_RA_sessionId] = record.sessionId
 
-            grouped[record.realAgentId, default: [:]][record.eventUUID] = json
+            grouped[realAgentId, default: [:]][record.eventUUID] = json
         }
 
         stateLock.lock()
@@ -239,6 +243,20 @@ public class NREventPersistenceController: NSObject {
         pendingConfirmationUUIDs.removeAll()
         stateLock.unlock()
         eventStore.delete(eventUUIDs: Array(uuids))
+    }
+
+    // MARK: - Purge
+
+    /// Deletes the whole event cache -- every session's events and manifest -- and forgets
+    /// anything staged or in flight. For `shutdown`, so nothing from before it is uploaded on a
+    /// later start.
+    @objc public func purgeAll() {
+        stateLock.lock()
+        pendingConfirmationUUIDs.removeAll()
+        pendingGroupedUploads.removeAll()
+        stateLock.unlock()
+        sessionStore.discardLiveSession()
+        eventStore.deleteAll()
     }
 
     // MARK: - Retention
