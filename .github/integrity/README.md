@@ -66,13 +66,20 @@ Every event carries `monitor`, `runUrl`, `runId` and `repository`.
 | `IOSAgentCDNIntegrityCheckError` | A run has unavailable checks, or fails before reporting | `errorCount`, `errorSummary` |
 | `IOSAgentCDNIntegrityHeartbeat` | A scheduled run passes | |
 
-Alert policy **iOS Agent CDN Integrity**, notifying the iOS team's Slack channel through a webhook destination:
+Alert policy **iOS Agent CDN Integrity** groups alert events into one issue per condition, so a later run
+that fails on other files joins the open issue. Its workflow notifies the iOS team's private Slack channel,
+on activation and close, through the account-scoped Slack destination. That destination posts as the
+New Relic - Staging app, which has to be added to the channel.
 
-| Condition | Query | Threshold |
-| --- | --- | --- |
-| CDN integrity check failed | `SELECT count(*) FROM IOSAgentCDNIntegrityFailure FACET failingFiles` | Above 0 at least once in 1 minute |
-| CDN integrity monitor stopped running | `SELECT count(*) FROM IOSAgentCDNIntegrityHeartbeat` | Below 1 for 120 minutes, gap filling static 0 |
-| CDN integrity checks keep failing | `SELECT count(*) FROM IOSAgentCDNIntegrityCheckError` | Above 2 in a 120-minute sliding window |
+| Condition | Query | Signal | Threshold | Loss of signal |
+| --- | --- | --- | --- | --- |
+| CDN integrity check failed | `SELECT count(*) FROM IOSAgentCDNIntegrityFailure FACET failingFiles` | 1-minute window, event timer of 1 minute | Above 0 at least once in 1 minute | After 60 minutes, close open alert events |
+| CDN integrity monitor stopped running | `SELECT count(*) FROM IOSAgentCDNIntegrityHeartbeat` | 1-minute window, event timer of 1 minute, gaps filled with 0 | Below 1 for at least 120 minutes | After 120 minutes, open a lost-signal alert event |
+| CDN integrity checks keep failing | `SELECT count(*) FROM IOSAgentCDNIntegrityCheckError` | 120-minute window sliding by 30 minutes, cadence | Above 2 at least once in 30 minutes | After 120 minutes, close open alert events |
+
+The event timer and cadence evaluate a window without waiting for later data, which arrives at most every
+30 minutes. A failure issue closes through loss of signal an hour after the failures stop, and the
+heartbeat condition's lost-signal event fires when heartbeats stop entirely.
 
 Create the last two disabled. GitHub runs scheduled workflows only from the default branch, `main`, so
 heartbeats start once this workflow reaches it. Enable the conditions when
@@ -93,6 +100,20 @@ file and prints the findings. A run makes about 110 GitHub API requests, and wit
 Run the workflow manually from `main` with `simulate_mismatch`. The newest file then fails the real
 comparison, and a Failure event with `simulated: true` reaches New Relic. To run the test from another
 branch, add that branch to the environment's deployment branches for the test.
+
+To test the policy and the Slack workflow without a run, set `NR_ACCOUNT_ID` to the staging account and post
+a Failure event with its ingest key:
+
+```bash
+printf 'Ingest key: '; read -rs NR_KEY; echo
+curl -sS -X POST "https://staging-insights-collector.newrelic.com/v1/accounts/$NR_ACCOUNT_ID/events" \
+  -H "Content-Type: application/json" -H "Api-Key: $NR_KEY" \
+  --data '[{"eventType":"IOSAgentCDNIntegrityFailure","monitor":"ios-agent-cdn-integrity-monitor","failureCount":1,"failingFiles":"alert-test","failureSummary":"Manual alert test, not a real failure","simulated":true}]'
+unset NR_KEY
+```
+
+Run the `read` line on its own, since a pasted block would give it the next line as the key. Close the
+test issue before testing again, because a new event joins an open issue without a new notification.
 
 ## Not covered
 
