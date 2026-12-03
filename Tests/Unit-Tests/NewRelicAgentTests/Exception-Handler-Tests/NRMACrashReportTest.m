@@ -311,8 +311,7 @@
                                                             eventType:@"Mobile"
                                                           timestampMs:1000
                                                            attributes:@{@"name": @"MyEvent", @"orderId": @"XYZ"}
-                                                            sessionId:crashSessionId
-                                                          realAgentId:7];
+                                                            sessionId:crashSessionId];
 
     NSDictionary *metaDictionary = @{@kNRMAMetaKey_Session: crashSessionId};
     NSDictionary *json = [self writeCrashReportAndReadBackJSONWithMetaData:metaDictionary

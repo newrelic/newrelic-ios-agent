@@ -137,8 +137,7 @@ static const double kMillisecondsPerSecond = 1000.0; // milliseconds to seconds 
                                                                         eventType:event.eventType
                                                                       timestampMs:(int64_t)event.timestamp
                                                                        attributes:(NSDictionary *)[event JSONObject]
-                                                                        sessionId:sessionId
-                                                                      realAgentId:NRMA_getAgentId()];
+                                                                        sessionId:sessionId];
             }
         }
     }

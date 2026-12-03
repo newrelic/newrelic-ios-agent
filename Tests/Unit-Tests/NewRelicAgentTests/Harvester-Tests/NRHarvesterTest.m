@@ -1369,12 +1369,20 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
     [NRMAFlags enableFeatures:NRFeatureFlag_EventPersistence];
     [NRMAFlags enableFeatures:NRFeatureFlag_OfflineStorage];
 
+    // Recovery takes the realAgentId from the session's manifest, not from the event.
+    [[NRSessionStore shared] writeSessionManifestWithSessionId:@"offline-persist-confirm-test-session"
+                                                   realAgentId:7
+                                                sessionStartMs:0];
+    [self addTeardownBlock:^{
+        [[NRSessionStore shared] resetLiveStateForTesting];
+        [[NRSessionStore shared] deleteAllManifestsForTesting];
+    }];
+
     [[NREventPersistenceController shared] recordEventWithEventUUID:@"offline-persist-confirm-uuid"
                                                             eventType:@"OfflinePersistConfirmSentinel"
                                                           timestampMs:1000
                                                            attributes:@{}
-                                                            sessionId:@"offline-persist-confirm-test-session"
-                                                          realAgentId:7];
+                                                            sessionId:@"offline-persist-confirm-test-session"];
 
     // Checks whether the sentinel is still on disk, via the same recovery sweep
     // production uses. Recovered events are staged internally, not returned directly --

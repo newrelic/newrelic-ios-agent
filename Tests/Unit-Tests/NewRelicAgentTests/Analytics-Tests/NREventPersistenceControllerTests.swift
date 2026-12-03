@@ -41,8 +41,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
                          eventType: "Mobile",
                          timestampMs: 1_000,
                          attributes: ["name": "MyEvent", "foo": "bar"],
-                         sessionId: "session-1",
-                         realAgentId: 7)
+                         sessionId: "session-1")
         eventStore.synchronize()
 
         let records = eventStore.fetchAll()
@@ -50,7 +49,6 @@ final class NREventPersistenceControllerTests: XCTestCase {
         XCTAssertEqual(records.first?.eventUUID, "uuid-1")
         XCTAssertEqual(records.first?.name, "MyEvent")
         XCTAssertEqual(records.first?.sessionId, "session-1")
-        XCTAssertEqual(records.first?.realAgentId, 7)
     }
 
     func testDiscardPersistedEventDeletesIt() {
@@ -93,8 +91,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
                          eventType: "Mobile",
                          timestampMs: 1_000,
                          attributes: [:],
-                         sessionId: "session-1",
-                         realAgentId: 7)
+                         sessionId: "session-1")
         eventStore.synchronize()
         XCTAssertTrue(eventStore.fetchAll().isEmpty)
     }
@@ -353,6 +350,99 @@ final class NREventPersistenceControllerTests: XCTestCase {
         XCTAssertEqual(events?[0]["userId"] as? String, "abc")
     }
 
+    // MARK: - The session's realAgentId, applied at recovery
+
+    func testRecoverAppliesTheRealAgentIdSavedWithTheSession() {
+        manifestStore.store(NRSessionManifest(sessionId: "session-1", realAgentId: 9, sessionStartMs: 0, lastUpdateMs: 0,
+                                               sessionAttributes: [:]))
+        manifestStore.synchronize()
+        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
+        eventStore.synchronize()
+
+        _ = sut.recoverPersistedEventsStagingForHarvest()
+        let grouped = sut.pendingGroupedRecoveryUploads()
+        XCTAssertEqual(grouped.count, 1)
+        XCTAssertEqual((grouped[0]["realAgentId"] as? NSNumber)?.uint64Value, 9)
+        XCTAssertEqual((grouped[0]["eventUUIDs"] as? [String]) ?? [], ["uuid-1"])
+    }
+
+    func testRecoverKeepsTheEventWhenTheSessionsRealAgentIdIsStillUnknown() {
+        manifestStore.store(NRSessionManifest(sessionId: "session-1", realAgentId: 0, sessionStartMs: 0, lastUpdateMs: 0,
+                                               sessionAttributes: [:]))
+        manifestStore.synchronize()
+        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
+        eventStore.synchronize()
+
+        _ = sut.recoverPersistedEventsStagingForHarvest()
+        XCTAssertTrue(sut.pendingGroupedRecoveryUploads().isEmpty, "must not upload under realAgentId 0")
+        XCTAssertEqual(eventStore.fetchAll().count, 1, "the event stays on disk for the next launch")
+    }
+
+    func testUpdateLiveSessionRealAgentIdIsSavedWithTheManifest() {
+        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 0, sessionStartMs: 1_000)
+        XCTAssertEqual(sessionStore.savedRealAgentId(forSessionId: "session-1"), 0)
+
+        sessionStore.updateLiveSessionRealAgentId(11)
+        flushManifest()
+
+        XCTAssertEqual(sessionStore.savedRealAgentId(forSessionId: "session-1"), 11)
+        XCTAssertEqual(manifestStore.manifest(forSessionId: "session-1")?.realAgentId, 11)
+    }
+
+    func testRecoverUsesTheIdSavedAfterConnectForEventsRecordedBeforeIt() {
+        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 0, sessionStartMs: 1_000)
+        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
+        eventStore.synchronize()
+        sessionStore.updateLiveSessionRealAgentId(11)
+        flushManifest()
+
+        _ = sut.recoverPersistedEventsStagingForHarvest()
+        let grouped = sut.pendingGroupedRecoveryUploads()
+        XCTAssertEqual(grouped.count, 1)
+        XCTAssertEqual((grouped[0]["realAgentId"] as? NSNumber)?.uint64Value, 11)
+    }
+
+    // MARK: - removeAll / purgeAll
+
+    func testRemoveAllSessionAttributesKeepsThePrivateAttributes() {
+        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000)
+        sessionStore.setSessionAttribute(name: "user", value: 1, isPrivate: false)
+        sessionStore.setSessionAttribute(name: "sessionId", value: "session-1", isPrivate: true)
+        sessionStore.setSessionAttribute(name: "osName", value: "iOS", isPrivate: true)
+
+        sessionStore.removeAllSessionAttributes()
+        flushManifest()
+
+        let manifest = manifestStore.manifest(forSessionId: "session-1")
+        XCTAssertTrue(manifest?.sessionAttributes.isEmpty ?? false)
+        XCTAssertEqual(manifest?.privateAttributes["sessionId"] as? String, "session-1")
+        XCTAssertEqual(manifest?.privateAttributes["osName"] as? String, "iOS")
+        XCTAssertEqual(sessionStore.privateSessionAttributes()["osName"] as? String, "iOS")
+    }
+
+    func testPurgeAllDeletesTheWholeCacheFolder() {
+        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000)
+        sessionStore.setSessionAttribute(name: "a", value: 1, isPrivate: false)
+        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
+        eventStore.store(makeRecord(uuid: "uuid-2", sessionId: "older-session"))
+        eventStore.synchronize()
+
+        sut.purgeAll()
+        sessionStore.removeAllSessionAndPrivateAttributes()   // a late flush must not recreate the manifest
+        sessionStore.flushPendingSessionAttributes()
+        manifestStore.synchronize()
+        Thread.sleep(forTimeInterval: NRSessionStore.attributeFlushDelay * 4)
+        manifestStore.synchronize()
+
+        XCTAssertTrue(eventStore.fetchAll().isEmpty)
+        XCTAssertNil(manifestStore.manifest(forSessionId: "session-1"))
+        let root = NREventPersistenceFileSupport.rootURL(storePath: storePath)
+        let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        XCTAssertTrue(leftovers.isEmpty, "nr_event_cache must hold nothing after purgeAll: \(leftovers)")
+        _ = sut.recoverPersistedEventsStagingForHarvest()
+        XCTAssertTrue(sut.pendingGroupedRecoveryUploads().isEmpty)
+    }
+
     // MARK: - Grouped-by-originating-realAgentId recovery
     //
     // Every recovered event ships in its own dedicated upload stamped with the data_token
@@ -373,7 +463,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
         manifestStore.store(NRSessionManifest(sessionId: "session-1", realAgentId: 42, sessionStartMs: 0, lastUpdateMs: 0,
                                                sessionAttributes: [:]))
         manifestStore.synchronize()
-        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1", eventAttributes: ["orderId": "XYZ"], realAgentId: 42))
+        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1", eventAttributes: ["orderId": "XYZ"]))
         eventStore.synchronize()
 
         _ = sut.recoverPersistedEventsStagingForHarvest()
@@ -388,9 +478,11 @@ final class NREventPersistenceControllerTests: XCTestCase {
     }
 
     func testPendingGroupedRecoveryUploadsBucketsByDistinctRealAgentId() {
-        eventStore.store(makeRecord(uuid: "uuid-a1", sessionId: "session-A", realAgentId: 1))
-        eventStore.store(makeRecord(uuid: "uuid-a2", sessionId: "session-A", realAgentId: 1))
-        eventStore.store(makeRecord(uuid: "uuid-b1", sessionId: "session-B", realAgentId: 2))
+        saveRealAgentId(1, forSession: "session-A")
+        saveRealAgentId(2, forSession: "session-B")
+        eventStore.store(makeRecord(uuid: "uuid-a1", sessionId: "session-A"))
+        eventStore.store(makeRecord(uuid: "uuid-a2", sessionId: "session-A"))
+        eventStore.store(makeRecord(uuid: "uuid-b1", sessionId: "session-B"))
         eventStore.synchronize()
 
         _ = sut.recoverPersistedEventsStagingForHarvest()
@@ -436,8 +528,10 @@ final class NREventPersistenceControllerTests: XCTestCase {
     }
 
     func testConfirmGroupedRecoveryUploadSucceededDeletesOnlyThoseEvents() {
-        eventStore.store(makeRecord(uuid: "other-uuid", sessionId: "session-B", realAgentId: 2))
-        eventStore.store(makeRecord(uuid: "target-uuid", sessionId: "session-A", realAgentId: 1))
+        saveRealAgentId(1, forSession: "session-A")
+        saveRealAgentId(2, forSession: "session-B")
+        eventStore.store(makeRecord(uuid: "other-uuid", sessionId: "session-B"))
+        eventStore.store(makeRecord(uuid: "target-uuid", sessionId: "session-A"))
         eventStore.synchronize()
 
         _ = sut.recoverPersistedEventsStagingForHarvest()
@@ -790,15 +884,24 @@ final class NREventPersistenceControllerTests: XCTestCase {
     private func makeRecord(uuid: String,
                              sessionId: String,
                              timestampMs: Int64 = 1_000,
-                             eventAttributes: [String: Any] = [:],
-                             realAgentId: UInt64 = 7) -> NREventRecord {
-        NREventRecord(eventUUID: uuid,
+                             eventAttributes: [String: Any] = [:]) -> NREventRecord {
+        // Events carry no realAgentId; recovery takes the session's, saved with its manifest.
+        // Give the session a connected one (7) unless the test already set it up.
+        if manifestStore.manifest(forSessionId: sessionId) == nil {
+            saveRealAgentId(7, forSession: sessionId)
+        }
+        return NREventRecord(eventUUID: uuid,
                        eventType: "Mobile",
                        name: nil,
                        timestamp: timestampMs,
                        attributes: eventAttributes,
-                       sessionId: sessionId,
-                       realAgentId: realAgentId)
+                       sessionId: sessionId)
+    }
+
+    private func saveRealAgentId(_ realAgentId: UInt64, forSession sessionId: String) {
+        manifestStore.store(NRSessionManifest(sessionId: sessionId, realAgentId: realAgentId, sessionStartMs: 0,
+                                              lastUpdateMs: 0, sessionAttributes: [:]))
+        manifestStore.synchronize()
     }
 }
 
@@ -831,7 +934,7 @@ final class NREventPersistenceStressTests: XCTestCase {
 
     private func record(_ i: Int, session: String = "s1", ts: Int64? = nil, attrs: [String: Any] = [:]) {
         sut.recordEvent(eventUUID: "uuid-\(i)", eventType: "Mobile", timestampMs: ts ?? Int64(i),
-                        attributes: attrs, sessionId: session, realAgentId: 1)
+                        attributes: attrs, sessionId: session, )
     }
 
     private var cacheRoot: String { (storePath as NSString).appendingPathComponent("nr_event_cache") }
@@ -1020,7 +1123,7 @@ final class NREventPersistenceStressTests: XCTestCase {
         record(1)
         eventStore.synchronize()
         let record = NREventRecord(eventUUID: "written-just-before-kill", eventType: "Mobile", name: nil, timestamp: 1,
-                                   attributes: [:], sessionId: "s1", realAgentId: 1)
+                                   attributes: [:], sessionId: "s1")
         let data = try! NRMAJSON.data(withJSONObject: record.dictionaryRepresentation, options: [])
         try! data.write(to: URL(fileURLWithPath: cacheRoot + "/s1/written-just-before-kill.json"))
 

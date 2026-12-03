@@ -52,9 +52,16 @@
 - (void)setUp {
     [super setUp];
     [NRLogger setLogLevels:NRLogLevelNone];
+    // Recovery applies the session's saved realAgentId to its events, and holds them back
+    // while it's unknown -- so give the session events are recorded under a connected one.
+    [[NRSessionStore shared] writeSessionManifestWithSessionId:[[NewRelicAgentInternal sharedInstance] currentSessionId] ?: @""
+                                                   realAgentId:1234
+                                                sessionStartMs:0];
 }
 
 - (void)tearDown {
+    [[NRSessionStore shared] resetLiveStateForTesting];
+    [[NRSessionStore shared] deleteAllManifestsForTesting];
     [NRMASupportMetricHelper processDeferredMetrics];
     // Reset the NRMAAgentConfiguration buffer size/time defaults a test may have changed.
     [[[NRMAAnalytics alloc] initWithSessionStartTimeMS:0] setMaxEventBufferSize:1000];

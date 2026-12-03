@@ -23,7 +23,6 @@ struct NREventRecord {
     let attributes: [String: Any]
     /// The session this event originated in -- preserved verbatim through replay.
     let sessionId: String
-    let realAgentId: UInt64
 
     init(eventUUID: String,
          eventType: String,
@@ -31,7 +30,6 @@ struct NREventRecord {
          timestamp: Int64,
          attributes: [String: Any],
          sessionId: String,
-         realAgentId: UInt64,
          schemaVersion: Int = NREventRecord.currentSchemaVersion) {
         self.schemaVersion = schemaVersion
         self.eventUUID = eventUUID
@@ -40,7 +38,6 @@ struct NREventRecord {
         self.timestamp = timestamp
         self.attributes = attributes
         self.sessionId = sessionId
-        self.realAgentId = realAgentId
     }
 
     /// Returns nil for corrupt/incomplete storage rather than crashing the caller.
@@ -58,7 +55,6 @@ struct NREventRecord {
         self.timestamp = timestampNumber.int64Value
         self.attributes = (dictionary["attributes"] as? [String: Any]) ?? [:]
         self.sessionId = sessionId
-        self.realAgentId = (dictionary["realAgentId"] as? NSNumber)?.uint64Value ?? 0
     }
 
     var dictionaryRepresentation: [String: Any] {
@@ -68,8 +64,7 @@ struct NREventRecord {
             "eventType": eventType,
             "timestamp": timestamp,
             "attributes": attributes,
-            "sessionId": sessionId,
-            "realAgentId": realAgentId
+            "sessionId": sessionId
         ]
         if let name {
             dict["name"] = name

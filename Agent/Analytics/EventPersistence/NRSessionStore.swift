@@ -24,7 +24,7 @@ public final class NRSessionStore: NSObject {
 
     private struct LiveSession {
         let sessionId: String
-        let realAgentId: UInt64
+        var realAgentId: UInt64
         let sessionStartMs: Int64
         var lastUpdateMs: Int64
     }
@@ -63,6 +63,34 @@ public final class NRSessionStore: NSObject {
                                   sessionStartMs: sessionStartMs,
                                   lastUpdateMs: sessionStartMs)
         storeLiveManifestLocked()
+    }
+
+    /// Saves the connected agent ID with the live session's manifest, once connect succeeds.
+    /// The session may have been started (and events recorded) before the first connect, with
+    /// an ID of 0; recovery reads this value back to stamp those events.
+    @objc(updateLiveSessionRealAgentId:)
+    public func updateLiveSessionRealAgentId(_ realAgentId: UInt64) {
+        guard realAgentId > 0 else { return }
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard var live = liveSession, live.realAgentId != realAgentId else { return }
+        live.realAgentId = realAgentId
+        liveSession = live
+        storeLiveManifestLocked()
+    }
+
+    /// The agent ID last saved with `sessionId`'s manifest. 0 when unknown (the session never
+    /// connected, or its manifest is gone).
+    @objc(savedRealAgentIdForSessionId:)
+    public func savedRealAgentId(forSessionId sessionId: String) -> UInt64 {
+        stateLock.lock()
+        if let live = liveSession, live.sessionId == sessionId {
+            let id = live.realAgentId
+            stateLock.unlock()
+            return id
+        }
+        stateLock.unlock()
+        return manifestStore.manifest(forSessionId: sessionId)?.realAgentId ?? 0
     }
 
     /// Bumps `lastUpdateMs` on each harvest tick, so a manifest's retention can be judged
@@ -134,7 +162,18 @@ public final class NRSessionStore: NSObject {
         return true
     }
 
+    /// Clears the user's (public) attributes only. The agent's own private attributes
+    /// (sessionId, osName, deviceModel, appBuild...) are kept -- they describe the session,
+    /// not the user's data, and are saved with every event.
     @objc public func removeAllSessionAttributes() {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        liveAttributes.removeAll()
+        scheduleFlushLocked()
+    }
+
+    /// Clears the public and the agent's private attributes. For agent shutdown only.
+    @objc public func removeAllSessionAndPrivateAttributes() {
         stateLock.lock()
         defer { stateLock.unlock() }
         liveAttributes.removeAll()
@@ -225,6 +264,17 @@ public final class NRSessionStore: NSObject {
         liveAttributes = [:]
         livePrivateAttributes = [:]
         stateLock.unlock()
+    }
+
+    /// Forgets the live session so nothing is written for it again, and waits for writes
+    /// already queued. The caller then deletes the cache folder (`NREventPersistenceController.purgeAll`).
+    func discardLiveSession() {
+        stateLock.lock()
+        liveSession = nil
+        liveAttributes = [:]
+        livePrivateAttributes = [:]
+        stateLock.unlock()
+        manifestStore.synchronize()
     }
 
     /// Deletes every persisted manifest. Tests only.

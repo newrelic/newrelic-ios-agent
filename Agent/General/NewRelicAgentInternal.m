@@ -1375,6 +1375,8 @@ void applicationDidEnterBackgroundCF(void) {
         // Clear stored Events and stored attributes.
         [NRMAAnalytics clearDuplicationStores];
         [[NewRelicAgentInternal sharedInstance].analyticsController clearLastSessionsAnalytics];
+        // Delete the persisted event cache too, or these events are uploaded on the next start.
+        [[NREventPersistenceController shared] purgeAll];
 
         // Clear measurementEngine
         [NRMAMeasurements drain];

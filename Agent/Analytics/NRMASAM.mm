@@ -125,6 +125,10 @@
     return YES;
 }
 
+- (void) removeAllSessionAndPrivateAttributes {
+    [[NRSessionStore shared] removeAllSessionAndPrivateAttributes];
+}
+
 - (BOOL) incrementSessionAttribute:(NSString*)name value:(NSNumber*)number {
     // Validated like a new attribute: if it doesn't exist yet, the user meant to call
     // setAttribute.

@@ -325,6 +325,9 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
 {
     NRMA_setAgentId(harvestConfiguration.data_token.realAgentId);
     NRMA_setAccountId(harvestConfiguration.data_token.clusterAgentId);
+    // Saved with the session's attributes so events recorded before this connect (stored with
+    // realAgentId 0) can be stamped with it on recovery.
+    [[NRSessionStore shared] updateLiveSessionRealAgentId:(uint64_t)harvestConfiguration.data_token.realAgentId];
 
     NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
     [defaults setValue:[harvestConfiguration asDictionary] forKey:(NSString*)kNRMAHarvesterConfigurationStoreKey];

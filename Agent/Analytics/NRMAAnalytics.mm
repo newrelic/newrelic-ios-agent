@@ -669,7 +669,7 @@ static const char *const kLegacyAttributeDupStoreName = "attributeDupStore.txt";
 
 
 - (void) clearLastSessionsAnalytics {
-    [_sessionAttributeManager removeAllSessionAttributes];
+    [_sessionAttributeManager removeAllSessionAndPrivateAttributes];
     [_eventManager empty];
     [_eventManager resetTimestamp];
 

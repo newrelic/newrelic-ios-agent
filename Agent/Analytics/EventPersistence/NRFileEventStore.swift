@@ -114,7 +114,7 @@ final class NRFileEventStore {
             }
             index[record.eventUUID] = directory
             self.sessionDirectoryByUUID = index
-            NRLOG_AGENT_VERBOSE("NREventPersistence: stored event \(record.eventUUID) type=\(record.eventType) session=\(record.sessionId)")
+            NRLOG_AGENT_DEBUG("NREventPersistence: stored event \(record.eventUUID) type=\(record.eventType) session=\(record.sessionId)")
         }
     }
 
@@ -124,6 +124,16 @@ final class NRFileEventStore {
         guard !eventUUIDs.isEmpty else { return }
         queue.async {
             self.removeFiles(forUUIDs: Set(eventUUIDs))
+        }
+    }
+
+    /// Removes the entire cache folder -- every event and every session manifest -- and
+    /// recreates it empty. Blocks until done.
+    func deleteAll() {
+        queue.sync {
+            try? FileManager.default.removeItem(at: rootURL)
+            sessionDirectoryByUUID = [:]
+            NREventPersistenceFileSupport.prepareProtectedDirectory(at: rootURL)
         }
     }
 
