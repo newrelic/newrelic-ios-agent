@@ -17,6 +17,11 @@ permissions:
 env:
   # Install exactly what Gemfile.lock pins; fail if the lockfile is out of date.
   BUNDLE_FROZEN: "true"
+  # Simulator OS the test jobs run on. On xcode-27-arm64 runners the 27.0 runtimes (the ones scan picks by
+  # default, matching Xcode 27.0's SDKs) get re-staged while a job runs, so the simulator scan chose can
+  # vanish between build and test ("The requested device could not be found"). The 27.2 runtimes stay put.
+  # Test device names must exist on this runtime (tvOS 27.2 only has the 4th-generation Apple TV 4K).
+  TEST_SIMULATOR_OS: "27.2"
 
 jobs:
   testIOS:
@@ -25,7 +30,7 @@ jobs:
     # *** runs-on: ubuntu-latest is used when running via act on mac os. ***
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@1e31de5234b9f8995739874a8ce0492dc87873e2 # v4.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -48,7 +53,7 @@ jobs:
         run: bundle install
 
       - name: Run tests on iOS (using fastlane)
-        run: bundle exec fastlane runIOSTests
+        run: bundle exec fastlane runIOSTests device:"iPhone 17 ($TEST_SIMULATOR_OS)"
 
   testTVOS:
     name: TestTVOS
@@ -56,7 +61,7 @@ jobs:
     # *** runs-on: ubuntu-latest is used when running via act on mac os. ***
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@1e31de5234b9f8995739874a8ce0492dc87873e2 # v4.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -77,7 +82,7 @@ jobs:
         run: bundle install
 
       - name: Run tests on tvOS (using fastlane)
-        run: bundle exec fastlane runTVOSTests
+        run: bundle exec fastlane runTVOSTests device:"Apple TV 4K (4th generation) ($TEST_SIMULATOR_OS)"
 
   testWatchOS:
     name: TestWatchOS
@@ -88,7 +93,7 @@ jobs:
       # Pin every xcrun/xcodebuild/fastlane call in this job to Xcode 27.0.
       DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
     steps:
-      - uses: actions/checkout@1e31de5234b9f8995739874a8ce0492dc87873e2 # v4.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -134,7 +139,7 @@ jobs:
         run: scripts/ensure_watchos_simulator.sh
 
       - name: Run tests on watchOS (using fastlane)
-        run: bundle exec fastlane runWatchOSTests
+        run: bundle exec fastlane runWatchOSTests device:"Apple Watch SE 3 (40mm) ($TEST_SIMULATOR_OS)"
 
   deployS3:
     name: DeployS3
@@ -151,7 +156,7 @@ jobs:
     outputs:
       version: ${{ steps.setOutput.outputs.version }}
     steps:
-      - uses: actions/checkout@1e31de5234b9f8995739874a8ce0492dc87873e2 # v4.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -219,7 +224,7 @@ jobs:
 
       - name: Upload build reports
         if: failure() && steps.build-step.outcome != 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-reports
           path: /Users/runner/Library/Logs/fastlane/xcbuild/
@@ -243,7 +248,7 @@ jobs:
     needs: [deployS3, archiveNRTestApp]
     if: github.ref == 'refs/heads/staging'
     steps:
-      - uses: actions/checkout@1e31de5234b9f8995739874a8ce0492dc87873e2 # v4.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
       
@@ -295,7 +300,7 @@ jobs:
 
       # Use git-auto-commit-action to push NewRelicAgent.podspec & Package.swift up to root of newrelic-ios-agent branch: staging.
       # This should also tag the staging release branch w/ version number tag.
-      - uses: stefanzweifel/git-auto-commit-action@3ea6ae190baf489ba007f7c92608f33ce20ef04a # v4.16.0
+      - uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7.2.1
         with:
           commit_message: "[${{ env.version }}] Staging Release"
           branch: staging
