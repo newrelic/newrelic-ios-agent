@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Install exactly what Gemfile.lock pins; fail if the lockfile is out of date.
+  BUNDLE_FROZEN: "true"
+
 jobs:
   # Fails unless the run is from tag X.Y.Z on main and Package.swift and the podspec at the tag carry
   # the build-derived sha256 of the staging zip. Outputs that sha256 for the promotion.
