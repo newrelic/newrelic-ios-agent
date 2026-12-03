@@ -1,0 +1,1 @@
+Throwaway file for NR-646834 review-rule test. Do not merge.
