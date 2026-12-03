@@ -88,22 +88,29 @@ class ParsePackageSwiftTests(unittest.TestCase):
         )
 
 
-class FileNameFromUrlTests(unittest.TestCase):
-    def test_url_under_the_download_path(self):
-        self.assertEqual(
-            aim.file_name_from_url("https://download.newrelic.com/ios_agent/NewRelic_iOS_Agent_6.14.0.zip"),
-            "NewRelic_iOS_Agent_6.14.0.zip",
-        )
+class PathFromUrlTests(unittest.TestCase):
+    def test_url_in_a_download_folder(self):
+        cases = {
+            "https://download.newrelic.com/ios_agent/NewRelic_iOS_Agent_6.14.0.zip":
+                "ios_agent/NewRelic_iOS_Agent_6.14.0.zip",
+            "https://download.newrelic.com/ios-v5/NewRelic_XCFramework_Agent_7.7.4-rc.2511.zip":
+                "ios-v5/NewRelic_XCFramework_Agent_7.7.4-rc.2511.zip",
+        }
+        for url, want in cases.items():
+            with self.subTest(url=url):
+                self.assertEqual(aim.path_from_url(url), want)
 
     def test_urls_elsewhere_are_rejected(self):
         for url in [
-            "https://download.newrelic.com/ios-v5/NewRelic_XCFramework_Agent_7.7.11.zip",
+            "https://download.newrelic.com/android_agent/NewRelic_XCFramework_Agent_7.7.11.zip",
+            "https://download.newrelic.com/NewRelic_XCFramework_Agent_7.7.11.zip",
+            "https://download.newrelic.com/ios_agent/",
             "https://example.com/ios_agent/NewRelic_XCFramework_Agent_7.7.11.zip",
             "http://download.newrelic.com/ios_agent/NewRelic_XCFramework_Agent_7.7.11.zip",
             "https://download.newrelic.com/ios_agent/nested/NewRelic_XCFramework_Agent_7.7.11.zip",
         ]:
             with self.subTest(url=url):
-                self.assertIsNone(aim.file_name_from_url(url))
+                self.assertIsNone(aim.path_from_url(url))
 
 
 class ParseSha256SumsTests(unittest.TestCase):
@@ -136,18 +143,21 @@ NOW = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
 CDN = "https://download.newrelic.com/ios_agent/"
 ZIP_7_7_11 = "NewRelic_XCFramework_Agent_7.7.11.zip"
 ZIP_7_8_0 = "NewRelic_XCFramework_Agent_7.8.0.zip"
+P_7_7_11 = "ios_agent/" + ZIP_7_7_11
+P_7_8_0 = "ios_agent/" + ZIP_7_8_0
+RC_7_7_4 = "ios-v5/NewRelic_XCFramework_Agent_7.7.4-rc.2511.zip"
+STAGING = "https://download.newrelic.com/ios-v5/"
 
 
 def tag_released(hours_ago):
-    return lambda tag: NOW - timedelta(hours=hours_ago)
+    return lambda repo, tag: NOW - timedelta(hours=hours_ago)
 
 
-def build(spm=None, release_sums=None, pinned_spm=None, pinned_legacy=None, tag_time=tag_released(48)):
+def build(spm=None, agent=None, release_sums=None, pins=None, tag_time=tag_released(48)):
     return aim.build_expectations(
-        spm=spm or {},
+        packages={"spm": spm or {}, "agent": agent or {}},
         release_sums=release_sums or {},
-        pinned_spm=pinned_spm or {},
-        pinned_legacy=pinned_legacy or {},
+        pins=pins or {},
         require_release_from=(7, 8, 0),
         tag_time=tag_time,
         now=NOW,
@@ -160,32 +170,61 @@ def kinds(findings):
 
 
 class BuildExpectationsTests(unittest.TestCase):
-    def test_spm_release_before_the_cutoff_needs_only_the_spm_checksum(self):
+    def test_release_before_the_cutoff_needs_only_the_package_checksum(self):
         expectations, findings = build(spm={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)})
         self.assertEqual(findings, [])
-        self.assertEqual(expectations[ZIP_7_7_11].hashes, {"spm": HASH_A})
-        self.assertEqual(expectations[ZIP_7_7_11].version, (7, 7, 11))
+        self.assertEqual(expectations[P_7_7_11].hashes, {"spm": HASH_A})
+        self.assertEqual(expectations[P_7_7_11].version, (7, 7, 11))
+
+    def test_both_repos_pointing_at_the_same_file_add_both_sources(self):
+        expectations, findings = build(
+            spm={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)},
+            agent={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)},
+        )
+        self.assertEqual(findings, [])
+        self.assertEqual(expectations[P_7_7_11].hashes, {"spm": HASH_A, "agent": HASH_A})
+
+    def test_repos_with_different_checksums_for_the_same_file_are_a_mismatch(self):
+        _, findings = build(
+            spm={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)},
+            agent={"7.7.11": (CDN + ZIP_7_7_11, HASH_B)},
+        )
+        self.assertEqual(kinds(findings), [("mismatch", P_7_7_11, "sources")])
+
+    def test_a_release_tag_pointing_at_the_staging_folder_is_expected_there(self):
+        expectations, findings = build(agent={"7.7.4": (STAGING + RC_7_7_4.split("/")[1], HASH_A)})
+        self.assertEqual(findings, [])
+        self.assertEqual((expectations[RC_7_7_4].version, expectations[RC_7_7_4].hashes),
+                         ((7, 7, 4), {"agent": HASH_A}))
 
     def test_pinned_copy_that_agrees_is_added_as_a_second_source(self):
         expectations, findings = build(
             spm={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)},
-            pinned_spm={ZIP_7_7_11: HASH_A},
+            pins={"spm": {P_7_7_11: HASH_A}},
         )
         self.assertEqual(findings, [])
-        self.assertEqual(expectations[ZIP_7_7_11].hashes, {"spm": HASH_A, "pinned": HASH_A})
+        self.assertEqual(expectations[P_7_7_11].hashes, {"spm": HASH_A, "pinned spm": HASH_A})
 
-    def test_spm_checksum_that_differs_from_the_pinned_copy_is_a_mismatch(self):
+    def test_package_checksum_that_differs_from_the_pinned_copy_is_a_mismatch(self):
         _, findings = build(
             spm={"7.7.11": (CDN + ZIP_7_7_11, HASH_B)},
-            pinned_spm={ZIP_7_7_11: HASH_A},
+            pins={"spm": {P_7_7_11: HASH_A}},
         )
-        self.assertEqual(kinds(findings), [("mismatch", ZIP_7_7_11, "sources")])
+        self.assertEqual(kinds(findings), [("mismatch", P_7_7_11, "sources")])
 
-    def test_pinned_spm_file_that_no_tag_lists_any_more_is_missing(self):
-        _, findings = build(pinned_spm={ZIP_7_7_11: HASH_A})
-        self.assertEqual(kinds(findings), [("missing", ZIP_7_7_11, "spm")])
+    def test_pinned_file_that_no_tag_lists_any_more_is_missing(self):
+        _, findings = build(pins={"spm": {P_7_7_11: HASH_A}})
+        self.assertEqual(kinds(findings), [("missing", P_7_7_11, "spm")])
 
-    def test_spm_url_outside_the_download_path_is_a_mismatch(self):
+    def test_a_pinned_file_is_missing_from_the_repo_that_moved_its_tag_even_if_the_other_still_lists_it(self):
+        _, findings = build(
+            spm={"7.7.11": (CDN + "NewRelic_XCFramework_Agent_7.7.11-swapped.zip", HASH_B)},
+            agent={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)},
+            pins={"spm": {P_7_7_11: HASH_A}, "agent": {P_7_7_11: HASH_A}},
+        )
+        self.assertEqual(kinds(findings), [("missing", P_7_7_11, "spm")])
+
+    def test_package_url_outside_the_download_folders_is_a_mismatch(self):
         expectations, findings = build(
             spm={"7.7.11": ("https://example.com/ios_agent/" + ZIP_7_7_11, HASH_A)}
         )
@@ -194,21 +233,36 @@ class BuildExpectationsTests(unittest.TestCase):
 
     def test_release_from_the_cutoff_without_sha256sums_is_missing(self):
         _, findings = build(spm={"7.8.0": (CDN + ZIP_7_8_0, HASH_A)})
-        self.assertEqual(kinds(findings), [("missing", ZIP_7_8_0, "release")])
+        self.assertEqual(kinds(findings), [("missing", P_7_8_0, "release")])
+
+    def test_a_release_in_both_repos_without_sha256sums_is_reported_once(self):
+        _, findings = build(
+            spm={"7.8.0": (CDN + ZIP_7_8_0, HASH_A)},
+            agent={"7.8.0": (CDN + ZIP_7_8_0, HASH_A)},
+        )
+        self.assertEqual(kinds(findings), [("missing", P_7_8_0, "release")])
 
     def test_new_release_without_sha256sums_yet_is_pending(self):
         _, findings = build(
             spm={"7.8.0": (CDN + ZIP_7_8_0, HASH_A)},
             tag_time=tag_released(1),
         )
-        self.assertEqual(kinds(findings), [("pending", ZIP_7_8_0, "release")])
+        self.assertEqual(kinds(findings), [("pending", P_7_8_0, "release")])
+
+    def test_release_is_pending_while_either_repo_tag_is_new(self):
+        _, findings = build(
+            spm={"7.8.0": (CDN + ZIP_7_8_0, HASH_A)},
+            agent={"7.8.0": (CDN + ZIP_7_8_0, HASH_A)},
+            tag_time=lambda repo, tag: NOW - timedelta(hours=1 if repo == "agent" else 48),
+        )
+        self.assertEqual(kinds(findings), [("pending", P_7_8_0, "release")])
 
     def test_release_with_unknown_tag_time_and_no_sha256sums_is_missing(self):
         _, findings = build(
             spm={"7.8.0": (CDN + ZIP_7_8_0, HASH_A)},
-            tag_time=lambda tag: None,
+            tag_time=lambda repo, tag: None,
         )
-        self.assertEqual(kinds(findings), [("missing", ZIP_7_8_0, "release")])
+        self.assertEqual(kinds(findings), [("missing", P_7_8_0, "release")])
 
     def test_sha256sums_that_agrees_is_added_as_a_source(self):
         expectations, findings = build(
@@ -216,41 +270,45 @@ class BuildExpectationsTests(unittest.TestCase):
             release_sums={"7.8.0": {ZIP_7_8_0: HASH_A}},
         )
         self.assertEqual(findings, [])
-        self.assertEqual(expectations[ZIP_7_8_0].hashes, {"spm": HASH_A, "release": HASH_A})
+        self.assertEqual(expectations[P_7_8_0].hashes, {"spm": HASH_A, "release": HASH_A})
 
-    def test_sha256sums_that_differs_from_spm_is_a_mismatch(self):
+    def test_sha256sums_that_differs_from_the_package_checksum_is_a_mismatch(self):
         _, findings = build(
             spm={"7.8.0": (CDN + ZIP_7_8_0, HASH_A)},
             release_sums={"7.8.0": {ZIP_7_8_0: HASH_B}},
         )
-        self.assertEqual(kinds(findings), [("mismatch", ZIP_7_8_0, "sources")])
+        self.assertEqual(kinds(findings), [("mismatch", P_7_8_0, "sources")])
 
-    def test_sha256sums_that_does_not_list_the_spm_zip_is_missing(self):
+    def test_sha256sums_before_the_cutoff_is_still_compared(self):
+        _, findings = build(
+            spm={"7.7.12": (CDN + "NewRelic_XCFramework_Agent_7.7.12.zip", HASH_A)},
+            release_sums={"7.7.12": {"NewRelic_XCFramework_Agent_7.7.12.zip": HASH_B}},
+        )
+        self.assertEqual(kinds(findings), [("mismatch", "ios_agent/NewRelic_XCFramework_Agent_7.7.12.zip", "sources")])
+
+    def test_sha256sums_that_does_not_list_the_package_zip_is_missing(self):
         _, findings = build(
             spm={"7.8.0": (CDN + ZIP_7_8_0, HASH_A)},
             release_sums={"7.8.0": {"something_else.zip": HASH_B}},
         )
-        self.assertIn(("missing", ZIP_7_8_0, "release"), kinds(findings))
+        self.assertEqual(kinds(findings), [("missing", P_7_8_0, "release")])
 
-    def test_other_files_in_sha256sums_are_checked_too(self):
-        expectations, _ = build(
+    def test_files_in_sha256sums_that_no_package_points_at_are_ignored(self):
+        expectations, findings = build(
             spm={"7.8.0": (CDN + ZIP_7_8_0, HASH_A)},
             release_sums={"7.8.0": {ZIP_7_8_0: HASH_A, "NewRelic_XCFramework_Agent_7.8.0_dSYMs.zip": HASH_B}},
         )
-        self.assertEqual(
-            expectations["NewRelic_XCFramework_Agent_7.8.0_dSYMs.zip"].hashes,
-            {"release": HASH_B},
-        )
+        self.assertEqual((list(expectations), findings), ([P_7_8_0], []))
 
     def test_release_before_the_cutoff_without_sha256sums_is_fine(self):
-        _, findings = build(spm={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)}, tag_time=lambda tag: None)
+        _, findings = build(spm={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)}, tag_time=lambda repo, tag: None)
         self.assertEqual(findings, [])
 
     def test_legacy_file_is_expected_with_its_pinned_hash(self):
-        expectations, findings = build(pinned_legacy={"NewRelic_iOS_Agent_6.14.0.zip": HASH_A})
+        expectations, findings = build(pins={"legacy": {"ios_agent/NewRelic_iOS_Agent_6.14.0.zip": HASH_A}})
         self.assertEqual(findings, [])
-        legacy = expectations["NewRelic_iOS_Agent_6.14.0.zip"]
-        self.assertEqual((legacy.version, legacy.hashes), ((6, 14, 0), {"pinned": HASH_A}))
+        legacy = expectations["ios_agent/NewRelic_iOS_Agent_6.14.0.zip"]
+        self.assertEqual((legacy.version, legacy.hashes), ((6, 14, 0), {"pinned legacy": HASH_A}))
 
 
 def expectations_for(versions):
@@ -383,7 +441,7 @@ class FetchSha256Tests(unittest.TestCase):
 
 
 class CheckServedTests(unittest.TestCase):
-    def check(self, served, hashes=None):
+    def check(self, served, hashes=None, path=P_7_7_11):
         requested = []
 
         def fetch(url):
@@ -393,7 +451,7 @@ class CheckServedTests(unittest.TestCase):
                 raise outcome
             return outcome
 
-        expectation = aim.Expectation(ZIP_7_7_11, (7, 7, 11), hashes or {"spm": HASH_A, "pinned": HASH_A})
+        expectation = aim.Expectation(path, (7, 7, 11), hashes or {"spm": HASH_A, "pinned spm": HASH_A})
         return aim.check_served(expectation, fetch), requested
 
     def test_checks_the_cdn_and_the_s3_origin(self):
@@ -401,25 +459,33 @@ class CheckServedTests(unittest.TestCase):
         self.assertEqual(findings, [])
         self.assertEqual(requested, [CDN + ZIP_7_7_11, S3 + ZIP_7_7_11])
 
+    def test_a_staging_file_is_fetched_from_the_staging_folder(self):
+        name = RC_7_7_4.split("/")[1]
+        _, requested = self.check(
+            {STAGING + name: HASH_A, "https://nr-downloads-main.s3.amazonaws.com/ios-v5/" + name: HASH_A},
+            path=RC_7_7_4,
+        )
+        self.assertEqual(requested, [STAGING + name, "https://nr-downloads-main.s3.amazonaws.com/ios-v5/" + name])
+
     def test_cdn_serving_different_bytes_is_a_mismatch(self):
         findings, _ = self.check({CDN + ZIP_7_7_11: HASH_B, S3 + ZIP_7_7_11: HASH_A})
-        self.assertEqual(kinds(findings), [("mismatch", ZIP_7_7_11, "cdn")])
+        self.assertEqual(kinds(findings), [("mismatch", P_7_7_11, "cdn")])
         self.assertIn(HASH_B, findings[0].detail)
         self.assertIn(HASH_A, findings[0].detail)
 
     def test_s3_not_serving_the_file_is_missing(self):
         findings, _ = self.check({CDN + ZIP_7_7_11: HASH_A, S3 + ZIP_7_7_11: aim.FetchError("missing", "HTTP 404")})
-        self.assertEqual(kinds(findings), [("missing", ZIP_7_7_11, "s3")])
+        self.assertEqual(kinds(findings), [("missing", P_7_7_11, "s3")])
 
     def test_a_check_that_cannot_complete_is_unavailable(self):
         findings, _ = self.check({CDN + ZIP_7_7_11: aim.FetchError("unavailable", "timed out"), S3 + ZIP_7_7_11: HASH_A})
-        self.assertEqual(kinds(findings), [("unavailable", ZIP_7_7_11, "cdn")])
+        self.assertEqual(kinds(findings), [("unavailable", P_7_7_11, "cdn")])
 
     def test_bytes_matching_one_of_two_disagreeing_sources_add_no_finding(self):
         # The disagreement itself is already reported by build_expectations.
         findings, _ = self.check(
             {CDN + ZIP_7_7_11: HASH_A, S3 + ZIP_7_7_11: HASH_A},
-            hashes={"spm": HASH_A, "pinned": HASH_B},
+            hashes={"spm": HASH_A, "pinned spm": HASH_B},
         )
         self.assertEqual(findings, [])
 
@@ -570,33 +636,46 @@ class GithubListTests(unittest.TestCase):
         self.assertEqual(len(get.urls), 2)
 
 
-class LoadSpmTests(unittest.TestCase):
+SPM_REPO = "newrelic/newrelic-ios-agent-spm"
+AGENT_REPO = "newrelic/newrelic-ios-agent"
+AGENT_CONTENTS = f"{API}/repos/{AGENT_REPO}/contents/Package.swift?ref=refs/tags/"
+
+
+class LoadPackagesTests(unittest.TestCase):
     def test_reads_each_release_tag_manifest(self):
         get = FakeGet({
-            f"{API}/repos/newrelic/newrelic-ios-agent-spm/tags?per_page=100&page=1":
-                [tag("7.7.11"), tag("7.7.11-rc.1"), tag("7.0.0")],
+            f"{API}/repos/{SPM_REPO}/tags?per_page=100&page=1":
+                [tag("7.7.11"), tag("7.7.11-rc.1"), tag("7.4.7-patched"), tag("7.0.0")],
             f"{SPM_CONTENTS}7.7.11": contents(PACKAGE_SWIFT_7_7_11),
             f"{SPM_CONTENTS}7.0.0": aim.FetchError("missing", "HTTP 404", status=404),
         })
-        spm, without_manifest = aim.load_spm(get)
-        self.assertEqual(spm, {"7.7.11": (CDN + ZIP_7_7_11, "00fac381ff7a9bca2ebb922fc39bd05a6a90dddb1dd4863ceaa63cbbf4ff7e1e")})
+        packages, without_manifest = aim.load_packages(get, SPM_REPO)
+        self.assertEqual(packages, {"7.7.11": (CDN + ZIP_7_7_11, "00fac381ff7a9bca2ebb922fc39bd05a6a90dddb1dd4863ceaa63cbbf4ff7e1e")})
         self.assertEqual(without_manifest, ["7.0.0"])
+
+    def test_reads_the_given_repo(self):
+        get = FakeGet({
+            f"{API}/repos/{AGENT_REPO}/tags?per_page=100&page=1": [tag("7.7.11")],
+            f"{AGENT_CONTENTS}7.7.11": contents(PACKAGE_SWIFT_7_7_11),
+        })
+        packages, _ = aim.load_packages(get, AGENT_REPO)
+        self.assertEqual(list(packages), ["7.7.11"])
 
     def test_a_forbidden_manifest_is_not_mistaken_for_a_missing_one(self):
         get = FakeGet({
-            f"{API}/repos/newrelic/newrelic-ios-agent-spm/tags?per_page=100&page=1": [tag("7.7.11")],
+            f"{API}/repos/{SPM_REPO}/tags?per_page=100&page=1": [tag("7.7.11")],
             f"{SPM_CONTENTS}7.7.11": aim.FetchError("missing", "HTTP 403", status=403),
         })
         with self.assertRaises(aim.FetchError):
-            aim.load_spm(get)
+            aim.load_packages(get, SPM_REPO)
 
     def test_a_manifest_that_cannot_be_fetched_stops_the_run(self):
         get = FakeGet({
-            f"{API}/repos/newrelic/newrelic-ios-agent-spm/tags?per_page=100&page=1": [tag("7.7.11")],
+            f"{API}/repos/{SPM_REPO}/tags?per_page=100&page=1": [tag("7.7.11")],
             f"{SPM_CONTENTS}7.7.11": aim.FetchError("unavailable", "HTTP 503"),
         })
         with self.assertRaises(aim.FetchError):
-            aim.load_spm(get)
+            aim.load_packages(get, SPM_REPO)
 
 
 def release(tag_name, assets):
@@ -647,14 +726,15 @@ class LoadReleaseSumsTests(unittest.TestCase):
 
 
 class TagTimeTests(unittest.TestCase):
-    URL = f"{API}/repos/newrelic/newrelic-ios-agent-spm/commits/7.8.0"
+    URL = f"{API}/repos/newrelic/newrelic-ios-agent/commits/7.8.0"
 
     def test_reads_the_tagged_commit_date(self):
         get = FakeGet({self.URL: {"sha": "0" * 40, "commit": {"committer": {"date": "2026-12-01T10:30:00Z"}}}})
-        self.assertEqual(aim.tag_time(get, "7.8.0"), datetime(2026, 12, 1, 10, 30, tzinfo=timezone.utc))
+        self.assertEqual(aim.tag_time(get, AGENT_REPO, "7.8.0"), datetime(2026, 12, 1, 10, 30, tzinfo=timezone.utc))
 
     def test_unknown_when_the_lookup_fails(self):
-        self.assertIsNone(aim.tag_time(FakeGet({self.URL: aim.FetchError("unavailable", "HTTP 502")}), "7.8.0"))
+        get = FakeGet({self.URL: aim.FetchError("unavailable", "HTTP 502")})
+        self.assertIsNone(aim.tag_time(get, AGENT_REPO, "7.8.0"))
 
 
 class CocoaPodsTests(unittest.TestCase):
@@ -666,7 +746,7 @@ class CocoaPodsTests(unittest.TestCase):
         text = "NewRelicAgentX/9.9.9\nNewRelicAgent/1.0.0/3.412/7.7.11\nOther/1.0\n"
         self.assertEqual(aim.parse_pod_versions(text, "NewRelicAgent"), ["1.0.0", "3.412", "7.7.11"])
 
-    def test_legacy_files_are_the_pods_that_no_spm_tag_covers(self):
+    def test_legacy_files_are_the_pods_that_no_package_covers(self):
         base = "https://cdn.cocoapods.org/Specs/1/a/2/NewRelicAgent"
         get = FakeGet({
             "https://cdn.cocoapods.org/all_pods_versions_1_a_2.txt": b"NewRelicAgent/6.14.0/7.0.0/7.7.11\n",
@@ -675,8 +755,8 @@ class CocoaPodsTests(unittest.TestCase):
             f"{base}/7.7.11/NewRelicAgent.podspec.json": {"source": {"http": CDN + ZIP_7_7_11}},
         })
         self.assertEqual(
-            aim.load_legacy_files(get, spm_files={ZIP_7_7_11}),
-            ["NewRelic_iOS_Agent_6.14.0.zip", "NewRelic_XCFramework_Agent_7.0.0.zip"],
+            aim.load_legacy_files(get, packaged={P_7_7_11}),
+            ["ios_agent/NewRelic_iOS_Agent_6.14.0.zip", "ios_agent/NewRelic_XCFramework_Agent_7.0.0.zip"],
         )
 
     def test_a_pod_downloaded_from_somewhere_else_is_an_error(self):
@@ -686,7 +766,7 @@ class CocoaPodsTests(unittest.TestCase):
             f"{base}/1.0.0/NewRelicAgent.podspec.json": {"source": {"git": "https://github.com/example/agent.git"}},
         })
         with self.assertRaises(ValueError):
-            aim.load_legacy_files(get, spm_files=set())
+            aim.load_legacy_files(get, packaged=set())
 
 
 class FormatSha256SumsTests(unittest.TestCase):
@@ -713,13 +793,16 @@ import tempfile  # noqa: E402
 from unittest import mock  # noqa: E402
 
 CHECKSUM_7_7_11 = "00fac381ff7a9bca2ebb922fc39bd05a6a90dddb1dd4863ceaa63cbbf4ff7e1e"
-SPM_TAGS_URL = f"{API}/repos/newrelic/newrelic-ios-agent-spm/tags?per_page=100&page=1"
+SPM_TAGS_URL = f"{API}/repos/{SPM_REPO}/tags?per_page=100&page=1"
+AGENT_TAGS_URL = f"{API}/repos/{AGENT_REPO}/tags?per_page=100&page=1"
 
 
 def sources(**overrides):
     responses = {
         SPM_TAGS_URL: [tag("7.7.11")],
         f"{SPM_CONTENTS}7.7.11": contents(PACKAGE_SWIFT_7_7_11),
+        AGENT_TAGS_URL: [tag("7.7.11")],
+        f"{AGENT_CONTENTS}7.7.11": contents(PACKAGE_SWIFT_7_7_11),
         RELEASES_URL: [],
     }
     responses.update(overrides)
@@ -739,7 +822,8 @@ def serving(digest):
 
 class RunCheckTests(unittest.TestCase):
     def run_check(self, get, fetch, **options):
-        return aim.run_check(get, fetch, pinned_spm={ZIP_7_7_11: CHECKSUM_7_7_11}, pinned_legacy={}, now=NOW, **options)
+        pins = {"spm": {P_7_7_11: CHECKSUM_7_7_11}, "agent": {P_7_7_11: CHECKSUM_7_7_11}, "legacy": {}}
+        return aim.run_check(get, fetch, pins=pins, now=NOW, **options)
 
     def test_a_clean_run_passes(self):
         fetch = serving(CHECKSUM_7_7_11)
@@ -747,16 +831,28 @@ class RunCheckTests(unittest.TestCase):
         self.assertEqual((result.exit_code, result.outputs["failure_count"]), (0, "0"))
         self.assertEqual(fetch.urls, [CDN + ZIP_7_7_11, S3 + ZIP_7_7_11])
 
+    def test_a_checksum_changed_in_the_agent_repo_fails(self):
+        changed = PACKAGE_SWIFT_7_7_11.replace(CHECKSUM_7_7_11, HASH_B)
+        result = self.run_check(sources(**{f"{AGENT_CONTENTS}7.7.11": contents(changed)}), serving(CHECKSUM_7_7_11))
+        self.assertEqual((result.exit_code, result.outputs["failure_summary"]),
+                         (1, f"1 mismatch; files: {P_7_7_11}"))
+
     def test_a_simulated_mismatch_fails_the_real_check(self):
         result = self.run_check(sources(), serving(CHECKSUM_7_7_11), simulate_mismatch=True)
         self.assertEqual(result.exit_code, 1)
-        self.assertEqual(result.outputs["failure_summary"], f"SIMULATED: 2 mismatch; files: {ZIP_7_7_11}")
+        self.assertEqual(result.outputs["failure_summary"], f"SIMULATED: 2 mismatch; files: {P_7_7_11}")
         self.assertEqual(result.outputs["simulated"], "true")
 
     def test_served_bytes_that_differ_fail(self):
         result = self.run_check(sources(), serving(HASH_B))
         self.assertEqual((result.exit_code, result.outputs["failure_summary"]),
-                         (1, f"2 mismatch; files: {ZIP_7_7_11}"))
+                         (1, f"2 mismatch; files: {P_7_7_11}"))
+
+    def test_an_unreadable_agent_repo_is_a_check_error(self):
+        fetch = serving(CHECKSUM_7_7_11)
+        result = self.run_check(sources(**{AGENT_TAGS_URL: aim.FetchError("unavailable", "HTTP 502")}), fetch)
+        self.assertEqual((result.exit_code, result.outputs["error_count"]), (1, "1"))
+        self.assertEqual(fetch.urls, [])
 
     def test_hash_sources_that_cannot_be_read_are_a_check_error(self):
         fetch = serving(CHECKSUM_7_7_11)
@@ -821,13 +917,21 @@ class PinnedFilesTests(unittest.TestCase):
         with open(os.path.join(PINS, name)) as handle:
             return aim.parse_sha256sums(handle.read())
 
-    def test_pinned_files_parse_and_name_each_file_once(self):
-        spm, legacy = self.read("spm-sha256sums.txt"), self.read("legacy-sha256sums.txt")
-        self.assertTrue(spm and legacy)
-        self.assertEqual(set(spm) & set(legacy), set())
-        for name in [*spm, *legacy]:
-            with self.subTest(name=name):
-                self.assertIsNotNone(aim.version_from_file_name(name))
+    def test_pinned_files_parse_and_list_files_in_the_download_folders(self):
+        pins = {key: self.read(name) for key, name in aim.PIN_FILES.items()}
+        self.assertEqual(set(pins), {"spm", "agent", "legacy"})
+        for key, pinned in pins.items():
+            self.assertTrue(pinned, key)
+            for path in pinned:
+                with self.subTest(key=key, path=path):
+                    self.assertEqual(aim.path_from_url(aim.CDN_ROOT + path), path)
+
+    def test_repos_pinning_the_same_file_agree_and_legacy_files_are_pinned_once(self):
+        spm, agent, legacy = (self.read(aim.PIN_FILES[key]) for key in ("spm", "agent", "legacy"))
+        for path in set(spm) & set(agent):
+            with self.subTest(path=path):
+                self.assertEqual(spm[path], agent[path])
+        self.assertEqual(set(legacy) & (set(spm) | set(agent)), set())
 
 
 if __name__ == "__main__":

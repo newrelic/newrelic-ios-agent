@@ -19,13 +19,17 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-CDN_BASE = "https://download.newrelic.com/ios_agent/"
-S3_BASE = "https://nr-downloads-main.s3.amazonaws.com/ios_agent/"
+CDN_ROOT = "https://download.newrelic.com/"
+S3_ROOT = "https://nr-downloads-main.s3.amazonaws.com/"
+# ios-v5 holds staging builds, and some newrelic-ios-agent release tags point there.
+FOLDERS = ("ios_agent", "ios-v5")
 USER_AGENT = "newrelic-ios-agent-artifact-integrity-monitor"
 _MISSING_STATUSES = {403, 404, 410}
 GITHUB_API = "https://api.github.com"
-SPM_REPO = "newrelic/newrelic-ios-agent-spm"
-AGENT_REPO = "newrelic/newrelic-ios-agent"
+# Customers install the Swift package from either repo.
+PACKAGE_REPOS = {"spm": "newrelic/newrelic-ios-agent-spm", "agent": "newrelic/newrelic-ios-agent"}
+AGENT_REPO = PACKAGE_REPOS["agent"]
+PIN_FILES = {"spm": "spm-sha256sums.txt", "agent": "agent-sha256sums.txt", "legacy": "legacy-sha256sums.txt"}
 SHA256SUMS = "SHA256SUMS"
 COCOAPODS_CDN = "https://cdn.cocoapods.org"
 POD = "NewRelicAgent"
@@ -59,12 +63,13 @@ def parse_package_swift(text):
     return match.group(1), match.group(2).lower()
 
 
-def file_name_from_url(url):
-    """Returns the file name if url is directly under the download path, else None."""
-    if not url.startswith(CDN_BASE):
+def path_from_url(url):
+    """Returns the path under CDN_ROOT, such as ios_agent/<zip>, if url names a file directly
+    inside one of FOLDERS, else None."""
+    if not url.startswith(CDN_ROOT):
         return None
-    name = url[len(CDN_BASE):]
-    return name if name and "/" not in name else None
+    folder, _, name = url[len(CDN_ROOT):].partition("/")
+    return f"{folder}/{name}" if folder in FOLDERS and name and "/" not in name else None
 
 
 def parse_sha256sums(text):
@@ -100,54 +105,58 @@ class Expectation:
     hashes: dict = field(default_factory=dict)  # source name -> sha256
 
 
-def build_expectations(spm, release_sums, pinned_spm, pinned_legacy, require_release_from, tag_time, now, grace):
-    """Merges every hash source into one Expectation per served file.
+def build_expectations(packages, release_sums, pins, require_release_from, tag_time, now, grace):
+    """Merges every hash source into one Expectation per served file, keyed by its path under CDN_ROOT.
 
-    spm: {tag: (url, checksum)} from each SPM tag's Package.swift.
-    release_sums: {tag: {file: sha256}} from each GitHub Release's SHA256SUMS.
-    pinned_spm, pinned_legacy: {file: sha256} from the files checked into this repo.
-    Releases from require_release_from onward must also have a SHA256SUMS listing their zip,
-    unless their SPM tag is younger than grace (tag_time(tag) returns when it was created).
+    packages: {repo key: {tag: (url, checksum)}} from Package.swift at each tag of PACKAGE_REPOS.
+    release_sums: {tag: {file name: sha256}} from each GitHub Release's SHA256SUMS. A line counts
+    only for the file that Package.swift at the same tag points at.
+    pins: {repo key or "legacy": {path: sha256}} from the files checked into this repo. A file
+    pinned for a repo must still be what one of that repo's tags points at.
+    Releases from require_release_from onward must have a SHA256SUMS listing their zip, unless a
+    tag for them is younger than grace (tag_time(repo key, tag) returns when it was created).
     """
     expectations = {}
     findings = []
 
-    def expect(name, version, source, digest):
-        entry = expectations.setdefault(name, Expectation(name, version))
+    def expect(path, version, source, digest):
+        entry = expectations.setdefault(path, Expectation(path, version))
         entry.hashes[source] = digest
 
-    spm_files = set()
-    for tag, (url, checksum) in sorted(spm.items()):
-        name = file_name_from_url(url)
-        if name is None:
-            findings.append(Finding("mismatch", tag, "spm", f"Package.swift points at {url}, outside {CDN_BASE}"))
-            continue
-        spm_files.add(name)
+    listed = {key: set() for key in packages}
+    tagged = {}  # (tag, path) -> repo keys whose Package.swift at that tag points at path
+    for key, tags in sorted(packages.items()):
+        for tag, (url, checksum) in sorted(tags.items()):
+            path = path_from_url(url)
+            if path is None:
+                findings.append(Finding("mismatch", tag, key,
+                                        f"Package.swift in {PACKAGE_REPOS[key]} points at {url}, outside {CDN_ROOT}{{{','.join(FOLDERS)}}}/"))
+                continue
+            listed[key].add(path)
+            expect(path, parse_version(tag), key, checksum)
+            tagged.setdefault((tag, path), []).append(key)
+
+    for (tag, path), keys in sorted(tagged.items()):
+        name = path.rsplit("/", 1)[1]
         version = parse_version(tag)
-        expect(name, version, "spm", checksum)
-        if version is None or version < require_release_from:
-            continue
         sums = release_sums.get(tag)
-        if sums is None:
-            released = tag_time(tag)
-            if released is not None and now - released < grace:
-                findings.append(Finding("pending", name, "release", f"release {tag} has no SHA256SUMS yet"))
-            else:
-                findings.append(Finding("missing", name, "release", f"release {tag} has no SHA256SUMS"))
-        elif name not in sums:
-            findings.append(Finding("missing", name, "release", f"SHA256SUMS on release {tag} does not list {name}"))
+        if sums is not None and name in sums:
+            expect(path, version, "release", sums[name])
+        elif version is None or version < require_release_from:
+            continue
+        elif sums is not None:
+            findings.append(Finding("missing", path, "release", f"SHA256SUMS on release {tag} does not list {name}"))
+        elif any(released is not None and now - released < grace for released in (tag_time(key, tag) for key in keys)):
+            findings.append(Finding("pending", path, "release", f"release {tag} has no SHA256SUMS yet"))
+        else:
+            findings.append(Finding("missing", path, "release", f"release {tag} has no SHA256SUMS"))
 
-    for tag, sums in sorted(release_sums.items()):
-        for name, digest in sorted(sums.items()):
-            expect(name, parse_version(tag), "release", digest)
-
-    for name, digest in sorted(pinned_spm.items()):
-        if name not in spm_files:
-            findings.append(Finding("missing", name, "spm", "no SPM tag lists this pinned release any more"))
-        expect(name, version_from_file_name(name), "pinned", digest)
-
-    for name, digest in sorted(pinned_legacy.items()):
-        expect(name, version_from_file_name(name), "pinned", digest)
+    for key, pinned in sorted(pins.items()):
+        for path, digest in sorted(pinned.items()):
+            if key != "legacy" and path not in listed.get(key, ()):
+                findings.append(Finding("missing", path, key,
+                                        f"no tag in {PACKAGE_REPOS.get(key, key)} points at this pinned file any more"))
+            expect(path, version_from_file_name(path), f"pinned {key}", digest)
 
     for entry in expectations.values():
         if len(set(entry.hashes.values())) > 1:
@@ -233,8 +242,8 @@ def check_served(expectation, fetch):
     """Hashes the file from the CDN and the S3 origin and compares it with every known hash."""
     findings = []
     expected = sorted(set(expectation.hashes.values()))
-    for where, base in (("cdn", CDN_BASE), ("s3", S3_BASE)):
-        url = base + expectation.file
+    for where, root in (("cdn", CDN_ROOT), ("s3", S3_ROOT)):
+        url = root + expectation.file
         try:
             served = fetch(url)
         except FetchError as error:
@@ -338,17 +347,18 @@ def github_list(get, path, per_page=100):
         page += 1
 
 
-def load_spm(get):
-    """Returns ({tag: (url, checksum)}, [release tags whose Package.swift has no binary target])."""
-    spm, without_manifest = {}, []
-    for entry in github_list(get, f"/repos/{SPM_REPO}/tags"):
+def load_packages(get, repo):
+    """Returns ({tag: (url, checksum)}, [release tags whose Package.swift has no binary target]).
+    Pre-release tags are skipped."""
+    packages, without_manifest = {}, []
+    for entry in github_list(get, f"/repos/{repo}/tags"):
         tag = entry["name"]
         if parse_version(tag) is None:
             continue
         try:
             # Unauthenticated raw downloads are rate-limited per IP, and runners share IPs;
             # this API call carries the token.
-            manifest = json.loads(get(f"{GITHUB_API}/repos/{SPM_REPO}/contents/Package.swift?ref=refs/tags/{tag}"))
+            manifest = json.loads(get(f"{GITHUB_API}/repos/{repo}/contents/Package.swift?ref=refs/tags/{tag}"))
             text = base64.b64decode(manifest["content"]).decode()
         except FetchError as error:
             if error.status != 404:  # a 403 or 429 is not proof the tag has no manifest
@@ -359,8 +369,8 @@ def load_spm(get):
         if target is None:
             without_manifest.append(tag)
         else:
-            spm[tag] = target
-    return spm, without_manifest
+            packages[tag] = target
+    return packages, without_manifest
 
 
 def load_release_sums(get):
@@ -387,10 +397,10 @@ def load_release_sums(get):
     return sums, findings
 
 
-def tag_time(get, tag):
-    """Returns when the SPM tag's commit was made, or None if that cannot be looked up."""
+def tag_time(get, repo, tag):
+    """Returns when the tag's commit was made, or None if that cannot be looked up."""
     try:
-        commit = json.loads(get(f"{GITHUB_API}/repos/{SPM_REPO}/commits/{tag}"))
+        commit = json.loads(get(f"{GITHUB_API}/repos/{repo}/commits/{tag}"))
         return datetime.fromisoformat(commit["commit"]["committer"]["date"].replace("Z", "+00:00"))
     except (FetchError, KeyError, ValueError):
         return None
@@ -409,19 +419,19 @@ def parse_pod_versions(listing, pod):
     return []
 
 
-def load_legacy_files(get, spm_files):
-    """Returns the files that published CocoaPods versions download and no SPM tag covers."""
+def load_legacy_files(get, packaged):
+    """Returns the paths that published CocoaPods versions download and no Package.swift points at."""
     shard = cocoapods_shard(POD)
     listing = get(f"{COCOAPODS_CDN}/all_pods_versions_{'_'.join(shard)}.txt").decode()
     files = set()
     for version in parse_pod_versions(listing, POD):
         spec = json.loads(get(f"{COCOAPODS_CDN}/Specs/{'/'.join(shard)}/{POD}/{version}/{POD}.podspec.json"))
         source = spec.get("source", {})
-        name = file_name_from_url(source.get("http", ""))
-        if name is None:
-            raise ValueError(f"{POD} {version} downloads from {source}, outside {CDN_BASE}")
-        if name not in spm_files:
-            files.add(name)
+        path = path_from_url(source.get("http", ""))
+        if path is None:
+            raise ValueError(f"{POD} {version} downloads from {source}, outside the download folders")
+        if path not in packaged:
+            files.add(path)
     return _sorted_by_version(files)
 
 
@@ -434,23 +444,26 @@ class CheckResult:
     notes: list
 
 
-def run_check(get, fetch, pinned_spm, pinned_legacy, now, newest=5, slots=48, check_all=False,
+def run_check(get, fetch, pins, now, newest=5, slots=48, check_all=False,
               simulate_mismatch=False, require_release_from=(7, 8, 0), grace=timedelta(hours=3)):
-    """Runs one monitor pass. With simulate_mismatch, the newest file's expected hash is replaced
-    by a wrong one, so the real comparison fails and the alert path can be tested end to end."""
+    """Runs one monitor pass. pins is {key of PIN_FILES: {path: sha256}}. With simulate_mismatch,
+    the newest file's expected hash is replaced by a wrong one, so the real comparison fails and
+    the alert path can be tested end to end."""
     notes = []
+    packages = {}
     try:
-        spm, without_manifest = load_spm(get)
+        for key, repo in PACKAGE_REPOS.items():
+            packages[key], without_manifest = load_packages(get, repo)
+            if without_manifest:
+                notes.append(f"{repo} tags without a binary target, skipped: {', '.join(without_manifest)}")
         release_sums, findings = load_release_sums(get)
     except FetchError as error:
         findings = [Finding("unavailable", "hash sources", "github", f"could not read the published hashes: {error.reason}")]
         return CheckResult(1, summarize(findings, simulated=simulate_mismatch), findings, [], notes)
-    if without_manifest:
-        notes.append(f"SPM tags without a binary target, skipped: {', '.join(without_manifest)}")
 
     expectations, more = build_expectations(
-        spm, release_sums, pinned_spm, pinned_legacy, require_release_from,
-        tag_time=lambda tag: tag_time(get, tag), now=now, grace=grace,
+        packages, release_sums, pins, require_release_from,
+        tag_time=lambda key, tag: tag_time(get, PACKAGE_REPOS[key], tag), now=now, grace=grace,
     )
     findings += more
     slot = rotation_slot(now, slots)
@@ -493,8 +506,7 @@ def _command_check(args):
     get = make_get(os.environ.get("GITHUB_TOKEN"))
     result = run_check(
         get, fetch_sha256,
-        pinned_spm=_read_pins(os.path.join(args.pins, "spm-sha256sums.txt")),
-        pinned_legacy=_read_pins(os.path.join(args.pins, "legacy-sha256sums.txt")),
+        pins={key: _read_pins(os.path.join(args.pins, name)) for key, name in PIN_FILES.items()},
         now=datetime.now(timezone.utc),
         newest=args.newest, slots=args.slots, check_all=args.check_all,
         simulate_mismatch=args.simulate_mismatch,
@@ -522,41 +534,49 @@ def _command_events(args):
 
 def _command_pin(args):
     """Writes the pinned hash files. Every file must be served identically by the CDN and S3 and,
-    for SPM releases, match the tag's checksum. Run once; the outputs are reviewed and committed."""
+    for packaged releases, match the tag's checksum. Run once; the outputs are reviewed and committed."""
     get = make_get(os.environ.get("GITHUB_TOKEN"))
-    spm, without_manifest = load_spm(get)
-    spm_sums = {}
-    for tag, (url, checksum) in sorted(spm.items(), key=lambda item: parse_version(item[0])):
-        name = file_name_from_url(url)
-        if name is None:
-            raise SystemExit(f"SPM {tag} points at {url}, outside {CDN_BASE}")
-        served = {fetch_sha256(CDN_BASE + name), fetch_sha256(S3_BASE + name)}
-        if served != {checksum}:
-            raise SystemExit(f"SPM {tag}: {name} is served as {sorted(served)}, Package.swift says {checksum}")
-        spm_sums[name] = checksum
-        print(f"spm {tag}: {name} ok", file=sys.stderr)
+    served = {}  # path -> [CDN result, S3 result], each a sha256 or a FetchError
 
-    legacy_sums = {}
-    for name in load_legacy_files(get, spm_files=set(spm_sums)):
-        served = []
-        for base in (CDN_BASE, S3_BASE):
-            try:
-                served.append(fetch_sha256(base + name))
-            except FetchError as error:
-                served.append(error)
-        if all(isinstance(s, FetchError) and s.status == 404 for s in served):
-            print(f"legacy {name}: not served, skipped", file=sys.stderr)
+    def serve(path):
+        if path not in served:
+            served[path] = []
+            for root in (CDN_ROOT, S3_ROOT):
+                try:
+                    served[path].append(fetch_sha256(root + path))
+                except FetchError as error:
+                    served[path].append(error)
+        return served[path]
+
+    pins = {}
+    for key, repo in PACKAGE_REPOS.items():
+        packages, without_manifest = load_packages(get, repo)
+        pins[key] = {}
+        for tag, (url, checksum) in sorted(packages.items(), key=lambda item: parse_version(item[0])):
+            path = path_from_url(url)
+            if path is None:
+                raise SystemExit(f"{repo} {tag} points at {url}, outside the download folders")
+            if serve(path) != [checksum, checksum]:
+                raise SystemExit(f"{repo} {tag}: {path} is served as {serve(path)}, Package.swift says {checksum}")
+            pins[key][path] = checksum
+            print(f"{repo} {tag}: {path} ok", file=sys.stderr)
+        print(f"{repo} tags without a manifest: {', '.join(without_manifest) or 'none'}", file=sys.stderr)
+
+    pins["legacy"] = {}
+    for path in load_legacy_files(get, packaged=set().union(*pins.values())):
+        cdn, s3 = serve(path)
+        if all(isinstance(s, FetchError) and s.status == 404 for s in (cdn, s3)):
+            print(f"legacy {path}: not served, skipped", file=sys.stderr)
             continue
-        if any(isinstance(s, FetchError) for s in served) or served[0] != served[1]:
-            raise SystemExit(f"legacy {name}: CDN and S3 do not serve the same file: {served}")
-        legacy_sums[name] = served[0]
-        print(f"legacy {name}: ok", file=sys.stderr)
+        if isinstance(cdn, FetchError) or cdn != s3:
+            raise SystemExit(f"legacy {path}: CDN and S3 do not serve the same file: {[cdn, s3]}")
+        pins["legacy"][path] = cdn
+        print(f"legacy {path}: ok", file=sys.stderr)
 
-    for file_name, sums in (("spm-sha256sums.txt", spm_sums), ("legacy-sha256sums.txt", legacy_sums)):
+    for key, file_name in PIN_FILES.items():
         with open(os.path.join(args.pins, file_name), "w") as handle:
-            handle.write(format_sha256sums(sums))
-    print(f"pinned {len(spm_sums)} SPM and {len(legacy_sums)} legacy files; "
-          f"SPM tags without a manifest: {', '.join(without_manifest) or 'none'}", file=sys.stderr)
+            handle.write(format_sha256sums(pins[key]))
+    print("pinned " + ", ".join(f"{len(pins[key])} {key}" for key in PIN_FILES) + " files", file=sys.stderr)
     return 0
 
 
