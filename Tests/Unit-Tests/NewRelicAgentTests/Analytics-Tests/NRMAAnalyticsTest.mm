@@ -1058,10 +1058,15 @@
 - (id) stubOfflineReachability {
     [NRMAFlags enableFeatures:NRFeatureFlag_OfflineStorage];
     NRMANetworkStatus status = NotReachable;
+    id utils = [OCMockObject mockForClass:[NewRelicInternalUtils class]];
+#if TARGET_OS_WATCH
+    // watchOS asks the utils for reachability to the collector rather than using NRMAReachability.
+    [[[[utils stub] classMethod] andReturnValue:OCMOCK_VALUE(status)] currentReachabilityStatusTo:OCMOCK_ANY];
+#else
     id reachability = [OCMockObject mockForClass:[NRMAReachability class]];
     [[[reachability stub] andReturnValue:OCMOCK_VALUE(status)] currentReachabilityStatus];
-    id utils = [OCMockObject mockForClass:[NewRelicInternalUtils class]];
     [[[[utils stub] classMethod] andReturn:reachability] reachability];
+#endif
     return utils;
 }
 
