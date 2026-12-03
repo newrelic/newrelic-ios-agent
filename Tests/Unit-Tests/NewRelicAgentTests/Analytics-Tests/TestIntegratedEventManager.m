@@ -20,6 +20,7 @@
 #import "Constants.h"
 #import "BlockAttributeValidator.h"
 #import "NRMAFlags.h"
+#import "NewRelicAgentInternal.h"
 #import <NewRelic/NewRelic-Swift.h>
 
 @interface TestIntegratedEventManager : XCTestCase {
@@ -67,6 +68,13 @@
 @implementation TestIntegratedEventManager
 
 - (void)setUp {
+    [NRMAFlags enableFeatures:NRFeatureFlag_NewEventSystem];
+
+    // Recovery applies the session's saved realAgentId to its events and holds them back
+    // while it's unknown, so give the session events are recorded under a connected one.
+    [[NRSessionStore shared] writeSessionManifestWithSessionId:[[NewRelicAgentInternal sharedInstance] currentSessionId] ?: @""
+                                                   realAgentId:1234
+                                                sessionStartMs:0];
 
     // Put setup code here. This method is called before the invocation of each test method in the class.
     sut = [[NRMAEventManager alloc] init];
@@ -84,6 +92,9 @@
 
 - (void)tearDown {
     // Put teardown code here. This method is called after the invocation of each test method in the class.
+    [NRMAFlags disableFeatures:NRFeatureFlag_NewEventSystem];
+    [[NRSessionStore shared] resetLiveStateForTesting];
+    [[NRSessionStore shared] deleteAllManifestsForTesting];
 }
 
 - (void)testRetrieveEventJSON {
