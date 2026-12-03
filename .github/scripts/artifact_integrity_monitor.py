@@ -91,7 +91,7 @@ def parse_sha256sums(text):
 @dataclass
 class Finding:
     # mismatch and missing are failures; unavailable means a check could not complete;
-    # pending is informational (a new release whose SHA256SUMS may still be uploading).
+    # pending is informational (a new release whose zip or SHA256SUMS may not be published yet).
     kind: str
     file: str
     where: str
@@ -103,6 +103,7 @@ class Expectation:
     file: str
     version: tuple
     hashes: dict = field(default_factory=dict)  # source name -> sha256
+    tags: list = field(default_factory=list)  # (repo key, tag) whose Package.swift points at this file
 
 
 def build_expectations(packages, release_sums, pins, require_release_from, tag_time, now, grace):
@@ -134,6 +135,7 @@ def build_expectations(packages, release_sums, pins, require_release_from, tag_t
                 continue
             listed[key].add(path)
             expect(path, parse_version(tag), key, checksum)
+            expectations[path].tags.append((key, tag))
             tagged.setdefault((tag, path), []).append(key)
 
     for (tag, path), keys in sorted(tagged.items()):
@@ -238,15 +240,25 @@ def make_get(token, opener=urllib.request.urlopen, sleep=time.sleep, retries=1, 
     return get
 
 
-def check_served(expectation, fetch):
-    """Hashes the file from the CDN and the S3 origin and compares it with every known hash."""
+def check_served(expectation, fetch, is_new=lambda expectation: None):
+    """Hashes the file from the S3 origin, then the CDN, and compares it with every known hash.
+
+    A file the origin does not have is not requested from the CDN, which caches a 404 for hours
+    and serves it to customers after the upload. It is pending while is_new(expectation) returns
+    why the file may not be uploaded yet, and missing otherwise.
+    """
     findings = []
     expected = sorted(set(expectation.hashes.values()))
-    for where, root in (("cdn", CDN_ROOT), ("s3", S3_ROOT)):
+    for where, root in (("s3", S3_ROOT), ("cdn", CDN_ROOT)):
         url = root + expectation.file
         try:
             served = fetch(url)
         except FetchError as error:
+            if where == "s3" and error.kind == "missing":
+                reason = is_new(expectation)
+                kind, detail = ("pending", f"{url}: {error.reason}; {reason}") if reason else ("missing", f"{url}: {error.reason}")
+                findings.append(Finding(kind, expectation.file, where, detail + "; the CDN is not requested"))
+                break
             findings.append(Finding(error.kind, expectation.file, where, f"{url}: {error.reason}"))
             continue
         if served not in expected:
@@ -444,11 +456,16 @@ class CheckResult:
     notes: list
 
 
-def run_check(get, fetch, pins, now, newest=5, slots=48, check_all=False,
-              simulate_mismatch=False, require_release_from=(7, 8, 0), grace=timedelta(hours=3)):
+def run_check(get, fetch, pins, now, newest=5, slots=48, check_all=False, simulate_mismatch=False,
+              require_release_from=(7, 8, 0), upload_grace=timedelta(hours=3), release_grace=timedelta(hours=24)):
     """Runs one monitor pass. pins is {key of PIN_FILES: {path: sha256}}. With simulate_mismatch,
     the newest file's expected hash is replaced by a wrong one, so the real comparison fails and
-    the alert path can be tested end to end."""
+    the alert path can be tested end to end.
+
+    A release is tagged before its zip is copied to ios_agent/, so a zip the origin does not have
+    is pending for upload_grace after its tag. SHA256SUMS sits on a draft release until someone
+    publishes it, so a missing one is pending for release_grace.
+    """
     notes = []
     packages = {}
     try:
@@ -461,9 +478,22 @@ def run_check(get, fetch, pins, now, newest=5, slots=48, check_all=False,
         findings = [Finding("unavailable", "hash sources", "github", f"could not read the published hashes: {error.reason}")]
         return CheckResult(1, summarize(findings, simulated=simulate_mismatch), findings, [], notes)
 
+    times = {}
+
+    def released(key, tag):
+        if (key, tag) not in times:
+            times[key, tag] = tag_time(get, PACKAGE_REPOS[key], tag)
+        return times[key, tag]
+
+    def is_new(expectation):
+        for key, tag in expectation.tags:
+            when = released(key, tag)
+            if when is not None and now - when < upload_grace:
+                return f"{PACKAGE_REPOS[key]} tagged {tag} under {upload_grace.total_seconds() / 3600:g} hours ago"
+        return None
+
     expectations, more = build_expectations(
-        packages, release_sums, pins, require_release_from,
-        tag_time=lambda key, tag: tag_time(get, PACKAGE_REPOS[key], tag), now=now, grace=grace,
+        packages, release_sums, pins, require_release_from, tag_time=released, now=now, grace=release_grace,
     )
     findings += more
     slot = rotation_slot(now, slots)
@@ -472,7 +502,7 @@ def run_check(get, fetch, pins, now, newest=5, slots=48, check_all=False,
     if simulate_mismatch and selected:
         expectations[selected[0]].hashes = {"simulated": "0" * 64}
     for name in selected:
-        findings += check_served(expectations[name], fetch)
+        findings += check_served(expectations[name], fetch, is_new)
 
     outputs = summarize(findings, simulated=simulate_mismatch)
     failed = outputs["failure_count"] != "0" or outputs["error_count"] != "0"
