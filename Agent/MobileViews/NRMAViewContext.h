@@ -211,6 +211,24 @@ typedef NS_ENUM(NSInteger, NRMAViewDeparture) {
 /// consumed). Read this before calling +clearPersistedReferrerAttributes.
 + (nullable NSDictionary<NSString *, NSString *> *)persistedReferrerAttributes;
 
+/// Keeps the MobileView event the open visit `instanceId` would send if it ended now, without
+/// `timeVisibleMs`, in the file +persistedReferrerAttributes reads, so a crash during the visit can
+/// still report it (+crashedVisitEventsEndingAt:sessionStartMs:excludingEventsIn:). `appearTime` is
+/// when the visit opened, on +monotonicNow's clock. A no-op unless a -transitionToView: call has put
+/// `instanceId` on the visible stack; the visit is forgotten when it closes.
+- (void)noteOpenVisit:(NSString *)instanceId
+           appearTime:(CFAbsoluteTime)appearTime
+      eventAttributes:(NSDictionary<NSString *, id> *)eventAttributes;
+
+/// The MobileView events of the visits still open when the app crashed, each ended at the crash:
+/// `crashTimeMs` (epoch milliseconds) is its `timestamp` and the end of its `timeVisibleMs`.
+/// `sessionStartMs` gives `timeSinceLoad`, and is omitted when not positive. A visit whose
+/// `viewInstanceId` already has a MobileView in `events` is left out. Empty when neither Mobile Views
+/// flag is on. Reads the same file as +persistedReferrerAttributes.
++ (NSArray<NSDictionary<NSString *, id> *> *)crashedVisitEventsEndingAt:(double)crashTimeMs
+                                                          sessionStartMs:(double)sessionStartMs
+                                                       excludingEventsIn:(nullable NSArray *)events;
+
 /// Deletes whatever +persistedReferrerAttributes would return. Call once at startup -- after a
 /// pending crash has had a chance to read it, if there was one -- so a session that exits cleanly
 /// never leaves behind a view that a crash several sessions later would be wrongly attributed to.

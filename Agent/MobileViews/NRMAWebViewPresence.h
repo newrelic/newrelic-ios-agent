@@ -89,6 +89,11 @@ FOUNDATION_EXPORT CGRect NRMA_ContentAreaInWindow(UIViewController *controller);
 /// Adds a sample for a controller with a visit in progress; a no-op otherwise.
 + (void)sampleController:(UIViewController *)controller;
 
+/// What the visit in progress for `controller` has shown so far, without sampling or ending it. Never
+/// nil: a controller with no visit in progress -- or nil -- reports no web content.
++ (NRMAWebViewPresence *)presenceSoFarForController:(nullable UIViewController *)controller
+    NS_SWIFT_NAME(presenceSoFar(for:));
+
 /// Takes a last sample if the view is still in a window and returns what the visit showed. Never
 /// nil: a controller with no visit in progress -- or nil -- reports no web content.
 + (NRMAWebViewPresence *)endVisitForController:(nullable UIViewController *)controller;

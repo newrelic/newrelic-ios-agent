@@ -120,14 +120,6 @@ static const NSString* NRMAManagerAccessorLock = @"managerLock";
                 modifiedAttributes[kNRMA_RA_hasReplay] = @YES;
             }
 
-            // The crashed session's in-memory NRMAViewContext is gone, but every view transition
-            // wrote through to disk, so the view it was last on is still there to read.
-            NSDictionary<NSString *, NSString *> *lastKnownView = [NRMAViewContext persistedReferrerAttributes];
-            if (lastKnownView.count > 0) {
-                NRLOG_AGENT_DEBUG(@"Found persisted view state for crashed session - decorating crash with last known view");
-                [modifiedAttributes addEntriesFromDictionary:lastKnownView];
-            }
-
             [_reportManager processReportsWithSessionAttributes:modifiedAttributes
                                                 analyticsEvents:events];
 

@@ -325,6 +325,12 @@ public class NRMAMobileViewFields: NSObject {
                                         isTopLevelView: isTopLevelView)
     }
 
+    /// The attributes `NRMAMobileViewRecorder.record(_:)` would emit for these fields, without
+    /// emitting them. Empty when `viewName` is.
+    public func eventAttributes() -> [String: Any] {
+        record()?.attributes() ?? [:]
+    }
+
     internal func record() -> MobileViewRecord? {
         guard !viewName.isEmpty else { return nil }
 
@@ -366,6 +372,10 @@ public class NRMAMobileViewFields: NSObject {
 /// The Objective-C entry point to the shared emitter.
 @objcMembers
 public class NRMAMobileViewRecorder: NSObject {
+
+    /// Names Objective-C reads from, or completes, a MobileView event's attributes with.
+    public static let viewInstanceIdAttribute = NRViewAttribute.viewInstanceId
+    public static let timeVisibleMsAttribute  = NRViewAttribute.timeVisibleMs
 
     /// Emits the single MobileView event for one completed visit.
     public static func record(_ fields: NRMAMobileViewFields) {
