@@ -43,6 +43,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                                  // no New Relic API at all.
                                  NRMAFeatureFlags.NRFeatureFlag_AutomaticSwiftUIViews])
         
+        // NR-638111 experiment: background reporting has to be on before start to take effect.
+        if ProcessInfo.processInfo.arguments.contains("-MobileViewBackgroundReporting") {
+            NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_BackgroundReporting])
+        }
+
         // Note: Disabled by default. Enable or disable (default) flag to enable background reporting.
 //        // NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_BackgroundReporting])
         
@@ -117,6 +122,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
         runCoreDataCrashReproIfRequested()
         runHexOOMReproIfRequested()
+        runMobileViewBackgroundScenarioIfRequested()
 
         return true
     }

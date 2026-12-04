@@ -165,7 +165,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
                 referrerInstanceId = nil
             }
             .modifier(NRMobileViewBackgroundBridge(
-                onBackground: { closeVisit(at: NRMAViewContext.monotonicNow()) },
+                onBackground: { closeVisit(at: NRMAViewContext.monotonicNow(), departure: .background) },
                 onForeground: { reopenVisit(at: NRMAViewContext.monotonicNow()) }))
     }
 
@@ -281,7 +281,11 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
     /// A no-op when there is no open visit: the view never appeared, or a background flush already
     /// closed this one and no foreground has re-opened it. That is what keeps a background followed
     /// by a real `onDisappear` from reporting the same visit twice.
-    private func closeVisit(at endTime: Double) {
+    ///
+    /// `departure` is `.background` from the background bridge: the context then leaves current and
+    /// previous view as they are instead of uncovering whatever this view sat on, so which SwiftUI view
+    /// hears the notification first cannot change what background events and a crash are decorated with.
+    private func closeVisit(at endTime: Double, departure: NRMAViewDeparture = .unknown) {
         guard let viewName = viewName else { return }
         // Master switch: honor the AutomaticMobileViews feature flag here too, so a view
         // never emits an event while the feature is disabled.
@@ -313,7 +317,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
         // becomes current again -- popping a NavigationStack back to a view does not re-fire its
         // onAppear, so nothing else would. Called before `instanceId` is cleared, since that is
         // the key the visible stack is keyed by.
-        NRMAViewContext.sharedInstance().viewDidDisappearNamed(viewName, instanceId: id)
+        NRMAViewContext.sharedInstance().viewDidDisappearNamed(viewName, instanceId: id, departure: departure)
 
         // Clearing the appear time is what marks the visit closed, so a later onDisappear for
         // a view already flushed at background finds nothing to report.

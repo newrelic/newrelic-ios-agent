@@ -786,12 +786,12 @@ static void NRMA_ViewDidDisappear(UIViewController *self, SEL _cmd, BOOL animate
     // One instant for every view, so two screens that were on screen together report the same end.
     CFAbsoluteTime now = [NRMAViewContext monotonicNow];
 
-    // Newest first: closing the topmost screen first means each close-out uncovers the one beneath
-    // it in the shared context's visible stack, which is the same order a user leaving these screens
-    // would produce. Closing bottom-up would make a screen the user is not looking at current.
+    // Background: no close-out here uncovers anything, so the view the user left on stays current
+    // whatever order these close in. Unwinding the visible stack instead would make a sheet's
+    // presenter current with the sheet as its previousView, and background requests and a crash in
+    // the background would name the screen beneath the one the user was on.
     for (UIViewController *vc in [NRMA_OnScreenControllers() reverseObjectEnumerator]) {
-        // Unknown, not Covered: the visible stack has to unwind top-down as each screen is closed.
-        NRMA_CloseVisit(vc, NRMA_SwiftUIScreenForController(vc), now, NRMAViewDepartureUnknown);
+        NRMA_CloseVisit(vc, NRMA_SwiftUIScreenForController(vc), now, NRMAViewDepartureBackground);
     }
     // The controllers stay on the on-screen list: they are still on screen, and the app coming back
     // must be able to re-open them.
