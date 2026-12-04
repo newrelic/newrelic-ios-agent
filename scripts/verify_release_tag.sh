@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Checks that a production workflow run was dispatched from the X.Y.Z release tag. Run by
-# productionDeploy.yml and publishCocoapods.yml before they publish anything.
+# productionDeploy.yml before it publishes anything.
 #
 #   - the run's ref is refs/tags/X.Y.Z and X.Y.Z is the version input
 #   - the tagged commit is on main
-#   - Package.swift at the tag matches the staging zip (scripts/check_release_package.sh)
+#   - Package.swift and the podspec at the tag carry the build-derived sha256 of the staging zip
+#     (scripts/check_release_package.sh)
 #
 # Usage: scripts/verify_release_tag.sh <github-ref> <X.Y.Z>
 # Env:   GH_TOKEN          token with contents: read on this repo
 #        GITHUB_REPOSITORY owner/repo (default newrelic/newrelic-ios-agent)
+# Writes sha256=<checksum> to $GITHUB_OUTPUT when it is set.
 set -euo pipefail
 
 REF="${1:?usage: verify_release_tag.sh <github-ref> <X.Y.Z>}"
@@ -33,4 +35,4 @@ if [[ "$STATUS" != "behind" && "$STATUS" != "identical" ]]; then
 fi
 
 bash "$(dirname "$0")/check_release_package.sh" "$SHA" "$VERSION"
-echo "Tag $VERSION at ${SHA:0:8} is on main and matches the staging zip."
+echo "Tag $VERSION at ${SHA:0:8} is on main and matches the build-derived sha256 of the staging zip."
