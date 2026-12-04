@@ -8,7 +8,6 @@
 
 #import <XCTest/XCTest.h>
 
-#include <Connectivity/Facade.hpp>
 #include <memory>
 #import "NRMATraceContext.h"
 
@@ -41,32 +40,6 @@
     XCTAssert([traceId isEqualToString: traceContext.traceId]);
     XCTAssert([payload.id isEqualToString: traceContext.spanId]);
 
-    XCTAssertEqual(timestamp, traceContext.timestamp);
-}
-
-- (void)testContextWhenPayloadProvided {
-    // arrange
-    auto payload = std::make_unique<NewRelic::Connectivity::Payload>();
-    std::string accountStr("accountForTesting");
-    std::string appIdStd("appIdForTesting");
-    std::string traceId("traceIdForTesting");
-    std::string spanId("spanIdForTesting");
-    long long timestamp = 1609970157093;
-    
-    // act
-    payload->setAccountId(accountStr);
-    payload->setAppId(appIdStd);
-    payload->setTraceId(traceId);
-    payload->setId(spanId);
-    payload->setTimestamp(timestamp);
-    
-    NRMATraceContext *traceContext = [[NRMATraceContext alloc] initWithPayload: payload];
-    
-    // assert
-    XCTAssert([[NSString stringWithUTF8String: accountStr.c_str()] isEqualToString: traceContext.accountId]);
-    XCTAssert([[NSString stringWithUTF8String: appIdStd.c_str()] isEqualToString: traceContext.appId]);
-    XCTAssert([[NSString stringWithUTF8String: traceId.c_str()] isEqualToString: traceContext.traceId]);
-    XCTAssert([[NSString stringWithUTF8String: spanId.c_str()] isEqualToString: traceContext.spanId]);
     XCTAssertEqual(timestamp, traceContext.timestamp);
 }
 

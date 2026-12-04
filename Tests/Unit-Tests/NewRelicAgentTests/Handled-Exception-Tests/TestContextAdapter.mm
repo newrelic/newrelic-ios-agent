@@ -16,10 +16,6 @@
 #import "NRMAAnalytics.h"
 #import "NRMABool.h"
 
-@interface NRMAAnalytics ()
-- (std::shared_ptr<NewRelic::AnalyticsController>&) analyticsController;
-@end
-
 @interface NRMAExceptionReportAdaptor ()
 - (void) addKey:(NSString*)key
     stringValue:(NSString*)string;
@@ -51,7 +47,7 @@
     auto appInfo = std::make_shared<NewRelic::Hex::Report::AppInfo>(_appLicense,fbs::Platform_iOS);
     _publisher = new NewRelic::Hex::HexPublisher([NewRelicInternalUtils getStorePath].UTF8String);
     auto store = std::make_shared<NewRelic::Hex::HexStore>([NewRelicInternalUtils getStorePath].UTF8String);
-    _controller = new NewRelic::Hex::HexController([_analytics analyticsController],appInfo,_publisher, store,"sessionId");
+    _controller = new NewRelic::Hex::HexController(appInfo,_publisher, store,"sessionId");
 }
 
 - (void)tearDown {
@@ -65,11 +61,11 @@
 }
 
 
-// Session attributes are no longer held by the C++ AnalyticsController; NRMAHandledExceptions
-// passes them to HexController::createReport explicitly (see getSessionAttributesResultMap).
+// NRMAHandledExceptions passes the session attributes to HexController::createReport explicitly
+// (see getSessionAttributesResultMap).
 - (void) testHandleAttributes {
 
-    auto report = _controller->createReport(0, "msg", "name", std::vector<std::shared_ptr<NewRelic::Hex::Report::Thread>>());
+    auto report = _controller->createReport(0, "msg", "name", {}, std::vector<std::shared_ptr<NewRelic::Hex::Report::Thread>>());
 
     NRMAExceptionReportAdaptor* adaptor = [[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:[_analytics getAttributeValidator]];
 

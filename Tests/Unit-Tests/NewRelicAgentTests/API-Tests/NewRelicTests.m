@@ -194,12 +194,10 @@ static NewRelicAgentInternal* _sharedInstance;
     XCTAssertNotNil([NewRelic startInteractionWithName:@"test"]);
 }
 
-- (void) testEnableNewEventSystem {
+- (void) testEnableDeprecatedNewEventSystemFlag {
     [NRMAFlags setFeatureFlags:0];
     NRMAFeatureFlags flags = [NRMAFlags featureFlags];
     XCTAssertFalse(flags, @"flags should be empty");
-    
-    XCTAssertFalse([NRMAFlags shouldEnableNewEventSystem], @"flags should be empty");
     
     [NewRelic enableFeatures:NRFeatureFlag_NewEventSystem];
     flags = [NRMAFlags featureFlags];
@@ -609,21 +607,6 @@ static NewRelicAgentInternal* _sharedInstance;
                            @"message": @"This is a test message for the New Relic logging system."};
 
     XCTAssertNoThrow([NewRelic logAttributes:dict2]);
-
-}
-
-- (void) testRecordHandledExceptionsNewEventSystem {
-    [NewRelic enableFeatures:NRFeatureFlag_NewEventSystem];
-    XCTAssertNoThrow([NewRelic recordHandledException:[NSException exceptionWithName:@"testException"
-                                                                              reason:@"testing"
-                                                                            userInfo:@{}]]);
-    XCTAssertNoThrow([NewRelic recordHandledException:nil withAttributes: nil]);
-    XCTAssertNoThrow([NewRelic recordHandledException:[NSException exceptionWithName:@"testException"
-                                                                              reason:@"testing"
-                                                                            userInfo:@{}] withAttributes: nil]);
-    NSDictionary *dict = @{ @"name" : @"test name", @"reason" : @"test reason"};
-    XCTAssertNoThrow([NewRelic recordHandledExceptionWithStackTrace: dict]);
-    [NewRelic disableFeatures:NRFeatureFlag_NewEventSystem];
 
 }
 

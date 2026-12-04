@@ -9,7 +9,8 @@
 #include <flatbuffers/flatbuffers.h>
 
 #include <Hex/HexReport.hpp>
-#include <Analytics/AnalyticsController.hpp>
+#include <Analytics/AttributeValidator.hpp>
+#include <Analytics/AttributeBase.hpp>
 #include <Hex/BooleanAttributes.hpp>
 #include <Hex/LongAttributes.hpp>
 #include <Hex/StringAttributes.hpp>
@@ -26,14 +27,7 @@ namespace NewRelic {
     namespace Hex {
         class HexController {
         public:
-            HexController(std::shared_ptr<const AnalyticsController>& analytics,
-                          std::shared_ptr<Report::AppInfo> appInfo,
-                          HexPublisher* publisher,
-                          std::shared_ptr<HexStore>& store,
-                          const char* sessionId);
-
-            HexController(std::shared_ptr<const AnalyticsController>&& analytics,
-                          std::shared_ptr<Report::AppInfo> appInfo,
+            HexController(std::shared_ptr<Report::AppInfo> appInfo,
                           HexPublisher* publisher,
                           std::shared_ptr<HexStore>& store,
                           const char* sessionId);
@@ -52,18 +46,14 @@ namespace NewRelic {
                                                             const std::map <std::string, std::shared_ptr<AttributeBase>> attributesJson,
                                                             std::vector<std::shared_ptr<Report::Thread>> threads);
 
-            std::shared_ptr<Report::HexReport> createReport(uint64_t epochMs,
-                                                            const char* message,
-                                                            const char* name,
-                                                            std::vector<std::shared_ptr<Report::Thread>> threads);
-
             virtual ~HexController() = default;
 
         protected:
             std::shared_ptr<HexReportContext> detachKeyContext();
 
         private:
-            std::shared_ptr<const NewRelic::AnalyticsController> _analytics;
+            // Declared before _keyContext: the context holds a reference to it.
+            NewRelic::AttributeValidator _attributeValidator;
             std::shared_ptr<Report::AppInfo> _applicationInfo;
             HexPublisher* _publisher;
             std::shared_ptr<HexStore>& _store;

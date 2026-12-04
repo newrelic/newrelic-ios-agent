@@ -179,8 +179,6 @@ class MainCoordinator: Coordinator {
         enum SomeEnum {
             case someCase
         }
-        NewRelic.enableFeatures([.NRFeatureFlag_NewEventSystem])
-
         let didRecordInvalid = NewRelic.recordCustomEvent("invalidEvent", attributes: [
             "attribute": SomeEnum.someCase
         ])

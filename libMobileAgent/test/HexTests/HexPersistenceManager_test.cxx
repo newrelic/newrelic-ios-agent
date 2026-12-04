@@ -6,7 +6,6 @@
 #include <Hex/HexStore.hpp>
 #include <Hex/HexPublisher.hpp>
 #include <fstream>
-#include <Analytics/AnalyticsController.hpp>
 #include <Hex/HexPersistenceManager.hpp>
 #include <Hex/HexController.hpp>
 #include <Hex/generated/agent-data-bundle_generated.h>
@@ -30,7 +29,6 @@ public:
     Hex::HexPublisher* publisher;
     std::shared_ptr<Hex::HexStore> store;
     Hex::Report::ApplicationLicense applicationLicense;
-    AnalyticsController* analyticsController;
 
     Hex::HexPersistenceManager persistenceManager;
     Hex::HexController hexController;
@@ -39,10 +37,8 @@ public:
             publisher(new Hex::HexPublisher("./persistenceManager")),
             store(std::make_shared<Hex::HexStore>("./persistenceManager")),
             applicationLicense("AAABBB123"),
-            analyticsController(new AnalyticsController(0, "")),
             persistenceManager{store,publisher},
-            hexController(std::shared_ptr<AnalyticsController>(analyticsController),
-                          std::make_shared<Hex::Report::AppInfo>(&applicationLicense,fbs::Platform_iOS),
+            hexController(std::make_shared<Hex::Report::AppInfo>(&applicationLicense,fbs::Platform_iOS),
                           publisher, store, "1")
     {}
 
@@ -61,11 +57,11 @@ protected:
 };
 
 TEST_F(HexPersistenceManagerTest, testCountConsistency) {
-    auto report1 = hexController.createReport(1, "the tea is too hot", "hot tea exception",
+    auto report1 = hexController.createReport(1, "the tea is too hot", "hot tea exception", {},
                                              std::vector<std::shared_ptr<Hex::Report::Thread>>());
     store->store(report1);
 
-    auto report2 = hexController.createReport(1, "the tea is extremely hot", "really hot tea exception",
+    auto report2 = hexController.createReport(1, "the tea is extremely hot", "really hot tea exception", {},
                                               std::vector<std::shared_ptr<Hex::Report::Thread>>());
     store->store(report2);
 
@@ -84,7 +80,7 @@ TEST_F(HexPersistenceManagerTest, testCountConsistency) {
 }
 
 TEST_F(HexPersistenceManagerTest, testDataIntegrity) {
-    auto report1 = hexController.createReport(1, "the tea is too hot", "hot tea exception",
+    auto report1 = hexController.createReport(1, "the tea is too hot", "hot tea exception", {},
                                               std::vector<std::shared_ptr<Hex::Report::Thread>>());
     store->store(report1);
 

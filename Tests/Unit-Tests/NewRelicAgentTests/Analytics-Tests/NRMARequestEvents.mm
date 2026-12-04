@@ -7,16 +7,15 @@
 //
 
 #import <XCTest/XCTest.h>
-#import "NRMAAnalytics+cppInterface.h"
 #import "NRMAFlags.h"
 #import "NRMASupportMetricHelper.h"
+#import "NRMAAnalytics.h"
+#import "NRMANetworkRequestData+CppInterface.h"
+#import "NRMANetworkResponseData.h"
+#import "NRTimer.h"
 
 @interface NRMARequestEvents : XCTestCase
 
-@end
-
-@interface NRMANetworkRequestData ()
-- (NewRelic::NetworkRequestData*) getNetworkRequestData;
 @end
 
 static NRMAFeatureFlags __originalFlags;
@@ -42,8 +41,6 @@ static NRMAFeatureFlags __originalFlags;
 }
 
 - (void) testDisableFeatureFlag {
-    [NRMAFlags disableFeatures:NRFeatureFlag_NewEventSystem];
-
     NRTimer* timer = [NRTimer new];
     [NRMAFlags disableFeatures:NRFeatureFlag_RequestErrorEvents];
     NRMAAnalytics* analytics = [[NRMAAnalytics alloc] initWithSessionStartTimeMS:0];
@@ -62,33 +59,7 @@ static NRMAFeatureFlags __originalFlags;
                                                                            encodedResponseBody:nil
                                                                                  appDataHeader:nil];
 
-    BOOL result = [analytics addNetworkRequestEvent:requestData withResponse:responseData withPayload:nullptr];
-
-    XCTAssertFalse(result);
-}
-
-- (void) testDisableFeatureFlagNewEventSystem {
-    [NRMAFlags enableFeatures:NRFeatureFlag_NewEventSystem];
-
-    NRTimer* timer = [NRTimer new];
-    [NRMAFlags disableFeatures:NRFeatureFlag_RequestErrorEvents];
-    NRMAAnalytics* analytics = [[NRMAAnalytics alloc] initWithSessionStartTimeMS:0];
-    
-    NSURL* url = [[NSURL alloc] initWithString:@"https://rpm.newrelic.com"];
-    NRMANetworkRequestData* requestData = [[NRMANetworkRequestData alloc] initWithRequestUrl:url
-                                                                                  httpMethod:@"GET"
-                                                                              connectionType:@"wifi"
-                                                                                 contentType:nil
-                                                                                   bytesSent:1];
-    
-    NRMANetworkResponseData* responseData = [[NRMANetworkResponseData alloc] initWithHttpError:400
-                                                                                 bytesReceived:2
-                                                                                  responseTime:[timer timeElapsedInSeconds]
-                                                                           networkErrorMessage:@""
-                                                                           encodedResponseBody:nil
-                                                                                 appDataHeader:nil];
-
-    BOOL result = [analytics addNetworkRequestEvent:requestData withResponse:responseData withNRMAPayload:nullptr];
+    BOOL result = [analytics addNetworkRequestEvent:requestData withResponse:responseData withNRMAPayload:nil];
 
     XCTAssertFalse(result);
 }

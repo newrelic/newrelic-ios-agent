@@ -20,37 +20,6 @@
 
 @implementation NRMAHTTPUtilitiesTests
 
-- (void)testDistributedTracingHeadersNoTrustedAccountKey {
-    NRMAAgentConfiguration *config = [[NRMAAgentConfiguration alloc] initWithAppToken:[[NRMAAppToken alloc] initWithApplicationToken:kNRMA_ENABLED_STAGING_APP_TOKEN]
-                                                  collectorAddress:KNRMA_TEST_COLLECTOR_HOST
-                                                      crashAddress:nil];
-    [NRMAHarvestController initialize:config];
-    NRMAHarvestController* controller = [NRMAHarvestController harvestController];
-
-    NRMAHarvesterConfiguration* harvesterConfig = [NRMAHarvesterConfiguration defaultHarvesterConfiguration];
-    harvesterConfig.account_id = 1234567;
-    harvesterConfig.application_id = 1234567;
-    [[controller harvester] configureHarvester:harvesterConfig];
-    
-    NSURLRequest* request = [NSURLRequest requestWithURL:[NSURL URLWithString:@"google.com"]];
-
-    NSMutableURLRequest* mutableRequest = [NRMAHTTPUtilities addCrossProcessIdentifier:request];
-
-    NRMAPayloadContainer* payload = [NRMAHTTPUtilities addConnectivityHeader:mutableRequest];
-    XCTAssertNotNil(payload);
-
-    NSDictionary<NSString *, NSString *>* headers = [mutableRequest allHTTPHeaderFields];
-
-    // The proprietary "newrelic" header is no longer sent for Distributed Tracing.
-    XCTAssertNil(headers[@"newrelic"]);
-
-    NSString* traceparent = headers[@"traceparent"];
-    XCTAssertNotNil(traceparent);
-
-    NSString* tracestate = headers[@"tracestate"];
-    XCTAssertTrue([tracestate hasPrefix: @"@nr=0-2-1234567-1234567"]);
-}
-
 - (void)testDistributedTracingHeadersNRMAPayloadNoTrustedAccountKey {
     NRMAAgentConfiguration *config = [[NRMAAgentConfiguration alloc] initWithAppToken:[[NRMAAppToken alloc] initWithApplicationToken:kNRMA_ENABLED_STAGING_APP_TOKEN]
                                                   collectorAddress:KNRMA_TEST_COLLECTOR_HOST
@@ -82,7 +51,6 @@
 }
 
 - (void)testNoAccountIdNRMAPayload {
-    [NRMAFlags enableFeatures: NRFeatureFlag_NewEventSystem];
     NRMAAgentConfiguration *config = [[NRMAAgentConfiguration alloc] initWithAppToken:[[NRMAAppToken alloc] initWithApplicationToken:kNRMA_ENABLED_STAGING_APP_TOKEN]
                                                   collectorAddress:KNRMA_TEST_COLLECTOR_HOST
                                                       crashAddress:nil];
@@ -92,56 +60,8 @@
 
     NSMutableURLRequest* mutableRequest = [NRMAHTTPUtilities addCrossProcessIdentifier:request];
 
-    NRMAPayloadContainer* payload = [NRMAHTTPUtilities addConnectivityHeader:mutableRequest];
+    NRMAPayload* payload = [NRMAHTTPUtilities addConnectivityHeaderNRMAPayload:mutableRequest];
     XCTAssertNil(payload);
-    [NRMAFlags disableFeatures: NRFeatureFlag_NewEventSystem];
-}
-
-- (void)testNoAccountIdPayload {
-    NRMAAgentConfiguration *config = [[NRMAAgentConfiguration alloc] initWithAppToken:[[NRMAAppToken alloc] initWithApplicationToken:kNRMA_ENABLED_STAGING_APP_TOKEN]
-                                                  collectorAddress:KNRMA_TEST_COLLECTOR_HOST
-                                                      crashAddress:nil];
-    [NRMAHarvestController initialize:config];
-    
-    NSURLRequest* request = [NSURLRequest requestWithURL:[NSURL URLWithString:@"google.com"]];
-
-    NSMutableURLRequest* mutableRequest = [NRMAHTTPUtilities addCrossProcessIdentifier:request];
-
-    NRMAPayloadContainer* payload = [NRMAHTTPUtilities addConnectivityHeader:mutableRequest];
-    XCTAssertNil(payload);
-}
-
-- (void)testDistributedTracingHeadersWithTrustedAccountKey {
-    NRMAAgentConfiguration *config = [[NRMAAgentConfiguration alloc] initWithAppToken:[[NRMAAppToken alloc] initWithApplicationToken:kNRMA_ENABLED_STAGING_APP_TOKEN]
-                                                  collectorAddress:KNRMA_TEST_COLLECTOR_HOST
-                                                      crashAddress:nil];
-    [NRMAHarvestController initialize:config];
-    NRMAHarvestController* controller = [NRMAHarvestController harvestController];
-
-    NRMAHarvesterConfiguration* harvesterConfig = [NRMAHarvesterConfiguration defaultHarvesterConfiguration];
-    harvesterConfig.account_id = 1234567;
-    harvesterConfig.application_id = 1234567;
-    [harvesterConfig setTrusted_account_key:@"777"];
-    [[controller harvester] configureHarvester:harvesterConfig];
-
-    NSURLRequest* request = [NSURLRequest requestWithURL:[NSURL URLWithString:@"google.com"]];
-
-    NSMutableURLRequest* mutableRequest = [NRMAHTTPUtilities addCrossProcessIdentifier:request];
-
-    NRMAPayloadContainer* payload = [NRMAHTTPUtilities addConnectivityHeader:mutableRequest];
-    
-    XCTAssertNotNil(payload);
-
-    NSDictionary<NSString *, NSString *>* headers = [mutableRequest allHTTPHeaderFields];
-
-    // The proprietary "newrelic" header is no longer sent for Distributed Tracing.
-    XCTAssertNil(headers[@"newrelic"]);
-
-    NSString* traceparent = headers[@"traceparent"];
-    XCTAssertNotNil(traceparent);
-
-    NSString* tracestate = headers[@"tracestate"];
-    XCTAssertTrue([tracestate hasPrefix: @"777@nr=0-2-1234567-1234567"]);
 }
 
 - (void)testDistributedTracingHeadersNRMAPayloadWithTrustedAccountKey {
@@ -226,7 +146,7 @@ static const long long kMinimumPlausibleEpochMillis = 100000000000LL;
 
 - (void) testGeneratedNRMAPayloadTimestampIsInMilliseconds {
     NRMAFeatureFlags originalFlags = [NRMAFlags featureFlags];
-    [NRMAFlags enableFeatures:NRFeatureFlag_DistributedTracing | NRFeatureFlag_NewEventSystem];
+    [NRMAFlags enableFeatures:NRFeatureFlag_DistributedTracing];
     [self configureHarvesterForDistributedTracing];
 
     long long before = [self wallClockMillis];
@@ -244,32 +164,11 @@ static const long long kMinimumPlausibleEpochMillis = 100000000000LL;
 
 - (void) testGeneratedTraceStateTimestampIsInMillisecondsWithNRMAPayload {
     NRMAFeatureFlags originalFlags = [NRMAFlags featureFlags];
-    [NRMAFlags enableFeatures:NRFeatureFlag_DistributedTracing | NRFeatureFlag_NewEventSystem];
+    [NRMAFlags enableFeatures:NRFeatureFlag_DistributedTracing];
     [self configureHarvesterForDistributedTracing];
 
     long long before = [self wallClockMillis];
     NSDictionary<NSString*, NSString*>* headers = [NRMAHTTPUtilities generateConnectivityHeadersWithNRMAPayload:[NRMAHTTPUtilities generateNRMAPayload]];
-    long long after = [self wallClockMillis];
-
-    long long timestamp = [self traceStateTimestampFrom:headers[@"tracestate"]];
-    XCTAssertTrue(timestamp >= kMinimumPlausibleEpochMillis,
-                  @"tracestate timestamp must be in milliseconds, got %lld", timestamp);
-    XCTAssertTrue(timestamp >= before && timestamp <= after,
-                  @"tracestate timestamp %lld must fall inside [%lld, %lld]", timestamp, before, after);
-
-    [NRMAFlags setFeatureFlags:originalFlags];
-}
-
-// The legacy path was already correct; this pins it so the two event systems cannot drift
-// apart again.
-- (void) testGeneratedTraceStateTimestampIsInMillisecondsWithCppPayload {
-    NRMAFeatureFlags originalFlags = [NRMAFlags featureFlags];
-    [NRMAFlags enableFeatures:NRFeatureFlag_DistributedTracing];
-    [NRMAFlags disableFeatures:NRFeatureFlag_NewEventSystem];
-    [self configureHarvesterForDistributedTracing];
-
-    long long before = [self wallClockMillis];
-    NSDictionary<NSString*, NSString*>* headers = [NRMAHTTPUtilities generateConnectivityHeadersWithPayload:[NRMAHTTPUtilities generatePayload]];
     long long after = [self wallClockMillis];
 
     long long timestamp = [self traceStateTimestampFrom:headers[@"tracestate"]];
@@ -299,20 +198,9 @@ static const long long kMinimumPlausibleEpochMillis = 100000000000LL;
     XCTAssertEqualObjects(context[@"guid"], fields[2], @"guid is the deprecated spelling of id");
 }
 
-- (void) testGeneratedContextDescribesOneTraceWithNewEventSystem {
-    NRMAFeatureFlags originalFlags = [NRMAFlags featureFlags];
-    [NRMAFlags enableFeatures:NRFeatureFlag_DistributedTracing | NRFeatureFlag_NewEventSystem];
-    [self configureHarvesterForDistributedTracing];
-
-    [self assertContextDescribesOneTrace:[NewRelic generateDistributedTracingContext]];
-
-    [NRMAFlags setFeatureFlags:originalFlags];
-}
-
-- (void) testGeneratedContextDescribesOneTraceWithCppPayload {
+- (void) testGeneratedContextDescribesOneTrace {
     NRMAFeatureFlags originalFlags = [NRMAFlags featureFlags];
     [NRMAFlags enableFeatures:NRFeatureFlag_DistributedTracing];
-    [NRMAFlags disableFeatures:NRFeatureFlag_NewEventSystem];
     [self configureHarvesterForDistributedTracing];
 
     [self assertContextDescribesOneTrace:[NewRelic generateDistributedTracingContext]];
@@ -323,7 +211,7 @@ static const long long kMinimumPlausibleEpochMillis = 100000000000LL;
 // Successive calls are separate traces; nothing is cached or reused.
 - (void) testEachGeneratedContextIsADistinctTrace {
     NRMAFeatureFlags originalFlags = [NRMAFlags featureFlags];
-    [NRMAFlags enableFeatures:NRFeatureFlag_DistributedTracing | NRFeatureFlag_NewEventSystem];
+    [NRMAFlags enableFeatures:NRFeatureFlag_DistributedTracing];
     [self configureHarvesterForDistributedTracing];
 
     NSDictionary<NSString*,NSString*>* first = [NewRelic generateDistributedTracingContext];

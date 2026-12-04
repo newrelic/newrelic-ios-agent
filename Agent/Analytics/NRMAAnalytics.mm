@@ -1,9 +1,12 @@
 //  Copyright © 2023 New Relic. All rights reserved.
 
 #import "NRMAAnalytics.h"
-#import "NRMAAnalytics+cppInterface.h"
+#import <Analytics/PersistentStore.hpp>
+#import <Utilities/Value.hpp>
+#import <Utilities/Number.hpp>
+#import <Utilities/String.hpp>
+#import <Utilities/Boolean.hpp>
 #import "NRMALoggerBridge.hpp"
-#import "NRMAEventPersistenceBridge.hpp"
 #import <NewRelic/NewRelic-Swift.h>
 
 #import "NRLogger.h"
@@ -20,7 +23,6 @@
 #import "NRMAFlags.h"
 #import "NRMANetworkRequestData+CppInterface.h"
 #import "NRMANetworkResponseData+CppInterface.h"
-#import <Connectivity/Payload.hpp>
 #import "NewRelicAgentInternal.h"
 #import "NRMAEventManager.h"
 #import "NRMASupportMetricHelper.h"
@@ -43,7 +45,6 @@
 using namespace NewRelic;
 @implementation NRMAAnalytics
 {
-    std::shared_ptr<AnalyticsController> _analyticsController;
     BOOL _sessionWillEnd;
     BOOL _newSession;
 
@@ -55,31 +56,13 @@ using namespace NewRelic;
     id<AttributeValidatorProtocol> _attributeValidator;
 }
 
-// The legacy attribute dup store: nothing writes it any more, it's only read (then cleared and
-// deleted) by +migrateLegacyAttributeStore.
-static PersistentStore<std::string,BaseValue>* __attributeStore;
-+ (PersistentStore<std::string, BaseValue> &) attributeDupStore
-{
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-    __attributeStore = new PersistentStore<std::string,BaseValue>{AnalyticsController::getAttributeDupStoreName(), [NewRelicInternalUtils getStorePath].UTF8String, &NewRelic::Value::createValue};
-    });
-
-    return (*__attributeStore);
-}
-
-- (std::shared_ptr<NewRelic::AnalyticsController>&) analyticsController {
-    return _analyticsController;
-}
+// File name of the legacy attribute duplication store. Nothing writes it any more; it is only read
+// (then deleted) by +migrateLegacyAttributeStore.
+static const char *const kLegacyAttributeDupStoreName = "attributeDupStore.txt";
 
 - (void) setMaxEventBufferSize:(unsigned int) size {
     [NRMAAgentConfiguration setMaxEventBufferSize:size];
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        [_eventManager setMaxEventBufferSize:size];
-    }
-    else {
-        _analyticsController->setMaxEventBufferSize(size);
-    }
+    [_eventManager setMaxEventBufferSize:size];
 }
 - (NSUInteger) getMaxEventBufferSize {
     return [_eventManager getMaxEventBufferSize];
@@ -87,62 +70,33 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
 - (void) setMaxEventBufferTime:(unsigned int)seconds
 {
     [NRMAAgentConfiguration setMaxEventBufferTime:seconds];
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        [_eventManager setMaxEventBufferTimeInSeconds:seconds];
-    }
-    else {
-        _analyticsController->setMaxEventBufferTime(seconds);
-    }
+    [_eventManager setMaxEventBufferTimeInSeconds:seconds];
 }
 - (NSUInteger) getMaxEventBufferTime {
     return [_eventManager getMaxEventBufferTimeInSeconds];
 }
 
 - (NSUInteger) getEventsRecordedCount {
-    if ([NRMAFlags shouldEnableNewEventSystem]) {
-        return [_eventManager getEventsRecordedCount];
-    } else {
-        return _analyticsController->getEventsRecordedCount();
-    }
+    return [_eventManager getEventsRecordedCount];
 }
 
 - (NSUInteger) getEventsEvictedCount {
-    if ([NRMAFlags shouldEnableNewEventSystem]) {
-        return [_eventManager getEventsEvictedCount];
-    } else {
-        return _analyticsController->getEventsEvictedCount();
-    }
+    return [_eventManager getEventsEvictedCount];
 }
 
 - (id) initWithSessionStartTimeMS:(long long) sessionStartTime {
     self = [super init];
     if(self){
         
-        // Used in New and Old EventSystem.
-        if(__has_feature(cxx_exceptions)) {\
+        if(__has_feature(cxx_exceptions)) {
             LibLogger::setLogger(std::make_shared<NewRelic::NRMALoggerBridge>(NewRelic::NRMALoggerBridge()));
         }
 
-        // Session attributes are validated by NRMASAM and owned/persisted by NRSessionStore
-        // under both event systems; only events differ.
+        // Session attributes are validated by NRMASAM and owned/persisted by NRSessionStore.
         _attributeValidator = [[NRMAAttributeValidator alloc] init];
         _sessionAttributeManager = [[NRMASAM alloc] initWithAttributeValidator:_attributeValidator];
 
-        // Handle New Event System NRMAnalytics Constructor
-        if([NRMAFlags shouldEnableNewEventSystem]){
-            _eventManager = [[NRMAEventManager alloc] init];
-        }
-        // Use old Event system
-        else {
-            if(!__has_feature(cxx_exceptions)) {
-                NRLOG_AGENT_ERROR(@"C++ exception handling is disabled. This will cause incorrect behavior in the New Relic Agent.");
-                @throw [NSException exceptionWithName:@"Invalid Configuration" reason:@"c++ exception handling is disabled" userInfo:nil];
-            }
-
-            NSString* documentDirURL = [NewRelicInternalUtils getStorePath];
-            _analyticsController = std::make_shared<NewRelic::AnalyticsController>(sessionStartTime,documentDirURL.UTF8String);
-            NewRelic::EventManager::setPersistenceBridge(std::make_shared<NewRelic::NRMAEventPersistenceBridge>(NewRelic::NRMAEventPersistenceBridge()));
-        }
+        _eventManager = [[NRMAEventManager alloc] init];
 
         //__kNRMA_RA_upgradeFrom and __kNRMA_RA_install are only valid for one session
         //and will be set shortly after the initialization of NRMAAnalytics.
@@ -199,36 +153,17 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
     [super dealloc];
 }
 
-- (BOOL) recordLegacyEventResult:(NewRelic::EventAddResult)result {
-    if (result.overflowed) {
-        [NRMASupportMetricHelper enqueueEventOverflowMetric];
-        [NRMASupportMetricHelper enqueueEventQueueSizeExceededMetric];
-    }
-    if (result.evicted) {
-        [NRMASupportMetricHelper enqueueEventEvictedMetric];
-    }
-    if (result.added) {
-        [NRMASupportMetricHelper enqueueEventAddedMetric];
-    }
-    return result.added;
-}
-
 - (BOOL) addInteractionEvent:(NSString*)name
          interactionDuration:(double)duration_secs {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        if(name == nil || name.length == 0){return NO;}
-        NRMAInteractionEvent *event = [[NRMAInteractionEvent alloc] initWithTimestamp:[NRMAAnalytics currentTimeMillis]
-                                                sessionElapsedTimeInSeconds:[[NSDate date] timeIntervalSinceDate:_sessionStartTime] name:name category:@"Interaction"
-                                                     withAttributeValidator:_attributeValidator];
-        [event addAttribute:kNRMA_RA_InteractionDuration value:@(duration_secs)];
-        
-        return [_eventManager addEvent:[event autorelease]];
-    } else {
-        return _analyticsController->addInteractionEvent([name UTF8String], duration_secs, [self checkOfflineStatus], [self checkBackgroundStatus]);
-    }
+    if(name == nil || name.length == 0){return NO;}
+    NRMAInteractionEvent *event = [[NRMAInteractionEvent alloc] initWithTimestamp:[NRMAAnalytics currentTimeMillis]
+                                            sessionElapsedTimeInSeconds:[[NSDate date] timeIntervalSinceDate:_sessionStartTime] name:name category:@"Interaction"
+                                                 withAttributeValidator:_attributeValidator];
+    [event addAttribute:kNRMA_RA_InteractionDuration value:@(duration_secs)];
+
+    return [_eventManager addEvent:[event autorelease]];
 }
 
-// New Event System
 - (BOOL) addNetworkRequestEvent:(NRMANetworkRequestData *)requestData
                   withResponse:(NRMANetworkResponseData *)responseData
                withNRMAPayload:(NRMAPayload *)payload {
@@ -469,45 +404,6 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
     }
 }
 
-// Old Event System
-- (BOOL)addNetworkRequestEvent:(NRMANetworkRequestData *)requestData
-                  withResponse:(NRMANetworkResponseData *)responseData
-                   withPayload:(std::unique_ptr<const Connectivity::Payload>)payload {
-    if ([NRMAFlags shouldEnableNetworkRequestEvents]) {
-        NewRelic::NetworkRequestData* networkRequestData = [requestData getNetworkRequestData];
-        NewRelic::NetworkResponseData* networkResponseData = [responseData getNetworkResponseData];
-        return _analyticsController->addRequestEvent(*networkRequestData, *networkResponseData, std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus]);
-    }
-    return NO;
-}
-
-// Old Event System
-- (BOOL)addNetworkErrorEvent:(NRMANetworkRequestData *)requestData
-                withResponse:(NRMANetworkResponseData *)responseData
-                 withPayload:(std::unique_ptr<const NewRelic::Connectivity::Payload>)payload {
-    if ([NRMAFlags shouldEnableRequestErrorEvents]) {
-        NewRelic::NetworkRequestData* networkRequestData = [requestData getNetworkRequestData];
-        NewRelic::NetworkResponseData* networkResponseData = [responseData getNetworkResponseData];
-
-        return _analyticsController->addNetworkErrorEvent(*networkRequestData, *networkResponseData,std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus]);
-    }
-
-    return NO;
-}
-
-// Old Event System
-- (BOOL)addHTTPErrorEvent:(NRMANetworkRequestData *)requestData
-             withResponse:(NRMANetworkResponseData *)responseData
-            withPayload:(std::unique_ptr<const NewRelic::Connectivity::Payload>)payload {
-    if ([NRMAFlags shouldEnableRequestErrorEvents]) {
-        NewRelic::NetworkRequestData* networkRequestData = [requestData getNetworkRequestData];
-        NewRelic::NetworkResponseData* networkResponseData = [responseData getNetworkResponseData];
-
-        return _analyticsController->addHTTPErrorEvent(*networkRequestData, *networkResponseData, std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus]);
-    }
-    return NO;
-}
-
 - (BOOL) setLastInteraction:(NSString*)name {
     return [_sessionAttributeManager setLastInteraction:name];
 }
@@ -542,95 +438,42 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
 }
 
 - (BOOL) addEventNamed:(NSString*)name withAttributes:(NSDictionary*)attributes {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        if(name == nil || name.length == 0){return NO;}
-        NRMACustomEvent *event = [[NRMACustomEvent alloc] initWithEventType:name
-                                                                  timestamp:[NRMAAnalytics currentTimeMillis]
-                                                sessionElapsedTimeInSeconds:[[NSDate date] timeIntervalSinceDate:_sessionStartTime]
-                                                     withAttributeValidator:_attributeValidator];
-        [attributes enumerateKeysAndObjectsUsingBlock:^(id  _Nonnull key, id  _Nonnull obj, BOOL * _Nonnull stop) {
-            [event addAttribute:key value:obj];
-        }];
-        
-        return [_eventManager addEvent:[event autorelease]];
-    } else {
-        try {
-            auto event = _analyticsController->newEvent(name.UTF8String);
-            if (event == nullptr) {
-                NRLOG_AGENT_ERROR(@"Unable to create event with name: \"%@\"",name);
-                return NO;
-            }
-            
-            if ([self event:event withAttributes:attributes]) {
-                if([self checkOfflineStatus]){
-                    event->addAttribute(kNRMA_Attrib_offline.UTF8String, @YES.boolValue);
-                }
-                return [self recordLegacyEventResult:_analyticsController->addEventWithMetrics(event)];
-            }
-        } catch (std::exception& e){
-            NRLOG_AGENT_ERROR(@"Failed to add event: %s",e.what());
-            return NO;
-        } catch (...) {
-            NRLOG_AGENT_ERROR(@"Failed to add event named: %@.\nPossible due to reserved word conflict.",name);
-            return NO;
-        }
-        return NO;
-    }
+    if(name == nil || name.length == 0){return NO;}
+    NRMACustomEvent *event = [[NRMACustomEvent alloc] initWithEventType:name
+                                                              timestamp:[NRMAAnalytics currentTimeMillis]
+                                            sessionElapsedTimeInSeconds:[[NSDate date] timeIntervalSinceDate:_sessionStartTime]
+                                                 withAttributeValidator:_attributeValidator];
+    [attributes enumerateKeysAndObjectsUsingBlock:^(id  _Nonnull key, id  _Nonnull obj, BOOL * _Nonnull stop) {
+        [event addAttribute:key value:obj];
+    }];
+    
+    return [_eventManager addEvent:[event autorelease]];
+
 }
 
 - (BOOL) addBreadcrumb:(NSString*)name
         withAttributes:(NSDictionary*)attributes {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        if(!name.length) {
-            NRLOG_AGENT_ERROR(@"Breadcrumb must be named.");
-            return NO;
-        }
-        NRMACustomEvent *event = [[NRMACustomEvent alloc] initWithEventType:kNRMA_RET_mobileBreadcrumb
-                                                                  timestamp:[NRMAAnalytics currentTimeMillis]
-                                                sessionElapsedTimeInSeconds:[[NSDate date] timeIntervalSinceDate:_sessionStartTime]
-                                                     withAttributeValidator:_attributeValidator];
-        if (event == nil) {
-            NRLOG_AGENT_ERROR(@"Unable to create breadcrumb event");
-            return NO;
-        }
-        
-        [event addAttribute:kNRMA_Attrib_name value:name]; // Add the name as an attribute
-        
-        [attributes enumerateKeysAndObjectsUsingBlock:^(id  _Nonnull key, id  _Nonnull obj, BOOL * _Nonnull stop) {
-            [event addAttribute:key value:obj];
-        }];
-        
-        return [_eventManager addEvent:[event autorelease]];
-    } else {
-        try {
-            
-            if(!name.length) {
-                NRLOG_AGENT_ERROR(@"Breadcrumb must be named.");
-                return NO;
-            }
-            
-            auto event = _analyticsController->newBreadcrumbEvent();
-            if (event == nullptr) {
-                NRLOG_AGENT_ERROR(@"Unable to create breadcrumb event");
-                return NO;
-            }
-            
-            if ([self event:event withAttributes:attributes]) {
-                event->addAttribute("name",name.UTF8String);
-                if([self checkOfflineStatus]){
-                    event->addAttribute(kNRMA_Attrib_offline.UTF8String, @YES.boolValue);
-                }
-                return [self recordLegacyEventResult:_analyticsController->addEventWithMetrics(event)];
-            }
-        } catch (std::exception& e){
-            NRLOG_AGENT_ERROR(@"Failed to add event: %s",e.what());
-            return NO;
-        } catch (...) {
-            NRLOG_AGENT_ERROR(@"Failed to add event named: %@.\nPossible due to reserved word conflict.",name);
-            return NO;
-        }
+    if(!name.length) {
+        NRLOG_AGENT_ERROR(@"Breadcrumb must be named.");
         return NO;
     }
+    NRMACustomEvent *event = [[NRMACustomEvent alloc] initWithEventType:kNRMA_RET_mobileBreadcrumb
+                                                              timestamp:[NRMAAnalytics currentTimeMillis]
+                                            sessionElapsedTimeInSeconds:[[NSDate date] timeIntervalSinceDate:_sessionStartTime]
+                                                 withAttributeValidator:_attributeValidator];
+    if (event == nil) {
+        NRLOG_AGENT_ERROR(@"Unable to create breadcrumb event");
+        return NO;
+    }
+    
+    [event addAttribute:kNRMA_Attrib_name value:name]; // Add the name as an attribute
+    
+    [attributes enumerateKeysAndObjectsUsingBlock:^(id  _Nonnull key, id  _Nonnull obj, BOOL * _Nonnull stop) {
+        [event addAttribute:key value:obj];
+    }];
+    
+    return [_eventManager addEvent:[event autorelease]];
+
 }
 
 
@@ -657,8 +500,7 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
             return NO;
         }
 
-        // Reserved event types belong to the agent. Checked here, ahead of the event-system
-        // switch, because only the old system's AnalyticsController validates the event type.
+        // Reserved event types belong to the agent.
         for (NSString* reserved in [NRMAAnalytics reservedEventTypes]) {
             if ([reserved isEqualToString:eventType]) {
                 NRLOG_AGENT_ERROR(@"Failed to add event type: %@. \"%@\" is reserved for use by the agent.", eventType, reserved);
@@ -666,30 +508,15 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
             }
         }
 
-        if([NRMAFlags shouldEnableNewEventSystem]){
-            NRMACustomEvent* event = [[NRMACustomEvent alloc] initWithEventType:eventType
-                                                                      timestamp:[NRMAAnalytics currentTimeMillis]
-                                                    sessionElapsedTimeInSeconds:[[NSDate date] timeIntervalSinceDate:_sessionStartTime] withAttributeValidator:_attributeValidator];
-            [attributes enumerateKeysAndObjectsUsingBlock:^(id  _Nonnull key, id  _Nonnull obj, BOOL * _Nonnull stop) {
-                [event addAttribute:key value:obj];
-            }];
-            return [_eventManager addEvent:[event autorelease]];
-            
-        } else {
-            auto event = _analyticsController->newCustomEvent(eventType.UTF8String);
-            
-            if (event == nullptr) {
-                NRLOG_AGENT_ERROR(@"Unable to create event with name: \"%@\"",eventType);
-                return NO;
-            }
-                        
-            if([self event:event withAttributes:attributes]) {
-                if([self checkOfflineStatus]){
-                    event->addAttribute(kNRMA_Attrib_offline.UTF8String, @YES.boolValue);
-                }
-                return [self recordLegacyEventResult:_analyticsController->addEventWithMetrics(event)];
-            }
-        }
+        NRMACustomEvent* event = [[NRMACustomEvent alloc] initWithEventType:eventType
+                                                                  timestamp:[NRMAAnalytics currentTimeMillis]
+                                                sessionElapsedTimeInSeconds:[[NSDate date] timeIntervalSinceDate:_sessionStartTime] withAttributeValidator:_attributeValidator];
+        [attributes enumerateKeysAndObjectsUsingBlock:^(id  _Nonnull key, id  _Nonnull obj, BOOL * _Nonnull stop) {
+            [event addAttribute:key value:obj];
+        }];
+        return [_eventManager addEvent:[event autorelease]];
+        
+
     } catch (std::exception& e){
         NRLOG_AGENT_ERROR(@"Failed to add event: %s",e.what());
         return NO;
@@ -700,116 +527,47 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
     return NO;
 }
 
-- (BOOL) event:(std::shared_ptr<AnalyticEvent>)event withAttributes:(NSDictionary*)attributes {
-    for (NSString* key in attributes.allKeys) {
-        id value = attributes[key];
-        if ([value isKindOfClass:[NSString class]]) {
-            event->addAttribute(key.UTF8String,((NSString*)value).UTF8String);
-        } else if ([value isKindOfClass:[NSNumber class]]) {
-            NSNumber* number = (NSNumber*)value;
-            if ([NewRelicInternalUtils isInteger:number]) {
-                event->addAttribute(key.UTF8String, number.longLongValue);
-            } else if ([NewRelicInternalUtils isFloat:number]) {
-                event->addAttribute(key.UTF8String, number.doubleValue);
-            } else if ([NewRelicInternalUtils isBool:number]) {
-                event->addAttribute(key.UTF8String,number.boolValue);
-            } else {
-                NRLOG_AGENT_ERROR(@"Failed to add attribute \"%@\" value is invalid NSNumber with objCType: %s",key,[number objCType]);
-            }
-        } else if([value isKindOfClass:[NRMABool class]]) {
-            event->addAttribute(key.UTF8String, (bool)((NRMABool*)value).value);
-        } else {
-            NRLOG_AGENT_ERROR(@"Failed to add attribute values must be type NSNumber* or NSString*.");
-        }
-    }
-    return YES;
-}
-
-- (BOOL) checkOfflineStatus {
-    if([NRMAFlags shouldEnableOfflineStorage]) {
-        NRMAReachability* r = [NewRelicInternalUtils reachability];
-        @synchronized(r) {
-#if TARGET_OS_WATCH
-            NRMANetworkStatus status = [NewRelicInternalUtils currentReachabilityStatusTo:[NSURL URLWithString:[NewRelicInternalUtils collectorHostDataURL]]];
-#else
-            NRMANetworkStatus status = [r currentReachabilityStatus];
-#endif
-            return (status == NotReachable);
-        }
-    }
-    return false;
-}
-
-- (BOOL) checkBackgroundStatus {
-    if([NRMAFlags shouldEnableBackgroundReporting]) {
-#if TARGET_OS_WATCH
-        return ([NewRelicAgentInternal sharedInstance].currentApplicationState == WKApplicationStateBackground);
-#else
-        return ([NewRelicAgentInternal sharedInstance].currentApplicationState == UIApplicationStateBackground);
-#endif
-    }
-    return false;
-}
-
 - (BOOL)recordUserAction:(NRMAUserAction *)userAction {
     if (userAction == nil) { return NO; };
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        NRMAUserActionEvent* event = [[NRMAUserActionEvent alloc] initWithTimestamp:[NRMAAnalytics currentTimeMillis]
-                                                        sessionElapsedTimeInSeconds:[[NSDate date] timeIntervalSinceDate:_sessionStartTime]
-                                                                           category:kNRMA_RET_userAction withAttributeValidator:_attributeValidator];
+    NRMAUserActionEvent* event = [[NRMAUserActionEvent alloc] initWithTimestamp:[NRMAAnalytics currentTimeMillis]
+                                                    sessionElapsedTimeInSeconds:[[NSDate date] timeIntervalSinceDate:_sessionStartTime]
+                                                                       category:kNRMA_RET_userAction withAttributeValidator:_attributeValidator];
 
-        if (userAction.associatedMethod.length > 0) {
-            [event addAttribute:kNRMA_RA_methodExecuted value:userAction.associatedMethod];
-        }
-
-        if (userAction.associatedClass.length > 0) {
-            [event addAttribute:kNRMA_RA_targetObject value:userAction.associatedClass];
-        }
-
-        if (userAction.elementLabel.length > 0) {
-            [event addAttribute:kNRMA_RA_label value:userAction.elementLabel];
-        }
-
-        if ((userAction.accessibilityId.length > 0)) {
-            [event addAttribute:kNRMA_RA_accessibility value:userAction.accessibilityId];
-        }
-
-        if ((userAction.interactionCoordinates.length > 0)) {
-            [event addAttribute:kNRMA_RA_touchCoordinates value:userAction.interactionCoordinates];
-        }
-
-        if ((userAction.actionType.length > 0)) {
-            [event addAttribute:kNMRA_RA_actionType value:userAction.actionType];
-        }
-
-        if ((userAction.elementFrame.length > 0)) {
-            [event addAttribute:kNRMA_RA_frame value:userAction.elementFrame];
-        }
-
-        NSString* deviceOrientation = [NewRelicInternalUtils deviceOrientation];
-        if (deviceOrientation.length > 0) {
-            [event addAttribute:kNRMA_RA_orientation value:deviceOrientation];
-        }
-
-        return [_eventManager addEvent:[event autorelease]];
-    } else {
-        try {
-           return _analyticsController->addUserActionEvent(userAction.associatedMethod.UTF8String,
-                                                     userAction.associatedClass.UTF8String,
-                                                     userAction.elementLabel.UTF8String,
-                                                     userAction.accessibilityId.UTF8String,
-                                                     userAction.interactionCoordinates.UTF8String,
-                                                     userAction.actionType.UTF8String,
-                                                     userAction.elementFrame.UTF8String,
-                                                     [NewRelicInternalUtils deviceOrientation].UTF8String,
-                                                     [self checkOfflineStatus],
-                                                     [self checkBackgroundStatus]);
-        } catch (std::exception &error) {
-            NRLOG_AGENT_VERBOSE(@"Failed to add TrackedGesture: %s.", error.what());
-        } catch (...) {
-            NRLOG_AGENT_VERBOSE(@"Failed to add TrackedGesture: unknown error.");
-        }
+    if (userAction.associatedMethod.length > 0) {
+        [event addAttribute:kNRMA_RA_methodExecuted value:userAction.associatedMethod];
     }
+
+    if (userAction.associatedClass.length > 0) {
+        [event addAttribute:kNRMA_RA_targetObject value:userAction.associatedClass];
+    }
+
+    if (userAction.elementLabel.length > 0) {
+        [event addAttribute:kNRMA_RA_label value:userAction.elementLabel];
+    }
+
+    if ((userAction.accessibilityId.length > 0)) {
+        [event addAttribute:kNRMA_RA_accessibility value:userAction.accessibilityId];
+    }
+
+    if ((userAction.interactionCoordinates.length > 0)) {
+        [event addAttribute:kNRMA_RA_touchCoordinates value:userAction.interactionCoordinates];
+    }
+
+    if ((userAction.actionType.length > 0)) {
+        [event addAttribute:kNMRA_RA_actionType value:userAction.actionType];
+    }
+
+    if ((userAction.elementFrame.length > 0)) {
+        [event addAttribute:kNRMA_RA_frame value:userAction.elementFrame];
+    }
+
+    NSString* deviceOrientation = [NewRelicInternalUtils deviceOrientation];
+    if (deviceOrientation.length > 0) {
+        [event addAttribute:kNRMA_RA_orientation value:deviceOrientation];
+    }
+
+    return [_eventManager addEvent:[event autorelease]];
+
     return false;
 }
 
@@ -822,22 +580,9 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
 }
 
 - (NSString*) analyticsJSONString {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        NSError *error = nil;
-        return [_eventManager getEventJSONStringWithError:&error clearEvents:true];
-    } else {
-        try {
-            auto events = _analyticsController->getEventsJSON(true);
-            std::stringstream stream;
-            stream <<std::setprecision(13)<< *events;
-            return [NSString stringWithUTF8String:stream.str().c_str()];
-        } catch (std::exception& e) {
-            NRLOG_AGENT_VERBOSE(@"Failed to generate event json: %s",e.what());
-        } catch (...) {
-            NRLOG_AGENT_VERBOSE(@"Failed to generate event json");
-        }
-        return nil;
-    }
+    NSError *error = nil;
+    return [_eventManager getEventJSONStringWithError:&error clearEvents:true];
+
 }
 
 - (NSString*) sessionAttributeJSONString {
@@ -845,40 +590,62 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
 }
 
 
-// One-time upgrade path for the old (non-NewEventSystem) analytics: session attributes used to
-// be duplicated into the C++ attribute store. Import the last session from it, keyed by the
-// sessionId it recorded, then clear it. Call once at startup, before NRMASAM is created.
+// One-time upgrade path from the old C++ analytics: session attributes used to be duplicated into
+// a file-backed attribute store. Import the last session from it, keyed by the sessionId it
+// recorded, then delete the file. Call once at startup, before NRMASAM is created.
 + (void) migrateLegacyAttributeStore {
-    try {
-        auto attributes = AnalyticsController::fetchDuplicatedAttributes([self attributeDupStore], false);
-        std::stringstream stream;
-        stream << std::setprecision(13) << *attributes;
-        NSString *jsonString = [NSString stringWithUTF8String:stream.str().c_str()];
-        if (jsonString.length > 0) {
-            NSDictionary *dictionary = [NRMAJSON JSONObjectWithData:[jsonString dataUsingEncoding:NSUTF8StringEncoding]
-                                                            options:0
-                                                              error:nil];
-            NSString *sessionId = [dictionary isKindOfClass:[NSDictionary class]] ? dictionary[@"sessionId"] : nil;
-            if ([sessionId isKindOfClass:[NSString class]] && sessionId.length > 0) {
-                [[NRSessionStore shared] importLegacySessionWithSessionId:sessionId
-                                                             lastUpdateMs:(int64_t)([[NSDate date] timeIntervalSince1970] * 1000.0)
-                                                        sessionAttributes:dictionary
-                                                        privateAttributes:@{}];
-            }
+    @try {
+        NSDictionary *dictionary = [self legacyDuplicatedAttributes];
+        NSString *sessionId = dictionary[@"sessionId"];
+        if ([sessionId isKindOfClass:[NSString class]] && sessionId.length > 0) {
+            [[NRSessionStore shared] importLegacySessionWithSessionId:sessionId
+                                                         lastUpdateMs:(int64_t)([[NSDate date] timeIntervalSince1970] * 1000.0)
+                                                    sessionAttributes:dictionary
+                                                    privateAttributes:@{}];
         }
-        [self clearDuplicationStores];
-        // Only once the attributes are safely imported: the emptied store's file is now stale.
+        // Only once the attributes are safely imported: the store's file is now stale.
         [self removeStaleLegacyStoreFiles:@[@"attributeDupStore.txt", @"attributeDupStore.txt.bak"]];
-    } catch (std::exception& e) {
-        NRLOG_AGENT_VERBOSE(@"Failed to migrate legacy attribute store: %s", e.what());
-    } catch (...) {
-        NRLOG_AGENT_VERBOSE(@"Failed to migrate legacy attribute store.");
+    } @catch (NSException *exception) {
+        NRLOG_AGENT_VERBOSE(@"Failed to migrate legacy attribute store: %@", exception.reason);
     }
 
     // Nothing reads or writes the old events files any more (events persist under nr_event_cache/).
     // Their contents aren't migrated: they only ever fed a crash report's event list.
     [self removeStaleLegacyStoreFiles:@[@"eventsStore.txt", @"eventsStore.txt.bak",
                                         @"eventsDupStore.txt", @"eventsDupStore.txt.bak"]];
+}
+
+// The attributes in the legacy duplication store, as a dictionary. Empty if there is no store.
++ (NSDictionary *) legacyDuplicatedAttributes {
+    NSMutableDictionary *attributes = [NSMutableDictionary dictionary];
+    try {
+        PersistentStore<std::string, BaseValue> store{kLegacyAttributeDupStoreName,
+                                                      [NewRelicInternalUtils getStorePath].UTF8String,
+                                                      &NewRelic::Value::createValue};
+        for (const auto& entry : store.load()) {
+            const auto& value = entry.second;
+            if (!value) { continue; }
+            NSString *key = @(entry.first.c_str());
+            switch (value->getCategory()) {
+                case BaseValue::Category::STRING:
+                    attributes[key] = @(dynamic_cast<NewRelic::String*>(value.get())->getValue().c_str());
+                    break;
+                case BaseValue::Category::NUMBER:
+                    attributes[key] = @(dynamic_cast<NewRelic::Number*>(value.get())->doubleValue());
+                    break;
+                case BaseValue::Category::BOOLEAN:
+                    attributes[key] = @(dynamic_cast<NewRelic::Boolean*>(value.get())->getValue());
+                    break;
+                default:
+                    break;
+            }
+        }
+    } catch (std::exception& e) {
+        NRLOG_AGENT_VERBOSE(@"Failed to read legacy attribute store: %s", e.what());
+    } catch (...) {
+        NRLOG_AGENT_VERBOSE(@"Failed to read legacy attribute store.");
+    }
+    return attributes;
 }
 
 + (void) removeStaleLegacyStoreFiles:(NSArray<NSString *> *)filenames {
@@ -897,30 +664,15 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
 
 + (void) clearDuplicationStores
 {
-    try {
-        [self attributeDupStore].clear();
-    } catch (std::exception& e) {
-        NRLOG_AGENT_VERBOSE(@"Failed to clear dup stores: %s",e.what());
-    } catch(...) {
-        NRLOG_AGENT_VERBOSE(@"Failed to clear dup stores.");
-    }
+    [self removeStaleLegacyStoreFiles:@[@"attributeDupStore.txt", @"attributeDupStore.txt.bak"]];
 }
 
 
 - (void) clearLastSessionsAnalytics {
     [_sessionAttributeManager removeAllSessionAndPrivateAttributes];
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        [_eventManager empty];
-        [_eventManager resetTimestamp];
-    } else {
-        try {
-            _analyticsController->resetEventTimestamp();
-        } catch (std::exception& e) {
-            NRLOG_AGENT_VERBOSE(@"Failed to clear last sessions' analytcs, %s",e.what());
-        } catch (...) {
-            NRLOG_AGENT_VERBOSE(@"Failed to clear last sessions' analytcs.");
-        }
-    }
+    [_eventManager empty];
+    [_eventManager resetTimestamp];
+
 }
 
 //Harvest Aware methods
@@ -938,42 +690,24 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
 
 - (void) newSessionWithStartTime:(long long)sessionStartTime {
     [self setSessionStartTime:sessionStartTime];
-    if(!([NRMAFlags shouldEnableNewEventSystem])) {
-        _analyticsController->newSessionWithStartTime(sessionStartTime);
-    }
     [self newSession];
 }
 
 - (void) endSessionReusable {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        if(![self addSessionEndAttribute]) { //has exception handling within
-            NRLOG_AGENT_ERROR(@"failed to add session end attribute.");
-        }
-
-        if(![self addSessionEvent]) { //has exception handling within
-            NRLOG_AGENT_ERROR(@"failed to add a session event");
-        }
+    if(![self addSessionEndAttribute]) { //has exception handling within
+        NRLOG_AGENT_ERROR(@"failed to add session end attribute.");
     }
-    else {
-        if(!_analyticsController->addSessionEndAttribute()) { //has exception handling within
-            NRLOG_AGENT_ERROR(@"failed to add session end attribute.");
-        }
 
-        if(!_analyticsController->addSessionEvent()) { //has exception handling within
-            NRLOG_AGENT_ERROR(@"failed to add a session event");
-        }
+    if(![self addSessionEvent]) { //has exception handling within
+        NRLOG_AGENT_ERROR(@"failed to add a session event");
     }
+
 }
 
 - (void) onHarvestBefore {
     NSTimeInterval currentTimeMs = [NRMAAnalytics currentTimeMillis];
-    BOOL queueTimeExceeded = [NRMAFlags shouldEnableNewEventSystem]
-        ? [_eventManager didReachMaxQueueTime:currentTimeMs]
-        : _analyticsController->didReachMaxEventBufferTime();
-
-    BOOL queueTimeExceededForMetric = [NRMAFlags shouldEnableNewEventSystem]
-        ? [_eventManager didExceedMaxQueueTime:currentTimeMs]
-        : _analyticsController->didExceedMaxEventBufferTime();
+    BOOL queueTimeExceeded = [_eventManager didReachMaxQueueTime:currentTimeMs];
+    BOOL queueTimeExceededForMetric = [_eventManager didExceedMaxQueueTime:currentTimeMs];
 
     if (queueTimeExceededForMetric) {
         [NRMASupportMetricHelper enqueueEventQueueTimeExceededMetric];
@@ -1041,8 +775,7 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
 }
 
 /*
- * Must match AnalyticsController::_reserved_eventTypes, so a reserved -recordCustomEvent: name is
- * rejected identically whichever event system is live. MobileUserAction is in neither list.
+ * Event types reserved for the agent; -addCustomEvent: rejects them.
  */
 + (NSArray<NSString*>*) reservedEventTypes {
     return @[kNRMA_RET_mobile,

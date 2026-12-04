@@ -32,7 +32,7 @@ static NewRelicAgentInternal* _sharedInstance;
 
 - (void)setUp {
     [super setUp];
-    [NRMAFlags enableFeatures: NRFeatureFlag_NetworkRequestEvents | NRFeatureFlag_NewEventSystem];
+    [NRMAFlags enableFeatures: NRFeatureFlag_NetworkRequestEvents];
 
     [NRMAURLSessionOverride beginInstrumentation];
     self.mockNewRelicInternals = [OCMockObject mockForClass:[NewRelicAgentInternal class]];

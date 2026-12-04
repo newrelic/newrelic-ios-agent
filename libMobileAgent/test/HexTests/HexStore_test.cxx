@@ -11,7 +11,6 @@
 #include <thread>
 #include <dirent.h>
 #include <sys/stat.h>
-#include <Analytics/AnalyticsController.hpp>
 #include <Hex/HexController.hpp>
 
 using ::testing::_;
@@ -34,16 +33,13 @@ public:
     Hex::HexPublisher* publisher;
     std::shared_ptr<Hex::HexStore> store;
     Hex::Report::ApplicationLicense applicationLicense;
-    std::shared_ptr<AnalyticsController> analyticsController;
     Hex::HexController hexController;
     const char* path = "";
     HexStoreTest() :
             publisher(new Hex::HexPublisher(".")),
             store(std::make_shared<Hex::HexStore>(".")),
             applicationLicense("AAABBB123"),
-            analyticsController(std::make_shared<AnalyticsController>(0, "")),
-            hexController(std::shared_ptr<AnalyticsController>(analyticsController),
-                          std::make_shared<Hex::Report::AppInfo>(&applicationLicense,fbs::Platform_iOS),
+            hexController(std::make_shared<Hex::Report::AppInfo>(&applicationLicense,fbs::Platform_iOS),
                           publisher,store,"1")
     {}
 
@@ -62,7 +58,7 @@ protected:
 
 
 TEST_F(HexStoreTest, testStoreLifeCycle) {
-    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception",
+    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception", {},
                                              std::vector<std::shared_ptr<Hex::Report::Thread>>());
 
     HexStoreTestChild store(".");
@@ -86,7 +82,7 @@ TEST_F(HexStoreTest, testStoreLifeCycle) {
 }
 
  TEST_F(HexStoreTest, testBadFolder) {
-    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception",
+    auto report = hexController.createReport(1, "the tea is too hot", "hot tea exception", {},
                                              std::vector<std::shared_ptr<Hex::Report::Thread>>());
     mkpath_np("./inaccessible",0000);
     HexStoreTestChild store("./inaccessible");
@@ -154,7 +150,7 @@ TEST_F(HexStoreTest, testBacklogCapEvictsOldest) {
     }
     ASSERT_EQ(countFilesWithExtension(dir, ext), 110u);
 
-    auto report = hexController.createReport(1, "msg", "name",
+    auto report = hexController.createReport(1, "msg", "name", {},
                                              std::vector<std::shared_ptr<Hex::Report::Thread>>());
     NewRelic::Hex::HexStore capped(dir.c_str());
     capped.store(report);

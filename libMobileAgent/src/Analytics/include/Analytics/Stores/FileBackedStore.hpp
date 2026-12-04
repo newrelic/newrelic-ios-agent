@@ -4,7 +4,6 @@
 #include <Analytics/CacheBackedStore.hpp>
 #include <Utilities/libLogger.hpp>
 #include <Utilities/WorkQueue.hpp>
-#include <Analytics/AnalyticEvent.hpp>
 #include <atomic>
 #include <chrono>
 #include <sstream>
