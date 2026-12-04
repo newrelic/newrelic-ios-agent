@@ -320,9 +320,12 @@ const NSString* kHexBackupStoreFolder = @"hexbkup/";
         _controller->submit(report);
     }
     else {
+        // The C++ controller no longer holds session attributes; pass them explicitly.
+        auto resultMap = [self getSessionAttributesResultMap];
         auto report = _controller->createReport(uint64_t([[[NSDate new] autorelease] timeIntervalSince1970] * 1000),
                                                 error.localizedDescription.UTF8String,
                                                 error.domain.UTF8String,
+                                                resultMap,
                                                 [self createThreadVector:callstack length:frames]
                                                 );
         
@@ -385,9 +388,12 @@ const NSString* kHexBackupStoreFolder = @"hexbkup/";
         _controller->submit(report);
     }
     else {
+        // The C++ controller no longer holds session attributes; pass them explicitly.
+        auto resultMap = [self getSessionAttributesResultMap];
         auto report = _controller->createReport(uint64_t([[[NSDate new] autorelease] timeIntervalSince1970] * 1000),
                                                 eReason.UTF8String,
                                                 eName.UTF8String,
+                                                resultMap,
                                                 [self createThreadVector:exception]);
 
 
@@ -504,9 +510,12 @@ static const int kNRMARecordErrorAgentFrames = 2;
         _controller->submit(report);
     }
     else {
+        // The C++ controller no longer holds session attributes; pass them explicitly.
+        auto resultMap = [self getSessionAttributesResultMap];
         auto report = _controller->createReport(uint64_t([[[NSDate new] autorelease] timeIntervalSince1970] * 1000),
                                                 eReason.UTF8String,
                                                 eName.UTF8String,
+                                                resultMap,
                                                 threadVector);
 
         report->setAttribute("timeSinceLoad", [[[NSDate new] autorelease] timeIntervalSinceDate:self.sessionStartDate]);

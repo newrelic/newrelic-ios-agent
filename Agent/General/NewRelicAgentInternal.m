@@ -14,7 +14,6 @@
 #import "NRMAReachability.h"
 #import "NRTimer.h"
 #import "NRMAURLSessionOverride.h"
-#import "NRMAJSON.h"
 #import "NRCustomMetrics+private.h"
 #import "NRMANSURLConnectionSupport.h"
 #import "NRMAHarvestController.h"
@@ -29,6 +28,7 @@
 #import "NRMAMethodProfiler.h"
 #import "NRMACPUVitals.h"
 #import "NRMAExceptionHandlerManager.h"
+#import "NRMACrashReportFileManager.h"
 #import "NRMAExceptionMetaDataStore.h"
 #import "NRMAInteractionHistoryObjCInterface.h"
 #import "NRMAExceptionDataCollectionWrapper.h"
@@ -41,6 +41,7 @@
 #import "NRMAAppUpgradeMetricGenerator.h"
 #import "NRMAAppInstallMetricGenerator.h"
 #import "NRMAAnalytics.h"
+#import "NRMASAM.h"
 #import "Constants.h"
 #import "NRMABool.h"
 #import "NRMAWKWebViewInstrumentation.h"
@@ -305,6 +306,8 @@ static NewRelicAgentInternal* _sharedInstance;
             }
             [self initialize];
             [self onSessionStart];
+            // After -onSessionStart, not before -- see its recovery comment.
+            [self startHarvestControllerIfNotBackground];
 
             if ([NRMAFlags shouldEnableCrashReporting]) {
                 NRMACrashReporterRecorder* crashReportRecorder = [[NRMACrashReporterRecorder alloc] init];
@@ -342,11 +345,11 @@ static NewRelicAgentInternal* _sharedInstance;
     // Update old files (no more files in the docs folder)
     [NRMAFileCleanup updateDocFileLocations];
 
-    NRMAExceptionHandlerStartupManager* exceptionHandlerStartupManager = [[NRMAExceptionHandlerStartupManager alloc] init];
+    // Must precede the last-session attribute fetch below and any NRMASAM.
+    [NRMASAM migrateLegacyAttributeFiles];
+    [NRMAAnalytics migrateLegacyAttributeStore];
 
-    // Last session's analytics must be fetched (asynchronously) before instrumentation
-    [exceptionHandlerStartupManager fetchLastSessionsAnalytics];
-    
+    NRMAExceptionHandlerStartupManager* exceptionHandlerStartupManager = [[NRMAExceptionHandlerStartupManager alloc] init];
 
     [self initializeInstrumentation];
 
@@ -362,6 +365,7 @@ static NewRelicAgentInternal* _sharedInstance;
     }
 
     [NRMAHarvestController initialize:self->_agentConfiguration];
+
     /*
      * NRMAMeasurements must be started before the
      * harvest controller Or else there is a chance the
@@ -390,15 +394,7 @@ static NewRelicAgentInternal* _sharedInstance;
      * initialization.
      */
     [NRMAMeasurements initializeMeasurements];
-#if TARGET_OS_WATCH
-    if([WKExtension sharedExtension].applicationState != WKApplicationStateBackground) {
-        [NRMAHarvestController start];
-    }
-#else
-    if ([UIApplication sharedApplication].applicationState != UIApplicationStateBackground) {
-        [NRMAHarvestController start];
-    }
-#endif
+    // +[NRMAHarvestController start] is called after -onSessionStart instead, not here.
 #if !TARGET_OS_TV && !TARGET_OS_WATCH
     // SESSION REPLAY INITIALIZATION
     if (@available(iOS 13.0, *)) {
@@ -412,6 +408,20 @@ static NewRelicAgentInternal* _sharedInstance;
     
     // END SESSION REPLAY INITIALIZATION
 
+#endif
+}
+
+// Starts the harvest timer/first execute cycle unless backgrounded. Split out of
+// -initialize so it can run after -onSessionStart's recovered-event staging.
+- (void) startHarvestControllerIfNotBackground {
+#if TARGET_OS_WATCH
+    if ([WKExtension sharedExtension].applicationState != WKApplicationStateBackground) {
+        [NRMAHarvestController start];
+    }
+#else
+    if ([UIApplication sharedApplication].applicationState != UIApplicationStateBackground) {
+        [NRMAHarvestController start];
+    }
 #endif
 }
 
@@ -606,6 +616,21 @@ static NSString* kNRMAAnalyticsInitializationLock = @"AnalyticsInitializationLoc
 
     // Initializing analytics take a while. Take care executing time sensitive code after this point the since initializeAnalytics method will delay its execution.
     [self initializeAnalytics];
+
+    [self.analyticsController setNRSessionAttribute:@"sessionId"
+                                              value:self->_agentConfiguration.sessionIdentifier];
+
+    // Write this session's manifest as early as possible -- right after analyticsController
+    // exists and sessionId/session attributes are set, and before anything below gets a chance
+    // to record an event under this session. Session attributes are persisted regardless of
+    // the event-persistence flag.
+    if (self->_agentConfiguration.sessionIdentifier.length > 0) {
+        int64_t sessionStartMs = (int64_t)([self.appSessionStartDate timeIntervalSince1970] * 1000.0);
+        [[NRSessionStore shared] writeSessionManifestWithSessionId:self->_agentConfiguration.sessionIdentifier
+                                                                  realAgentId:NRMA_getAgentId()
+                                                               sessionStartMs:sessionStartMs];
+    }
+
     NRMAReachability* r = [NewRelicInternalUtils reachability];
     NRMANetworkStatus status;
     @synchronized(r) {
@@ -646,8 +671,30 @@ static NSString* kNRMAAnalyticsInitializationLock = @"AnalyticsInitializationLoc
     }
 #endif
 
-    [self.analyticsController setNRSessionAttribute:@"sessionId"
-                                              value:self->_agentConfiguration.sessionIdentifier];
+    // Leave a pending crash's session untouched -- NRMACrashDataWriter claims it instead.
+    // NRMACrashReportFileManager isn't built for watchOS (no PLCrashReporter pipeline there).
+    NSString *pendingCrashSessionId = nil;
+#if !TARGET_OS_WATCH
+    if ([NRMAFlags shouldEnableCrashReporting]) {
+        pendingCrashSessionId = [NRMACrashReportFileManager pendingCrashSessionId];
+    }
+#endif
+
+    // Recover events persisted by a previous force-quit/crashed session and stage them
+    // for the next harvest. Runs here, not in -initialize, since every caller starts the
+    // harvester only *after* this method, guaranteeing staging lands before its first execute.
+    if ([NRMAFlags shouldEnableEventPersistence]) {
+        int64_t nowMs = (int64_t)([[NSDate date] timeIntervalSince1970] * 1000.0);
+        [[NREventPersistenceController shared] performRetentionSweepWithNowMs:nowMs];
+
+        // Recovered events are staged internally for upload,
+        // flushed from NRMAHarvester once this session's connect succeeds
+        [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:pendingCrashSessionId];
+    }
+
+    // After recovery has read the manifests it needs: drop finished sessions' leftovers. Session
+    // attributes are persisted regardless of the event flag, so this isn't flag-gated.
+    [[NREventPersistenceController shared] pruneFinishedSessionsExcludingSessionId:pendingCrashSessionId];
 
     // Attempt to upload crash report files (if any exist)
     if ([NRMAFlags shouldEnableCrashReporting]) {
@@ -937,11 +984,12 @@ static const NSString *kNRMA_APPLICATION_WILL_TERMINATE =
     [NRMAHarvestController initialize:self->_agentConfiguration];
 
     [NRMAMeasurements initializeMeasurements];
-    [NRMAHarvestController start];
 
     // Update session duration manager with new session start time for 4-hour session timeout
     [[NRMASessionDurationManager shared] updateSessionStartTime:self.appSessionStartDate];
     [self onSessionStart];
+    // After -onSessionStart, not before -- see its recovery comment above.
+    [NRMAHarvestController start];
 }
 
 - (void) startNewSessionForUserId:(NSString* _Nullable)userId {
@@ -1327,6 +1375,8 @@ void applicationDidEnterBackgroundCF(void) {
         // Clear stored Events and stored attributes.
         [NRMAAnalytics clearDuplicationStores];
         [[NewRelicAgentInternal sharedInstance].analyticsController clearLastSessionsAnalytics];
+        // Delete the persisted event cache too, or these events are uploaded on the next start.
+        [[NREventPersistenceController shared] purgeAll];
 
         // Clear measurementEngine
         [NRMAMeasurements drain];

@@ -74,9 +74,7 @@ namespace NewRelic {
 
         unsigned long long _session_start_time_ms;
         AttributeValidator _attributeValidator;
-        PersistentStore<std::string, BaseValue> &_attributeDuplicationStore;
         PersistentStore<std::string, BaseValue> _attributeStore;
-        PersistentStore<std::string, AnalyticEvent> &_eventsDuplicationStore;
         EventManager _eventManager;
         SessionAttributeManager _sessionAttributeManager;
 
@@ -103,9 +101,7 @@ namespace NewRelic {
         
         void newSessionWithStartTime(unsigned long long sessionStartTime_ms);
 
-        AnalyticsController(unsigned long long sessionStartTime_ms, const char *sharedPath,
-                            PersistentStore<std::string, AnalyticEvent> &eventDupStore,
-                            PersistentStore<std::string, BaseValue> &attributeDupStore);
+        AnalyticsController(unsigned long long sessionStartTime_ms, const char *sharedPath);
 
         double getCurrentSessionDuration_sec(unsigned long long current_time_ms) const; //throws std::logic_error
 
@@ -218,20 +214,12 @@ namespace NewRelic {
         bool addNRAttribute(std::shared_ptr <AttributeBase> attribute);
 
 
-        /*
-         *  these methods used to retrieve duplicated data used for appending to crash reports.
-         */
-
-        void clearEventsDuplicationStore();
-
-        void clearAttributesDuplicationStore();
-
         void resetEventTimestamp();
 
-        static std::shared_ptr <NRJSON::JsonArray> fetchDuplicatedEvents(
-                PersistentStore<std::string, AnalyticEvent> &eventStore,
-                bool shouldClearStore);
-
+        /*
+         *  fetchDuplicatedAttributes reads the legacy attribute dup store. Nothing writes it any
+         *  more; it only exists so the agent can import a pre-upgrade session at launch.
+         */
         static std::shared_ptr <NRJSON::JsonObject> fetchDuplicatedAttributes(
                 PersistentStore<std::string, BaseValue> &attributeStore,
                 bool shouldClearStore);

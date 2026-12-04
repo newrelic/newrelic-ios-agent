@@ -1,0 +1,289 @@
+//
+//  NREventPersistenceController.swift
+//  Agent
+//
+//  Copyright © 2026 New Relic. All rights reserved.
+//
+
+import Foundation
+@_implementationOnly import NewRelicPrivate
+
+/// Coordinates event persistence (`NRFileEventStore`): write, recovery, confirmation, and
+/// retention. Session attributes live in `NRSessionStore` and are persisted regardless of the
+/// event-persistence flag; this controller only reads them to attribute recovered events.
+@objcMembers
+public class NREventPersistenceController: NSObject {
+
+    @objc public static let shared = NREventPersistenceController()
+
+    /// Hard retention cap, in milliseconds -- 7 days.
+    static let defaultRetentionMs: Int64 = 7 * 24 * 60 * 60 * 1000
+
+    /// Hard count cap, oldest-evicted first.
+    static let defaultMaxEventCount: Int = 1000
+
+    private let eventStore: NRFileEventStore
+    private let sessionStore: NRSessionStore
+
+    // UUIDs staged for an outgoing harvest, dropped only once that harvest succeeds.
+    private var pendingConfirmationUUIDs: Set<String> = []
+    // Recovered events, bucketed by the realAgentId of the session they were recorded in
+    // (saved with its manifest) -- ingest resolves appVersion from data_token's
+    // server-side mapping only, ignoring JSON attributes and header overrides, so every
+    // bucket ships in its own upload stamped with that historical token. Keyed by
+    // eventUUID, not a plain array, so a record re-discovered by a later sweep (this is
+    // a process-wide singleton that outlives a harvester restart) overwrites its entry
+    // instead of duplicating it -- see the Hex in-flight-dedup fix for the same pattern.
+    private var pendingGroupedUploads: [UInt64: [String: [String: Any]]] = [:]
+    private let stateLock = NSLock()
+
+    public override convenience init() {
+        self.init(eventStore: NRFileEventStore(storePath: NewRelicInternalUtils.getStorePath()),
+                   sessionStore: NRSessionStore.shared)
+    }
+
+    /// Testable entry point -- lets tests inject stores rooted at a temp
+    /// directory instead of the real one.
+    init(eventStore: NRFileEventStore, sessionStore: NRSessionStore) {
+        self.eventStore = eventStore
+        self.sessionStore = sessionStore
+        super.init()
+    }
+
+    // MARK: - Write path
+
+    /// Persists a freshly-recorded event. No-ops when the feature flag is disabled.
+    @objc(recordEventWithEventUUID:eventType:timestampMs:attributes:sessionId:)
+    public func recordEvent(eventUUID: String,
+                             eventType: String,
+                             timestampMs: Int64,
+                             attributes: [String: Any],
+                             sessionId: String) {
+        guard NRMAFlags.shouldEnableEventPersistence() else { return }
+        let record = NREventRecord(eventUUID: eventUUID,
+                                    eventType: eventType,
+                                    name: attributes[kNRMA_Attrib_name] as? String,
+                                    timestamp: timestampMs,
+                                    attributes: attributes,
+                                    sessionId: sessionId)
+        eventStore.store(record)
+    }
+
+    /// Deletes one persisted event immediately. Called when an event is evicted from the
+    /// live buffer, so it isn't resurrected by a later recovery sweep.
+    @objc(discardPersistedEventWithEventUUID:)
+    public func discardPersistedEvent(eventUUID: String) {
+        guard NRMAFlags.shouldEnableEventPersistence() else { return }
+        eventStore.delete(eventUUIDs: [eventUUID])
+    }
+
+    // MARK: - Replay
+
+    /// Recovers every persisted event (resolving attributes via `resolveAttributes`) and
+    /// stages it for a dedicated per-realAgentId upload via `pendingGroupedRecoveryUploads()`.
+    /// `excludingSessionId` skips that session's events, left for the crash path to claim
+    /// instead. Always returns `[]` -- recovered events never ride the regular harvest
+    /// buffer; see `pendingGroupedUploads`'s doc comment for why.
+    @discardableResult
+    @objc(recoverPersistedEventsStagingForHarvestExcludingSessionId:)
+    public func recoverPersistedEventsStagingForHarvest(excludingSessionId: String? = nil) -> [[String: Any]] {
+        guard NRMAFlags.shouldEnableEventPersistence() else { return [] }
+        guard eventStore.hasPersistedRecords() else { return [] }
+
+        // This sweep can run again mid-process (foreground, startNewSessionForUserId:,
+        // 4-hour restart) while an earlier harvest still has one of these events
+        // in flight and marked pending. Skip those so they don't get staged twice.
+        // Safe: pendingConfirmationUUIDs is in-memory only, so a skipped record is
+        // still recoverable on the next launch.
+        stateLock.lock()
+        let inFlightUUIDs = pendingConfirmationUUIDs
+        stateLock.unlock()
+
+        let records = eventStore.fetchAll().filter { $0.sessionId != excludingSessionId && !inFlightUUIDs.contains($0.eventUUID) }
+        guard !records.isEmpty else { return [] }
+        NRLOG_AGENT_DEBUG("NREventPersistence: recovering \(records.count) persisted event(s) from a previous session")
+
+        var grouped: [UInt64: [String: [String: Any]]] = [:]
+        for record in records {
+            // Every event in a session shares that session's realAgentId, applied here from the
+            // ID saved with its manifest once connect succeeded -- events don't carry one, as
+            // they may have been recorded before the first connect.
+            let realAgentId = sessionStore.savedRealAgentId(forSessionId: record.sessionId)
+            guard realAgentId > 0 else { continue }
+
+            let sessionAttributes = resolveAttributes(for: record)
+
+            // Session attributes first, then the event's own fields on top -- otherwise
+            // a recovered custom event would ship as an empty shell.
+            var json = sessionAttributes
+            for (key, value) in record.attributes {
+                json[key] = value
+            }
+            // Re-assert in case record.attributes was corrupt/stale.
+            json[kNRMA_RA_timestamp] = record.timestamp
+            json[kNRMA_RA_eventType] = record.eventType
+            json[kNRMA_RA_sessionId] = record.sessionId
+
+            grouped[realAgentId, default: [:]][record.eventUUID] = json
+        }
+
+        stateLock.lock()
+        for (realAgentId, entries) in grouped {
+            // Merge, not append -- see pendingGroupedUploads's doc comment.
+            pendingGroupedUploads[realAgentId, default: [:]].merge(entries) { _, new in new }
+        }
+        stateLock.unlock()
+
+        return []
+    }
+
+    /// Hands back every recovered bucket, grouped by originating realAgentId, for a
+    /// dedicated per-token upload -- clears internal state on read. Callers confirm each
+    /// bucket via `confirmGroupedRecoveryUploadSucceeded(eventUUIDs:)`; an unconfirmed
+    /// bucket stays persisted and is picked up again by the next sweep.
+    @objc public func pendingGroupedRecoveryUploads() -> [[String: Any]] {
+        stateLock.lock()
+        let grouped = pendingGroupedUploads
+        pendingGroupedUploads.removeAll()
+        stateLock.unlock()
+        return grouped.map { realAgentId, entries in
+            [
+                "realAgentId": NSNumber(value: realAgentId),
+                "eventUUIDs": Array(entries.keys),
+                "events": Array(entries.values)
+            ]
+        }
+    }
+
+    /// Deletes the persisted copies of a grouped bucket once its dedicated upload is
+    /// confirmed successful. Independent of `confirmLastRecoveryHarvestSucceeded` since a
+    /// grouped bucket's upload can succeed or fail independently of the regular harvest.
+    @objc(confirmGroupedRecoveryUploadSucceededWithEventUUIDs:)
+    public func confirmGroupedRecoveryUploadSucceeded(eventUUIDs: [String]) {
+        guard !eventUUIDs.isEmpty else { return }
+        eventStore.delete(eventUUIDs: eventUUIDs)
+    }
+
+    /// Manifest found -> its sessionAttributes. Missing/corrupt -> empty (graceful
+    /// degradation; the record's own fields still ship, never dropped).
+    private func resolveAttributes(for record: NREventRecord) -> [String: Any] {
+        guard let attributes = sessionStore.attributes(forSessionId: record.sessionId) else {
+            NRMASupportMetricHelper.enqueueEventPersistenceManifestMissingMetric()
+            return [:]
+        }
+        NRMASupportMetricHelper.enqueueEventPersistenceReattributedMetric()
+        return attributes
+    }
+
+    // MARK: - Crash path
+
+    /// Resolves a crash's true session's attributes from its manifest. Independent of the
+    /// event-persistence flag (attributes are always persisted); the support metrics are only
+    /// emitted when it's on. Returns nil if no manifest is found.
+    @objc(reattributeCrashAttributesForSessionId:)
+    public func reattributeCrashAttributes(forSessionId crashSessionId: String) -> [String: Any]? {
+        let eventPersistenceOn = NRMAFlags.shouldEnableEventPersistence()
+        guard let attributes = sessionStore.attributes(forSessionId: crashSessionId) else {
+            if eventPersistenceOn { NRMASupportMetricHelper.enqueueEventPersistenceManifestMissingMetric() }
+            return nil
+        }
+        if eventPersistenceOn { NRMASupportMetricHelper.enqueueEventPersistenceReattributedMetric() }
+        return attributes
+    }
+
+    /// Fetches and deletes every persisted event for `sessionId`, for attaching to a crash report.
+    /// The fetch and delete are one atomic step in the store, so concurrent claims never return
+    /// the same event twice.
+    @discardableResult
+    @objc(claimPersistedEventsForCrashSessionId:)
+    public func claimPersistedEvents(forCrashSessionId sessionId: String) -> [[String: Any]] {
+        guard NRMAFlags.shouldEnableEventPersistence() else { return [] }
+        let records = eventStore.claim { $0.sessionId == sessionId }
+        guard !records.isEmpty else { return [] }
+
+        var payloads: [[String: Any]] = []
+        for record in records {
+            var json = resolveAttributes(for: record)
+            for (key, value) in record.attributes {
+                json[key] = value
+            }
+            json[kNRMA_RA_timestamp] = record.timestamp
+            json[kNRMA_RA_eventType] = record.eventType
+            json[kNRMA_RA_sessionId] = record.sessionId
+            payloads.append(json)
+        }
+        return payloads
+    }
+
+    // MARK: - Pending confirmation (fresh events pulled for a harvest attempt)
+
+    /// Called when freshly-recorded (not recovered) events are pulled from the live buffer
+    /// for an ordinary harvest attempt, so their persisted copies get cleaned up on success
+    /// too -- otherwise they'd be wrongly recovered and re-sent on a later relaunch.
+    @objc(markEventsPendingConfirmationWithEventUUIDs:)
+    public func markEventsPendingConfirmation(eventUUIDs: [String]) {
+        guard !eventUUIDs.isEmpty else { return }
+        stateLock.lock()
+        pendingConfirmationUUIDs.formUnion(eventUUIDs)
+        stateLock.unlock()
+    }
+
+    // MARK: - Confirmation
+
+    /// Call once the harvest carrying the staged events is confirmed *successful*, not
+    /// merely attempted -- a failed or interrupted harvest (including the one at app
+    /// termination) must never call this, so its events stay on disk for the next launch.
+    ///
+    /// Deletes every staged UUID, with no per-harvest identity. That relies on harvests being
+    /// serialized (`NRMAHarvester.execute` holds `@synchronized(self)` from payload build to
+    /// confirm); overlapping harvests would need per-harvest batches.
+    public func confirmLastRecoveryHarvestSucceeded() {
+        stateLock.lock()
+        let uuids = pendingConfirmationUUIDs
+        pendingConfirmationUUIDs.removeAll()
+        stateLock.unlock()
+        eventStore.delete(eventUUIDs: Array(uuids))
+    }
+
+    // MARK: - Purge
+
+    /// Deletes the whole event cache -- every session's events and manifest -- and forgets
+    /// anything staged or in flight. For `shutdown`, so nothing from before it is uploaded on a
+    /// later start.
+    @objc public func purgeAll() {
+        stateLock.lock()
+        pendingConfirmationUUIDs.removeAll()
+        pendingGroupedUploads.removeAll()
+        stateLock.unlock()
+        sessionStore.discardLiveSession()
+        eventStore.deleteAll()
+    }
+
+    // MARK: - Retention
+
+    /// 7-day age cap plus count cap on events (when the flag is on) and on session manifests
+    /// (always -- they're persisted regardless of the flag). Manifests of sessions that still
+    /// have persisted events are kept.
+    @objc(performRetentionSweepWithNowMs:)
+    public func performRetentionSweep(nowMs: Int64) {
+        var sessionsWithEvents = Set<String>()
+        if NRMAFlags.shouldEnableEventPersistence() {
+            eventStore.evictRecords(olderThanMs: NREventPersistenceController.defaultRetentionMs,
+                                     nowMs: nowMs,
+                                     maxCount: NREventPersistenceController.defaultMaxEventCount)
+            sessionsWithEvents = eventStore.sessionIdsWithEvents()
+        }
+        sessionStore.evictManifests(nowMs: nowMs, protectedSessionIds: sessionsWithEvents)
+    }
+
+    /// Launch cleanup: removes the manifest (and so the session directory) of every finished
+    /// session that has no persisted events left. Keeps the live session, `excludingSessionId`
+    /// (a pending crash, whose report still needs its manifest) and any session that still has
+    /// events. Independent of the event-persistence flag -- manifests exist regardless of it.
+    @objc(pruneFinishedSessionsExcludingSessionId:)
+    public func pruneFinishedSessions(excludingSessionId: String?) {
+        var protected = eventStore.sessionIdsWithEvents()
+        if let excludingSessionId { protected.insert(excludingSessionId) }
+        sessionStore.removeFinishedManifests(protectedSessionIds: protected)
+    }
+}

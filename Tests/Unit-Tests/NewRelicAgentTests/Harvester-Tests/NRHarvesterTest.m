@@ -15,6 +15,8 @@
 #import "NewRelicAgent+Development.h"
 #import "NRMAHarvestController.h"
 #import "NRMAAppToken.h"
+#import "NRMAFlags.h"
+#import <NewRelic/NewRelic-Swift.h>
 #import "NRMAExceptionMetaDataStore.h"
 #import "Constants.h"
 #import "NewRelicAgentInternal.h"
@@ -1354,6 +1356,94 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
 
     [mockHarvester stopMocking];
     [mockConnection stopMocking];
+}
+
+#pragma mark - Offline storage / event persistence confirmation
+
+// Regression guard: when a harvest fails with a network-connectivity error and its data gets
+// persisted to NRMAOfflineStorage instead of sent, the events it was carrying are now durable
+// inside that offline payload -- NREventPersistenceController must confirm (delete) them too,
+// or they'd also get resent via a future recovery sweep once the offline payload itself
+// eventually uploads successfully.
+- (void) testOfflinePersistedHarvestConfirmsPendingEvents {
+    [NRMAFlags enableFeatures:NRFeatureFlag_EventPersistence];
+    [NRMAFlags enableFeatures:NRFeatureFlag_OfflineStorage];
+
+    // Recovery takes the realAgentId from the session's manifest, not from the event.
+    [[NRSessionStore shared] writeSessionManifestWithSessionId:@"offline-persist-confirm-test-session"
+                                                   realAgentId:7
+                                                sessionStartMs:0];
+    [self addTeardownBlock:^{
+        [[NRSessionStore shared] resetLiveStateForTesting];
+        [[NRSessionStore shared] deleteAllManifestsForTesting];
+    }];
+
+    [[NREventPersistenceController shared] recordEventWithEventUUID:@"offline-persist-confirm-uuid"
+                                                            eventType:@"OfflinePersistConfirmSentinel"
+                                                          timestampMs:1000
+                                                           attributes:@{}
+                                                            sessionId:@"offline-persist-confirm-test-session"];
+
+    // Checks whether the sentinel is still on disk, via the same recovery sweep
+    // production uses. Recovered events are staged internally, not returned directly --
+    // read them back via -pendingGroupedRecoveryUploads (draining is in-memory only,
+    // so re-sweeping always reflects current disk state).
+    BOOL (^containsSentinel)(void) = ^BOOL{
+        [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:nil];
+        for (NSDictionary *bucket in [[NREventPersistenceController shared] pendingGroupedRecoveryUploads]) {
+            for (NSDictionary *candidate in bucket[@"events"]) {
+                if ([candidate[@"eventType"] isEqualToString:@"OfflinePersistConfirmSentinel"]) {
+                    return YES;
+                }
+            }
+        }
+        return NO;
+    };
+
+    // The write lands on NREventPersistenceController's own queue, asynchronously
+    // relative to -recordEvent: -- poll until it's actually on disk.
+    NSDate *stagedDeadline = [NSDate dateWithTimeIntervalSinceNow:5];
+    BOOL staged = NO;
+    while ([stagedDeadline timeIntervalSinceNow] > 0) {
+        staged = containsSentinel();
+        if (staged) { break; }
+        [NSThread sleepForTimeInterval:0.05];
+    }
+    XCTAssertTrue(staged, @"the event must be persisted to disk before the harvest attempt");
+
+    // Simulates the live harvest path pulling this event off the buffer and marking it
+    // pending confirmation (NRMAEventManager -getEventJSONStringWithError:clearEvents:),
+    // which is what actually happens just before a real harvest attempt sends it.
+    [[NREventPersistenceController shared] markEventsPendingConfirmationWithEventUUIDs:@[@"offline-persist-confirm-uuid"]];
+
+    id mockHarvester = [OCMockObject partialMockForObject:harvester];
+    id mockConnection = [OCMockObject partialMockForObject:[mockHarvester connection]];
+    [[[mockHarvester stub] andReturn:[NRMAHarvesterConfiguration new]] harvesterConfiguration];
+
+    [[[mockConnection stub] andDo:^(NSInvocation *invocation) {
+        @throw [NSException exceptionWithName:@"" reason:@"" userInfo:nil];
+    }] sendConnect];
+
+    NRMAHarvestResponse* response = [[NRMAHarvestResponse alloc] init];
+    response.error = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil];
+    [[[mockConnection stub] andReturn:response] sendData:OCMOCK_ANY];
+
+    [mockHarvester connected];
+
+    NSDate *confirmDeadline = [NSDate dateWithTimeIntervalSinceNow:5];
+    BOOL stillStaged = YES;
+    while ([confirmDeadline timeIntervalSinceNow] > 0) {
+        stillStaged = containsSentinel();
+        if (!stillStaged) { break; }
+        [NSThread sleepForTimeInterval:0.05];
+    }
+    XCTAssertFalse(stillStaged,
+                   @"once the harvest's events are durably stored in offline storage, NREventPersistenceController must confirm (delete) them too, or they'd be double-sent");
+
+    [mockHarvester stopMocking];
+    [mockConnection stopMocking];
+    [NRMAFlags disableFeatures:NRFeatureFlag_OfflineStorage];
+    [NRMAFlags disableFeatures:NRFeatureFlag_EventPersistence];
 }
 
 #if !TARGET_OS_TV && !TARGET_OS_WATCH
