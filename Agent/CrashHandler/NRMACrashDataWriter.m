@@ -16,6 +16,7 @@
 #import "NRMAExceptionhandlerConstants.h"
 #import "Constants.h"
 #import "NRMATimestampContainer.h"
+#import "NRMAViewContext.h"
 
 #define kNRMASYSOS_iOS              @"iOS Device"
 #define kNRMASYSOS_OSX              @"OSX"
@@ -168,6 +169,24 @@
 
     if (mutableAttributes[kNRMA_RA_sessionDuration] == nil && [sessionStartTime toSeconds] >= 0) {
         mutableAttributes[kNRMA_RA_sessionDuration] = @([crashTime toSeconds] - [sessionStartTime toSeconds]);
+    }
+
+    // Mobile Views, only for the session that crashed: the view it was on, and the visits it left
+    // open, which end at the crash. The crashed process's view state survives only in the file every
+    // transition writes through to. Crash time is whole seconds, so timeVisibleMs runs up to 1 s long.
+    if (mutableAttributes != nil) {
+        NSDictionary *lastKnownView = [NRMAViewContext persistedReferrerAttributes];
+        if (lastKnownView.count > 0) {
+            NRLOG_AGENT_DEBUG(@"Decorating crash with last known view");
+            [mutableAttributes addEntriesFromDictionary:lastKnownView];
+        }
+        NSArray *crashedVisits = [NRMAViewContext crashedVisitEventsEndingAt:[crashTime toSeconds] * 1000.0
+                                                              sessionStartMs:[sessionStartTime toSeconds] * 1000.0
+                                                           excludingEventsIn:events];
+        if (crashedVisits.count > 0) {
+            NRLOG_AGENT_DEBUG(@"Ending %lu view visits open at the crash", (unsigned long)crashedVisits.count);
+            events = [(events ?: @[]) arrayByAddingObjectsFromArray:crashedVisits];
+        }
     }
     NRMACrashReport* nrmaReport = [[NRMACrashReport alloc] initWithUUID:(NSString*)CFBridgingRelease(CFUUIDCreateString(NULL, report.uuidRef))
                                                         buildIdentifier:buildIdentifier

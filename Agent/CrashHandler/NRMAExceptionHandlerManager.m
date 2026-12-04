@@ -27,6 +27,7 @@
 #import "NRMAMetric.h"
 #import "NRMACrashReporterRecorder.h"
 #import "Constants.h"
+#import "NRMAViewContext.h"
 
 @interface NRMAExceptionHandlerManager  ()
 #if !TARGET_OS_WATCH
@@ -139,6 +140,12 @@ static const NSString* NRMAManagerAccessorLock = @"managerLock";
                 [self clearSessionReplayFrames];
             }
         }
+
+        // Always start this session with no leftover view state, whether or not it was just
+        // consumed above -- a stale file from a session that exited cleanly must never be
+        // attributed to a crash several sessions later.
+        [NRMAViewContext clearPersistedReferrerAttributes];
+
         self.handler = [[NRMAUncaughtExceptionHandler alloc] initWithCrashReporter:_crashReporter];
 #endif
     }

@@ -29,6 +29,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 #endif
 
         NewRelic.addHTTPHeaderTracking(for: ["Test"])
+        
+        // FEATURE FLAG ENABLEMENT
         NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_SwiftAsyncURLSessionSupport,
                                  NRMAFeatureFlags.NRFeatureFlag_NewEventSystem,
                                  NRMAFeatureFlags.NRFeatureFlag_OfflineStorage])
@@ -102,6 +104,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
         runCoreDataCrashReproIfRequested()
         runHexOOMReproIfRequested()
+        runMobileViewBackgroundScenarioIfRequested()
 
         return true
     }

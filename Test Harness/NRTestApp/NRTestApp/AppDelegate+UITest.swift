@@ -8,6 +8,7 @@
 import Foundation
 import CoreData
 import NewRelic
+import UIKit
 
 extension AppDelegate {
     func clearConnectUserDefaults() {
@@ -116,6 +117,67 @@ extension AppDelegate {
             }
             NSLog("[NRTestApp] HexOOMRepro: DONE — survived \(iterations) recordError calls")
             for p in ballast { free(p) }
+        }
+    }
+
+    // Headless driver for NR-638111: what currentView / previousView background events and a crash in
+    // the background are decorated with. No Pepper, because Pepper's own signal handler replaces
+    // PLCrashReporter's and the crash would never reach New Relic:
+    //
+    //   xcrun simctl launch <sim> com.newrelic.NRApp.bitcode -MobileViewBackgroundScenario pageSheet
+    //
+    //   pageSheet: push Modals (UIKit), then present a .pageSheet over it -- two screens open at once.
+    //   manual:    setCurrentView("Cart"), then setCurrentView("Checkout").
+    //
+    // Either way, a GET to https://api.nasa.gov/planetary/bg-probe is made when the app enters the background,
+    // so a MobileRequest recorded in the background can be checked too. Driven by the experiment in
+    // NR-638111; logs "MVBG ready" once the scenario is on screen.
+    func runMobileViewBackgroundScenarioIfRequested() {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-MobileViewBackgroundScenario"), i + 1 < args.count else { return }
+        let scenario = args[i + 1]
+
+        // -MobileViewBackgroundReporting (read in AppDelegate, before NewRelic.start) turns on
+        // BackgroundReporting; without it the agent shuts down on background and records nothing there.
+
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification,
+                                               object: nil, queue: .main) { _ in
+            var task = UIBackgroundTaskIdentifier.invalid
+            task = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(task) }
+            // After the agent's own didEnterBackground handler, which closes the open visits.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                URLSession.shared.dataTask(with: URL(string: "https://api.nasa.gov/planetary/bg-probe")!) { _, _, _ in
+                    NSLog("[NRTestApp] MVBG background request done")
+                    UIApplication.shared.endBackgroundTask(task)
+                }.resume()
+            }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            let nav = UIApplication.shared.connectedScenes
+                .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+                .compactMap { $0 as? UINavigationController ?? $0.navigationController }
+                .first
+            switch scenario {
+            case "pageSheet":
+                guard let nav else { NSLog("[NRTestApp] MVBG no navigation controller"); return }
+                let modals = ViewControllerProvider.mobileViewModalsViewController
+                nav.pushViewController(modals, animated: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    let sheet = MobileViewPresentedModalViewController(styleName: "pageSheet")
+                    sheet.modalPresentationStyle = .pageSheet
+                    modals.present(sheet, animated: false)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { NSLog("[NRTestApp] MVBG ready") }
+                }
+            case "manual":
+                NewRelic.setCurrentView("Cart", viewClass: "Cart", uiFramework: "Manual", attributes: nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    NewRelic.setCurrentView("Checkout", viewClass: "Checkout", uiFramework: "Manual", attributes: nil)
+                    NSLog("[NRTestApp] MVBG ready")
+                }
+            default:
+                NSLog("[NRTestApp] MVBG unknown scenario \(scenario)")
+            }
         }
     }
 }
