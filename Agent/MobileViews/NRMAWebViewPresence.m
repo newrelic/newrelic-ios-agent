@@ -220,6 +220,16 @@ static void NRMA_WebView_didMoveToWindow(UIView *self, SEL _cmd) {
     [presence addMeasurement:NRMA_MeasureWebViews(controller)];
 }
 
++ (NRMAWebViewPresence *)presenceSoFarForController:(UIViewController *)controller {
+    NRMAWebViewPresence *presence = controller
+        ? objc_getAssociatedObject(controller, &kNRWebViewPresenceKey)
+        : nil;
+    NRMAWebViewPresence *snapshot = [NRMAWebViewPresence new];
+    snapshot.containsWebView = presence.containsWebView;
+    snapshot.largestCoverage = presence.largestCoverage;
+    return snapshot;
+}
+
 + (NRMAWebViewPresence *)endVisitForController:(UIViewController *)controller {
     NRMAWebViewPresence *presence = controller
         ? objc_getAssociatedObject(controller, &kNRWebViewPresenceKey)

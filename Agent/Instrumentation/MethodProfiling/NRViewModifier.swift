@@ -270,6 +270,24 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
         NRMAViewTiming.sharedInstance().recordInitialDisplayForCurrentView()
 
         beginWebViewTracking()
+        noteOpenVisit()
+    }
+
+    /// Hands the shared context the event this visit would send if it ended now, so a crash before it
+    /// ends still reports it. Web content seen so far: a web view added later is not reflected.
+    private func noteOpenVisit() {
+        guard let viewName = viewName, let appeared = appearTime, let id = instanceId else { return }
+        let attributes = MobileViewRecord(viewName: viewName,
+                                          viewClass: viewClass ?? viewName,
+                                          instanceId: id,
+                                          framework: .swiftUI,
+                                          referrer: .explicit(name: referrerName,
+                                                              instanceId: referrerInstanceId),
+                                          load: loadOutcome,
+                                          timeVisibleMs: nil,
+                                          composition: webViewsSoFar(),
+                                          custom: customAttributes).attributes()
+        NRMAViewContext.sharedInstance().noteOpenVisit(id, appearTime: appeared, eventAttributes: attributes)
     }
 
     /// Ends the current visit and records its one event.
@@ -352,6 +370,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
             appearTime: startTime,
             loadStartTime: nil,
             platform: "SwiftUI")
+        noteOpenVisit()
     }
 
     /// Starts sampling the host's view tree for this visit, once both the visit and the host exist --
@@ -373,6 +392,18 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
     /// isTopLevelView is reported but does not keep an embedded host out of the shared view context, as
     /// it does for UIKit: a modifier with a declared name opens its visit at onAppear, usually before
     /// its host has been found.
+    /// What this visit has shown so far, without ending it.
+    private func webViewsSoFar() -> NRViewComposition {
+#if os(watchOS)
+        return NRViewComposition(containsWebView: false, isFullScreenWebView: false, isTopLevelView: true)
+#else
+        let presence = host.tracksWebViews ? NRMAWebViewPresence.presenceSoFar(for: host.controller) : nil
+        return NRViewComposition(containsWebView: presence?.containsWebView ?? false,
+                                 isFullScreenWebView: presence?.isFullScreenWebView ?? false,
+                                 isTopLevelView: host.isTopLevel)
+#endif
+    }
+
     private func endWebViewTracking() -> NRViewComposition {
 #if os(watchOS)
         return NRViewComposition(containsWebView: false, isFullScreenWebView: false, isTopLevelView: true)

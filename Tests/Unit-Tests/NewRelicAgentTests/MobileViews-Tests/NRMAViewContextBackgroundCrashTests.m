@@ -411,6 +411,280 @@ static void NRMABgInstall(IMP *imps) {
     [self assertSwiftUISheetBackgroundClosingSheetFirst:NO];
 }
 
+#pragma mark - Crash in the foreground
+
+// +persistedReferrerAttributes is what the next launch's MobileCrash carries, read at the instant the
+// process died.
+
+- (void)testForegroundCrashOnPushedScreen {
+    UIViewController *list = [self appear:[NRMABgListScreen class]];
+    [self cover:list];
+    [self appear:[NRMABgDetailScreen class]];
+
+    NSDictionary *crash = [NRMAViewContext persistedReferrerAttributes];
+    XCTAssertEqualObjects(crash, [self live]);
+    XCTAssertEqualObjects(crash[@"currentView"], @"NRMABgDetailScreen");
+    XCTAssertEqualObjects(crash[@"previousView"], @"NRMABgListScreen");
+}
+
+- (void)testForegroundCrashWithSheetUp {
+    [self appear:[NRMABgDetailScreen class]];
+    [self appear:[NRMABgSheetScreen class]];
+
+    NSDictionary *crash = [NRMAViewContext persistedReferrerAttributes];
+    XCTAssertEqualObjects(crash[@"currentView"], @"NRMABgSheetScreen");
+    XCTAssertEqualObjects(crash[@"previousView"], @"NRMABgDetailScreen");
+}
+
+// A page sheet's presenter gets no viewDidAppear: when the sheet goes; the context resurfaces it on
+// the next main-queue turn.
+- (void)testForegroundCrashAfterSheetDismissed {
+    NRMAViewContext *context = [NRMABackgroundRecordingViewContext new];
+    CFAbsoluteTime now = [NRMAViewContext monotonicNow];
+    [context transitionToView:@"Detail" instanceId:@"ID-D" appearTime:now platform:@"UIKit"];
+    [context transitionToView:@"Sheet" instanceId:@"ID-S" appearTime:now platform:@"UIKit"];
+
+    [context viewDidDisappearNamed:@"Sheet" instanceId:@"ID-S" departure:NRMAViewDepartureLeaving];
+    NSDictionary *sameTurn = [NRMAViewContext persistedReferrerAttributes];
+    [self drainMainQueue];
+    NSDictionary *crash = [NRMAViewContext persistedReferrerAttributes];
+
+    XCTAssertEqualObjects(sameTurn[@"currentView"], @"Sheet", @"a crash in the dismissal's own turn");
+    XCTAssertEqualObjects(crash[@"currentView"], @"Detail");
+    XCTAssertEqualObjects(crash[@"currentViewInstanceId"], @"ID-D");
+    XCTAssertEqualObjects(crash[@"previousView"], @"Sheet");
+}
+
+- (void)testForegroundCrashAfterPop {
+    NRMAViewContext *context = [NRMABackgroundRecordingViewContext new];
+    CFAbsoluteTime now = [NRMAViewContext monotonicNow];
+    [context transitionToView:@"List" instanceId:@"ID-L" appearTime:now platform:@"UIKit"];
+    [context viewDidDisappearNamed:@"List" instanceId:@"ID-L" departure:NRMAViewDepartureCovered];
+    [context transitionToView:@"Detail" instanceId:@"ID-D" appearTime:now platform:@"UIKit"];
+
+    [context viewDidDisappearNamed:@"Detail" instanceId:@"ID-D" departure:NRMAViewDepartureLeaving];
+    [context transitionToView:@"List" instanceId:@"ID-L2" appearTime:now platform:@"UIKit"];
+    [self drainMainQueue];
+
+    NSDictionary *crash = [NRMAViewContext persistedReferrerAttributes];
+    XCTAssertEqualObjects(crash[@"currentView"], @"List");
+    XCTAssertEqualObjects(crash[@"currentViewInstanceId"], @"ID-L2");
+    XCTAssertEqualObjects(crash[@"previousView"], @"Detail");
+    XCTAssertEqualObjects(crash[@"previousViewInstanceId"], @"ID-D");
+}
+
+// A transition happens at viewDidAppear:, so a screen that dies while it is being built is not yet
+// the current view.
+- (void)testCrashWhileNextScreenLoadsNamesTheScreenBeforeIt {
+    [self appear:[NRMABgListScreen class]];
+    UIViewController *detail = [NRMABgDetailScreen new];
+    [detail loadViewIfNeeded];
+
+    XCTAssertEqualObjects([NRMAViewContext persistedReferrerAttributes][@"currentView"], @"NRMABgListScreen");
+}
+
+- (void)testForegroundCrashOnManualView {
+    NRMAViewContext *context = [NRMABackgroundRecordingViewContext new];
+    [context setCurrentManualView:@"Cart" viewClass:nil uiFramework:nil attributes:nil];
+    [context setCurrentManualView:@"Checkout" viewClass:nil uiFramework:nil attributes:nil];
+
+    NSDictionary *crash = [NRMAViewContext persistedReferrerAttributes];
+    XCTAssertEqualObjects(crash, [context referrerAttributes]);
+    XCTAssertEqualObjects(crash[@"currentView"], @"Checkout");
+    XCTAssertEqualObjects(crash[@"previousView"], @"Cart");
+}
+
+- (void)testForegroundCrashOnAutomaticScreenAfterManualView {
+    NRMAViewContext *context = [NRMABackgroundRecordingViewContext new];
+    [context setCurrentManualView:@"Checkout" viewClass:nil uiFramework:nil attributes:nil];
+    [context transitionToView:@"Home" instanceId:@"ID-HOME" appearTime:[NRMAViewContext monotonicNow] platform:@"UIKit"];
+
+    NSDictionary *crash = [NRMAViewContext persistedReferrerAttributes];
+    XCTAssertEqualObjects(crash[@"currentView"], @"Home");
+    XCTAssertEqualObjects(crash[@"previousView"], @"Checkout");
+}
+
+#pragma mark - Crash after returning to the foreground
+
+- (void)testCrashAfterForegroundCarriesTheReopenedVisit {
+    [self appear:[NRMABgDetailScreen class]];
+    NSString *closedVisit = [self live][@"currentViewInstanceId"];
+
+    [self simulateDidEnterBackground];
+    [self simulateWillEnterForeground];
+
+    NSDictionary *crash = [NRMAViewContext persistedReferrerAttributes];
+    XCTAssertEqualObjects(crash, [self live]);
+    XCTAssertNotEqualObjects(crash[@"currentViewInstanceId"], closedVisit);
+}
+
+- (void)testCrashAfterForegroundWithSheetReportsTheSheet {
+    [self appear:[NRMABgDetailScreen class]];
+    [self appear:[NRMABgSheetScreen class]];
+
+    [self simulateDidEnterBackground];
+    [self simulateWillEnterForeground];
+
+    NSDictionary *crash = [NRMAViewContext persistedReferrerAttributes];
+    XCTAssertEqualObjects(crash[@"currentView"], @"NRMABgSheetScreen", @"%@", crash);
+    XCTAssertEqualObjects(crash[@"previousView"], @"NRMABgDetailScreen", @"%@", crash);
+}
+
+// Foreground re-opens nothing for a manual view: it is current again only when the app next calls
+// setCurrentView:.
+- (void)testManualCrashAfterForegroundReportsTheManualView {
+    NRMAViewContext *context = [NRMABackgroundRecordingViewContext new];
+    [context setCurrentManualView:@"Cart" viewClass:nil uiFramework:nil attributes:nil];
+    [context setCurrentManualView:@"Checkout" viewClass:nil uiFramework:nil attributes:nil];
+
+    [context flushCurrentManualViewOnBackground];
+    [self simulateWillEnterForeground];
+
+    NSDictionary *crash = [NRMAViewContext persistedReferrerAttributes];
+    XCTAssertEqualObjects(crash[@"currentView"], @"Checkout", @"%@", crash);
+    XCTAssertEqualObjects(crash[@"previousView"], @"Cart", @"%@", crash);
+}
+
+#pragma mark - The crashed visit's MobileView, sent with the crash on next launch
+
+// What NRMACrashDataWriter appends to the crash's events, for a crash `afterMs` from now.
+- (NSArray<NSDictionary *> *)crashedVisitsAfter:(double)afterMs events:(NSArray *)events {
+    double crashMs = [[NSDate date] timeIntervalSince1970] * 1000.0 + afterMs;
+    return [NRMAViewContext crashedVisitEventsEndingAt:crashMs sessionStartMs:crashMs - 60000 excludingEventsIn:events];
+}
+
+- (NSArray<NSDictionary *> *)crashedVisitsAfter:(double)afterMs {
+    return [self crashedVisitsAfter:afterMs events:nil];
+}
+
+- (void)testCrashedUIKitVisitIsSentAndJoinsTheCrash {
+    UIViewController *list = [self appear:[NRMABgListScreen class]];
+    [self cover:list];
+    [self appear:[NRMABgDetailScreen class]];
+    NSDictionary *crash = [NRMAViewContext persistedReferrerAttributes];
+
+    NSArray<NSDictionary *> *visits = [self crashedVisitsAfter:1500];
+
+    XCTAssertEqual(visits.count, 1u, @"%@", visits);
+    NSDictionary *visit = visits.firstObject;
+    XCTAssertEqualObjects(visit[@"eventType"], @"MobileView");
+    XCTAssertEqualObjects(visit[@"viewName"], @"NRMABgDetailScreen");
+    XCTAssertEqualObjects(visit[@"viewInstanceId"], crash[@"currentViewInstanceId"]);
+    XCTAssertEqualObjects(visit[@"previousView"], @"NRMABgListScreen");
+    XCTAssertEqualObjects(visit[@"previousViewInstanceId"], crash[@"previousViewInstanceId"]);
+    XCTAssertEqualObjects(visit[@"uiFramework"], @"UIKit");
+    XCTAssertEqualObjects(visit[@"isTopLevelView"], @YES);
+    XCTAssertNotNil(visit[@"loadTimeMs"]);
+    XCTAssertEqualWithAccuracy([visit[@"timeVisibleMs"] doubleValue], 1500, 100);
+    XCTAssertEqualWithAccuracy([visit[@"timeSinceLoad"] doubleValue], 60, 0.01);
+}
+
+- (void)testCrashWithSheetUpSendsBothOpenVisits {
+    [self appear:[NRMABgDetailScreen class]];
+    [self appear:[NRMABgSheetScreen class]];
+    NSDictionary *crash = [NRMAViewContext persistedReferrerAttributes];
+
+    NSArray<NSDictionary *> *visits = [self crashedVisitsAfter:500];
+
+    XCTAssertEqualObjects([visits valueForKey:@"viewName"], (@[ @"NRMABgDetailScreen", @"NRMABgSheetScreen" ]));
+    XCTAssertEqualObjects(visits.lastObject[@"viewInstanceId"], crash[@"currentViewInstanceId"]);
+    XCTAssertEqualObjects(visits.firstObject[@"viewInstanceId"], crash[@"previousViewInstanceId"]);
+}
+
+- (void)testVisitThatEndedBeforeTheCrashIsNotSentAgain {
+    UIViewController *list = [self appear:[NRMABgListScreen class]];
+    [self cover:list];
+
+    XCTAssertEqualObjects([self crashedVisitsAfter:0], @[], @"List's visit already sent its event");
+}
+
+- (void)testCrashInBackgroundSendsNoVisit {
+    [self appear:[NRMABgDetailScreen class]];
+    [self appear:[NRMABgSheetScreen class]];
+
+    [self simulateDidEnterBackground];
+
+    XCTAssertEqualObjects([self crashedVisitsAfter:0], @[], @"background already sent every visit");
+}
+
+- (void)testCrashAfterForegroundSendsTheReopenedVisit {
+    [self appear:[NRMABgDetailScreen class]];
+    [self simulateDidEnterBackground];
+    [self simulateWillEnterForeground];
+
+    NSArray<NSDictionary *> *visits = [self crashedVisitsAfter:0];
+
+    XCTAssertEqual(visits.count, 1u);
+    XCTAssertEqualObjects(visits.firstObject[@"viewInstanceId"], [self live][@"currentViewInstanceId"]);
+    XCTAssertEqualObjects(visits.firstObject[@"loadTimeUnavailableReason"], @"noConstructionObserved");
+}
+
+- (void)testCrashedVisitAlreadyAmongTheCrashEventsIsNotSentTwice {
+    [self appear:[NRMABgDetailScreen class]];
+    NSString *visit = [self live][@"currentViewInstanceId"];
+
+    NSArray *events = @[ @{ @"eventType": @"MobileView", @"viewInstanceId": visit } ];
+
+    XCTAssertEqualObjects([self crashedVisitsAfter:0 events:events], @[]);
+}
+
+- (void)testCrashedManualVisitIsSent {
+    NRMAViewContext *context = [NRMABackgroundRecordingViewContext new];
+    [context setCurrentManualView:@"Cart" viewClass:nil uiFramework:nil attributes:nil];
+    [context setCurrentManualView:@"Checkout" viewClass:nil uiFramework:@"ReactNative"
+                       attributes:@{ @"step": @2, @"when": [NSDate date] }];
+    NSDictionary *crash = [NRMAViewContext persistedReferrerAttributes];
+
+    NSArray<NSDictionary *> *visits = [self crashedVisitsAfter:250];
+
+    XCTAssertEqual(visits.count, 1u, @"%@", visits);
+    NSDictionary *visit = visits.firstObject;
+    XCTAssertEqualObjects(visit[@"viewName"], @"Checkout");
+    XCTAssertEqualObjects(visit[@"viewClass"], @"Checkout");
+    XCTAssertEqualObjects(visit[@"uiFramework"], @"ReactNative");
+    XCTAssertEqualObjects(visit[@"viewInstanceId"], crash[@"currentViewInstanceId"]);
+    XCTAssertEqualObjects(visit[@"previousView"], @"Cart");
+    XCTAssertEqualObjects(visit[@"step"], @2);
+    XCTAssertNil(visit[@"when"], @"a value a plist cannot hold is dropped, not the whole file");
+    XCTAssertEqualWithAccuracy([visit[@"timeVisibleMs"] doubleValue], 250, 100);
+}
+
+- (void)testManualVisitClosedAtBackgroundIsNotSentWithTheCrash {
+    NRMAViewContext *context = [NRMABackgroundRecordingViewContext new];
+    [context setCurrentManualView:@"Checkout" viewClass:nil uiFramework:nil attributes:nil];
+
+    [context flushCurrentManualViewOnBackground];
+
+    XCTAssertEqualObjects([self crashedVisitsAfter:0], @[]);
+    XCTAssertEqualObjects([NRMAViewContext persistedReferrerAttributes][@"currentView"], @"Checkout");
+}
+
+- (void)testCrashedVisitIsNotSentWithMobileViewsOff {
+    [self appear:[NRMABgDetailScreen class]];
+
+    [NewRelic disableFeatures:NRFeatureFlag_AutomaticMobileViews | NRFeatureFlag_ManualMobileViews];
+
+    XCTAssertEqualObjects([self crashedVisitsAfter:0], @[]);
+}
+
+// The open visits share the file with the referrer, and only the referrer decorates the crash.
+- (void)testOpenVisitsStayOutOfTheCrashAttributes {
+    [self appear:[NRMABgDetailScreen class]];
+
+    XCTAssertEqualObjects([NRMAViewContext persistedReferrerAttributes], [self live]);
+}
+
+// A file written by an agent without open visits, read by one with them.
+- (void)testReferrerOnlyFileStillDecoratesTheCrash {
+    NSDictionary *referrer = @{ @"currentView": @"Detail", @"currentViewInstanceId": @"ID-D" };
+    NSString *path = [[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject]
+                      stringByAppendingPathComponent:@"NRMALastKnownView.plist"];
+    [referrer writeToFile:path atomically:YES];
+
+    XCTAssertEqualObjects([NRMAViewContext persistedReferrerAttributes], referrer);
+    XCTAssertEqualObjects([self crashedVisitsAfter:0], @[]);
+}
+
 - (void)drainMainQueue {
     XCTestExpectation *drained = [self expectationWithDescription:@"main queue drained"];
     dispatch_async(dispatch_get_main_queue(), ^{ [drained fulfill]; });

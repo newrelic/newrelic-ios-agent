@@ -468,6 +468,8 @@ static void NRMA_ViewDidLoad(UIViewController *self, SEL _cmd) {
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+static void NRMA_NoteOpenVisit(UIViewController *vc, NRMASwiftUIScreen *swiftUIScreen);
+
 static void NRMA_ViewDidAppear(UIViewController *self, SEL _cmd, BOOL animated) {
     if (orig_viewDidAppear) orig_viewDidAppear(self, _cmd, animated);
 
@@ -545,6 +547,7 @@ static void NRMA_ViewDidAppear(UIViewController *self, SEL _cmd, BOOL animated) 
     objc_setAssociatedObject(self, &kNRReferrerKey,
                              referrer.count > 0 ? referrer : nil,
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    NRMA_NoteOpenVisit(self, swiftUIScreen);
 
     // The out-of-the-box baseline, so MobileViewTiming dashboards populate with no customer
     // instrumentation and customer marks such as timeToFullDisplay share its origin. Derived from
@@ -552,6 +555,59 @@ static void NRMA_ViewDidAppear(UIViewController *self, SEL _cmd, BOOL animated) 
     // in here, so the baseline and those marks cannot end up measured from different instants.
     // No-ops on its own when no construction start was vouched for.
     [[NRMAViewTiming sharedInstance] recordInitialDisplayForCurrentView];
+}
+
+/*
+ * The event for `vc`'s open visit, all but timeVisibleMs and the screen composition: what the visit
+ * ending reports, and what a crash before then reports for it. Nil when no visit is open.
+ */
+static NRMAMobileViewFields *NRMA_OpenVisitFields(UIViewController *vc, NRMASwiftUIScreen *swiftUIScreen) {
+    NSNumber *appearTimestamp    = objc_getAssociatedObject(vc, &kNRAppearTimestampKey);
+    NSNumber *loadTimestamp      = objc_getAssociatedObject(vc, &kNRLoadTimestampKey);
+    NSString *instanceId         = objc_getAssociatedObject(vc, &kNRViewInstanceIdKey);
+
+    if (!appearTimestamp || !instanceId) { return nil; }
+
+    NSDictionary *referrer = objc_getAssociatedObject(vc, &kNRReferrerKey);
+
+    NRMAMobileViewFields *fields = [NRMAMobileViewFields new];
+    // viewName: the resolved SwiftUI screen name, or the simple demangled name (or custom
+    // override) for UIKit, e.g. "ProductDetailViewController"
+    fields.viewName      = swiftUIScreen ? swiftUIScreen.viewName : NRMA_ViewNameForController(vc);
+    // viewClass: fully-qualified demangled name, e.g. "MyApp.ProductDetailViewController"
+    fields.viewClass     = swiftUIScreen ? swiftUIScreen.viewClass : NRMA_DemangledName([vc class], YES);
+    fields.instanceId    = instanceId;
+    fields.uiFramework   = swiftUIScreen ? @"SwiftUI" : @"UIKit";
+    fields.custom        = NRMA_AttributesForController(vc);
+    // The referrer this screen appeared from, captured back at viewDidAppear:.
+    fields.previousView           = referrer[@"previousView"];
+    fields.previousViewInstanceId = referrer[@"previousViewInstanceId"];
+
+    if (loadTimestamp) {
+        fields.loadTimeMs = @([NRMAViewContext millisecondsBetween:loadTimestamp.doubleValue
+                                                              and:appearTimestamp.doubleValue]);
+    } else {
+        fields.loadTimeUnavailableReason = kNRLoadUnavailableNoConstructionObserved;
+    }
+    return fields;
+}
+
+/*
+ * Hands the shared context the event `vc`'s visit, just opened, would send if it ended now, so a crash
+ * before it ends still reports it. Web content seen so far, which for most screens is all they show:
+ * a web view added later in the visit is not reflected.
+ */
+static void NRMA_NoteOpenVisit(UIViewController *vc, NRMASwiftUIScreen *swiftUIScreen) {
+    NRMAMobileViewFields *fields = NRMA_OpenVisitFields(vc, swiftUIScreen);
+    if (!fields) { return; }
+    NRMAWebViewPresence *web = [NRMAWebViewPresence presenceSoFarForController:vc];
+    [fields setContainsWebView:web.containsWebView
+           isFullScreenWebView:web.isFullScreenWebView
+                isTopLevelView:NRMA_VisitIsTopLevel(vc)];
+    NSNumber *appearTimestamp = objc_getAssociatedObject(vc, &kNRAppearTimestampKey);
+    [[NRMAViewContext sharedInstance] noteOpenVisit:fields.instanceId
+                                         appearTime:appearTimestamp.doubleValue
+                                    eventAttributes:[fields eventAttributes]];
 }
 
 /*
@@ -569,42 +625,13 @@ static void NRMA_ViewDidAppear(UIViewController *self, SEL _cmd, BOOL animated) 
  */
 static void NRMA_CloseVisit(UIViewController *vc, NRMASwiftUIScreen *swiftUIScreen, CFAbsoluteTime endTime,
                             NRMAViewDeparture departure) {
-    CFAbsoluteTime disappearTime = endTime;
+    NRMAMobileViewFields *fields = NRMA_OpenVisitFields(vc, swiftUIScreen);
+    if (!fields) { return; }
+    NSString *viewName   = fields.viewName;
+    NSString *instanceId = fields.instanceId;
 
-    NSNumber *appearTimestamp    = objc_getAssociatedObject(vc, &kNRAppearTimestampKey);
-    NSNumber *loadTimestamp      = objc_getAssociatedObject(vc, &kNRLoadTimestampKey);
-    NSString *instanceId         = objc_getAssociatedObject(vc, &kNRViewInstanceIdKey);
-
-    if (!appearTimestamp || !instanceId) { return; }
-
-    // viewName: the resolved SwiftUI screen name, or the simple demangled name (or custom
-    // override) for UIKit, e.g. "ProductDetailViewController"
-    NSString *viewName = swiftUIScreen ? swiftUIScreen.viewName : NRMA_ViewNameForController(vc);
-
-    double timeVisibleMs = [NRMAViewContext millisecondsBetween:appearTimestamp.doubleValue and:disappearTime];
-
-    // viewClass: fully-qualified demangled name, e.g. "MyApp.ProductDetailViewController"
-    NSString *viewClass = swiftUIScreen ? swiftUIScreen.viewClass : NRMA_DemangledName([vc class], YES);
-
-    NSDictionary *referrer = objc_getAssociatedObject(vc, &kNRReferrerKey);
-
-    NRMAMobileViewFields *fields = [NRMAMobileViewFields new];
-    fields.viewName      = viewName;
-    fields.viewClass     = viewClass;
-    fields.instanceId    = instanceId;
-    fields.uiFramework   = swiftUIScreen ? @"SwiftUI" : @"UIKit";
-    fields.timeVisibleMs = @(timeVisibleMs);
-    fields.custom        = NRMA_AttributesForController(vc);
-    // The referrer this screen appeared from, captured back at viewDidAppear:.
-    fields.previousView           = referrer[@"previousView"];
-    fields.previousViewInstanceId = referrer[@"previousViewInstanceId"];
-
-    if (loadTimestamp) {
-        fields.loadTimeMs = @([NRMAViewContext millisecondsBetween:loadTimestamp.doubleValue
-                                                              and:appearTimestamp.doubleValue]);
-    } else {
-        fields.loadTimeUnavailableReason = kNRLoadUnavailableNoConstructionObserved;
-    }
+    NSNumber *appearTimestamp = objc_getAssociatedObject(vc, &kNRAppearTimestampKey);
+    fields.timeVisibleMs = @([NRMAViewContext millisecondsBetween:appearTimestamp.doubleValue and:endTime]);
 
     BOOL topLevel = NRMA_VisitIsTopLevel(vc);
     NRMAWebViewPresence *web = [NRMAWebViewPresence endVisitForController:vc];
@@ -674,6 +701,7 @@ static void NRMA_ReopenVisit(UIViewController *vc, NRMASwiftUIScreen *swiftUIScr
                                            appearTime:startTime
                                         loadStartTime:nil
                                              platform:(swiftUIScreen ? @"SwiftUI" : @"UIKit")];
+    NRMA_NoteOpenVisit(vc, swiftUIScreen);
 }
 
 /*

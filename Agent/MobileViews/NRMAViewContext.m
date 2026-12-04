@@ -21,6 +21,12 @@ static NSString * const kNRAttr_previousViewId = @"previousViewInstanceId";
 static NSString * const kNRAttr_currentView    = @"currentView";
 static NSString * const kNRAttr_currentViewId  = @"currentViewInstanceId";
 
+// The crash-decoration file holds the referrer keys above at its top level, and the visits open at
+// the last write under this key: one dictionary per visit, its event attributes and appear time.
+static NSString * const kNRMA_PersistedOpenVisits       = @"openVisits";
+static NSString * const kNRMA_PersistedVisitEvent       = @"event";
+static NSString * const kNRMA_PersistedVisitAppearEpoch = @"appearEpochMs";
+
 // Upper bound on the visible-view stack. A producer can miss a disappearance (a view deallocated
 // without SwiftUI calling onDisappear, or the agent starting mid-session), and an unbounded stack
 // would then grow for the life of the session and resurface long-dead screens. Oldest entries are
@@ -40,6 +46,10 @@ static BOOL NRMA_IsVouchedLoadStart(CFAbsoluteTime loadStart, CFAbsoluteTime app
 @property (nonatomic, copy) NSString *instanceId;
 @property (nonatomic, copy, nullable) NSString *platform;
 @property (nonatomic) CFAbsoluteTime appearTime;
+/// The event this visit would send if it ended now, without timeVisibleMs (-noteOpenVisit:...).
+@property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *openVisitEvent;
+/// When the visit opened, in epoch milliseconds. Not `appearTime`, which a resurface moves.
+@property (nonatomic) double appearEpochMs;
 @end
 
 @implementation NRMAVisibleView
@@ -88,6 +98,11 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     NSString *_currentUIFramework;
     NSDictionary<NSString *, id> *_currentViewCustomAttributes;
 
+    // The open manual visit's event without timeVisibleMs, and when it opened in epoch milliseconds:
+    // what a crash before the visit closes reports for it on next launch.
+    NSDictionary<NSString *, id> *_manualOpenVisitEvent;
+    double _manualAppearEpochMs;
+
     // Views the automatic producers have reported as appeared and not yet as disappeared, oldest
     // first. Only used to decide whether a disappearance uncovered something; _currentViewName
     // above remains the source of truth for referrer stamping.
@@ -126,6 +141,27 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     // already pass around (both are just doubles of seconds; only the epoch differs, and no view
     // timestamp is ever compared across processes or persisted).
     return (CFAbsoluteTime)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / (CFAbsoluteTime)NSEC_PER_SEC;
+}
+
+// A monotonic instant as epoch milliseconds, for state that outlives the process. The monotonic clock
+// stops while the device sleeps, which it never does with the app in the foreground, so over an open
+// visit the two clocks agree.
+static double NRMA_EpochMsForMonotonic(CFAbsoluteTime monotonic) {
+    double nowEpochMs = [[NSDate date] timeIntervalSince1970] * 1000.0;
+    return nowEpochMs - [NRMAViewContext millisecondsBetween:monotonic and:[NRMAViewContext monotonicNow]];
+}
+
+// Only strings and numbers can go in the plist, and one value of any other type would fail the whole
+// write: the referrer with it.
+static NSDictionary<NSString *, id> *NRMA_PlistSafe(NSDictionary<NSString *, id> *attributes) {
+    NSMutableDictionary<NSString *, id> *safe = [NSMutableDictionary dictionaryWithCapacity:attributes.count];
+    [attributes enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
+        if ([key isKindOfClass:[NSString class]]
+            && ([value isKindOfClass:[NSString class]] || [value isKindOfClass:[NSNumber class]])) {
+            safe[key] = value;
+        }
+    }];
+    return safe;
 }
 
 #pragma mark - Automatic producers
@@ -193,6 +229,7 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     _currentViewClass            = nil;
     _currentUIFramework          = nil;
     _currentViewCustomAttributes = nil;
+    _manualOpenVisitEvent        = nil;
     [self pushVisibleViewLocked:name instanceId:instanceId appearTime:appearTime platform:platform];
     os_unfair_lock_unlock(&_lock);
     [self persistCurrentReferrerState];
@@ -259,15 +296,18 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
 
     os_unfair_lock_lock(&_lock);
     NSUInteger removedIndex = [self removeVisibleViewLocked:instanceId];
+    // The visit has sent its event, so a crash from here on must not report it again.
+    BOOL closedOpenVisit = (removedIndex != NSNotFound);
 
     // Backgrounding is not navigation. The view's visit is over, but nothing replaced it: current and
     // previous view are left as they are, so the order in which the producers close their open views
-    // cannot make a screen beneath the top one current. Nothing changes, so nothing is persisted.
+    // cannot make a screen beneath the top one current.
     if (departure == NRMAViewDepartureBackground) {
         if ([_currentViewInstanceId isEqualToString:instanceId]) {
             _currentVisitOpen = NO;
         }
         os_unfair_lock_unlock(&_lock);
+        if (closedOpenVisit) { [self persistCurrentReferrerState]; }
         return;
     }
 
@@ -284,7 +324,7 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
 
     // Captured under the lock and acted on after releasing it: -persistCurrentReferrerState writes
     // to disk, which must not happen while holding this non-recursive lock.
-    if (resurfaced) { [self persistCurrentReferrerState]; }
+    if (resurfaced || closedOpenVisit) { [self persistCurrentReferrerState]; }
 
     // A covered view uncovers nothing -- it is still there, underneath whatever covered it, and it
     // remains the referrer for that. A leaving one hands over to whatever the runtime shows next;
@@ -405,6 +445,24 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     _currentViewSource      = NRMAViewSourceManual;
     _currentVisitOpen       = YES;
     _transitionGeneration++;
+    _manualOpenVisitEvent   = nil;
+    NSString *storedClass   = _currentViewClass;
+    os_unfair_lock_unlock(&_lock);
+
+    // Built outside the lock: it goes through the shared schema in Swift.
+    NSDictionary<NSString *, id> *openVisitEvent =
+        NRMA_PlistSafe([[NRMAViewContext manualFieldsForView:name
+                                                   viewClass:storedClass
+                                                 uiFramework:uiFramework
+                                                  instanceId:newInstanceId
+                                                previousView:outgoingName
+                                      previousViewInstanceId:outgoingId
+                                                 customAttrs:attributes] eventAttributes]);
+    os_unfair_lock_lock(&_lock);
+    if ([_currentViewInstanceId isEqualToString:newInstanceId] && _currentVisitOpen) {
+        _manualOpenVisitEvent = openVisitEvent;
+        _manualAppearEpochMs  = NRMA_EpochMsForMonotonic(now);
+    }
     os_unfair_lock_unlock(&_lock);
     [self persistCurrentReferrerState];
 
@@ -447,9 +505,9 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
 
     // The visit is over, but the view is still the one the user left the app on: it stays current, and
     // previous view is untouched. What belonged only to the visit -- its load start, and the class,
-    // framework and attributes riding on its event -- goes with it. Nothing a referrer reads changed,
-    // so nothing is persisted.
+    // framework and attributes riding on its event -- goes with it.
     _currentVisitOpen         = NO;
+    _manualOpenVisitEvent     = nil;
     _currentViewLoadStartTime = 0;
     _currentViewHasLoadStart  = NO;
     _currentViewClass            = nil;
@@ -466,6 +524,32 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     previousViewInstanceId:previousId
                timeVisible:@(timeVisibleMs)
                customAttrs:custom];
+    // The visit has sent its event, so a crash in the background must not report it again.
+    [self persistCurrentReferrerState];
+}
+
+// One manual visit's event, without timeVisibleMs: what -recordMobileView:... sends when the visit
+// ends, and what a crash before then reports for it.
++ (NRMAMobileViewFields *)manualFieldsForView:(NSString *)name
+                                    viewClass:(nullable NSString *)viewClass
+                                  uiFramework:(nullable NSString *)uiFramework
+                                   instanceId:(NSString *)instanceId
+                                 previousView:(nullable NSString *)previousView
+                       previousViewInstanceId:(nullable NSString *)previousViewInstanceId
+                                  customAttrs:(nullable NSDictionary<NSString *, id> *)customAttrs {
+    NRMAMobileViewFields *fields = [NRMAMobileViewFields new];
+    fields.viewName      = name;
+    fields.viewClass     = viewClass;
+    fields.instanceId    = instanceId ?: @"";
+    // Written as declared, but gated by the manual flag rather than by whatever toolkit it names.
+    fields.manual        = YES;
+    fields.uiFramework   = uiFramework;
+    fields.custom        = customAttrs;
+    // The manual producer tracks its own navigation, so it names the referrer directly -- and it is
+    // the referrer this view was *entered* from, captured when setCurrentView: made it current.
+    fields.previousView           = previousView;
+    fields.previousViewInstanceId = previousViewInstanceId;
+    return fields;
 }
 
 // Reports the MobileView for one completed manual visit. The recorder drops reserved keys from
@@ -478,28 +562,28 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
   previousViewInstanceId:(nullable NSString *)previousViewInstanceId
              timeVisible:(nullable NSNumber *)timeVisibleMs
              customAttrs:(nullable NSDictionary<NSString *, id> *)customAttrs {
-    NRMAMobileViewFields *fields = [NRMAMobileViewFields new];
-    fields.viewName      = name;
-    fields.viewClass     = viewClass;
-    fields.instanceId    = instanceId ?: @"";
-    // Written as declared, but gated by the manual flag rather than by whatever toolkit it names.
-    fields.manual        = YES;
-    fields.uiFramework   = uiFramework;
+    NRMAMobileViewFields *fields = [NRMAViewContext manualFieldsForView:name
+                                                              viewClass:viewClass
+                                                            uiFramework:uiFramework
+                                                             instanceId:instanceId
+                                                           previousView:previousView
+                                                 previousViewInstanceId:previousViewInstanceId
+                                                            customAttrs:customAttrs];
     fields.timeVisibleMs = timeVisibleMs;
-    fields.custom        = customAttrs;
-    // The manual producer tracks its own navigation, so it names the referrer directly -- and it is
-    // the referrer this view was *entered* from, captured when setCurrentView: made it current.
-    fields.previousView           = previousView;
-    fields.previousViewInstanceId = previousViewInstanceId;
-
     [NRMAMobileViewRecorder record:fields];
 }
 
 #pragma mark - Referrer accessors
 
 - (NSDictionary<NSString *, id> *)referrerAttributes {
-    NSMutableDictionary<NSString *, id> *attrs = [NSMutableDictionary dictionary];
     os_unfair_lock_lock(&_lock);
+    NSMutableDictionary<NSString *, id> *attrs = [self referrerAttributesLocked];
+    os_unfair_lock_unlock(&_lock);
+    return attrs;
+}
+
+- (NSMutableDictionary<NSString *, id> *)referrerAttributesLocked {
+    NSMutableDictionary<NSString *, id> *attrs = [NSMutableDictionary dictionary];
     if (_currentViewName.length > 0) {
         attrs[kNRAttr_currentView] = _currentViewName;
     }
@@ -512,7 +596,6 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     if (_previousViewInstanceId.length > 0) {
         attrs[kNRAttr_previousViewId] = _previousViewInstanceId;
     }
-    os_unfair_lock_unlock(&_lock);
     return attrs;
 }
 
@@ -553,23 +636,111 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     return [documentsDirectory stringByAppendingPathComponent:kNRMA_LastKnownView_fileName];
 }
 
-// Called after every transition, outside the lock: -referrerAttributes takes it again briefly, and
-// disk I/O must never happen while it's held. "Last known", written synchronously on the happy
-// path, is the whole point -- there is no crash-time hook that could capture this more precisely
-// without reintroducing the signal-handler reentrancy hazard this design exists to avoid.
+// Called after every transition and every visit that closes, outside the lock: disk I/O must never
+// happen while it's held. "Last known", written synchronously on the happy path, is the whole point
+// -- there is no crash-time hook that could capture this more precisely without reintroducing the
+// signal-handler reentrancy hazard this design exists to avoid.
 - (void)persistCurrentReferrerState {
-    NSDictionary<NSString *, id> *attrs = [self referrerAttributes];
+    os_unfair_lock_lock(&_lock);
+    NSMutableDictionary<NSString *, id> *state = [self referrerAttributesLocked];
+    NSMutableArray<NSDictionary *> *openVisits = [NSMutableArray array];
+    for (NRMAVisibleView *entry in _visibleViews) {
+        if (entry.openVisitEvent.count == 0) { continue; }
+        [openVisits addObject:@{ kNRMA_PersistedVisitEvent: entry.openVisitEvent,
+                                 kNRMA_PersistedVisitAppearEpoch: @(entry.appearEpochMs) }];
+    }
+    if (_currentViewSource == NRMAViewSourceManual && _currentVisitOpen && _manualOpenVisitEvent.count > 0) {
+        [openVisits addObject:@{ kNRMA_PersistedVisitEvent: _manualOpenVisitEvent,
+                                 kNRMA_PersistedVisitAppearEpoch: @(_manualAppearEpochMs) }];
+    }
+    os_unfair_lock_unlock(&_lock);
+
+    if (openVisits.count > 0) { state[kNRMA_PersistedOpenVisits] = openVisits; }
     NSString *path = [NRMAViewContext persistedReferrerStateFilePath];
-    if (attrs.count == 0) {
+    if (state.count == 0) {
         [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
         return;
     }
-    [attrs writeToFile:path atomically:YES];
+    [state writeToFile:path atomically:YES];
+}
+
+- (void)noteOpenVisit:(NSString *)instanceId
+           appearTime:(CFAbsoluteTime)appearTime
+      eventAttributes:(NSDictionary<NSString *, id> *)eventAttributes {
+    if (instanceId.length == 0 || eventAttributes.count == 0) { return; }
+    NSDictionary<NSString *, id> *safe = NRMA_PlistSafe(eventAttributes);
+    double appearEpochMs = NRMA_EpochMsForMonotonic(appearTime);
+
+    BOOL noted = NO;
+    os_unfair_lock_lock(&_lock);
+    for (NRMAVisibleView *entry in _visibleViews) {
+        if ([entry.instanceId isEqualToString:instanceId]) {
+            entry.openVisitEvent = safe;
+            entry.appearEpochMs  = appearEpochMs;
+            noted = YES;
+            break;
+        }
+    }
+    os_unfair_lock_unlock(&_lock);
+    if (noted) { [self persistCurrentReferrerState]; }
+}
+
++ (nullable NSDictionary *)persistedState {
+    NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:[self persistedReferrerStateFilePath]];
+    return [dict isKindOfClass:[NSDictionary class]] ? dict : nil;
 }
 
 + (nullable NSDictionary<NSString *, NSString *> *)persistedReferrerAttributes {
-    NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:[self persistedReferrerStateFilePath]];
-    return dict.count > 0 ? dict : nil;
+    NSDictionary *state = [self persistedState];
+    NSMutableDictionary<NSString *, NSString *> *referrer = [NSMutableDictionary dictionary];
+    for (NSString *key in @[ kNRAttr_currentView, kNRAttr_currentViewId,
+                             kNRAttr_previousView, kNRAttr_previousViewId ]) {
+        id value = state[key];
+        if ([value isKindOfClass:[NSString class]] && [value length] > 0) { referrer[key] = value; }
+    }
+    return referrer.count > 0 ? referrer : nil;
+}
+
++ (NSArray<NSDictionary<NSString *, id> *> *)crashedVisitEventsEndingAt:(double)crashTimeMs
+                                                          sessionStartMs:(double)sessionStartMs
+                                                       excludingEventsIn:(nullable NSArray *)events {
+    if (![NRMAFlags shouldEnableAutomaticMobileViews] && ![NRMAFlags shouldEnableManualMobileViews]) {
+        return @[];
+    }
+    NSArray *openVisits = [self persistedState][kNRMA_PersistedOpenVisits];
+    if (![openVisits isKindOfClass:[NSArray class]] || openVisits.count == 0) { return @[]; }
+
+    // A visit can send its event and crash before the file forgets it.
+    NSMutableSet<NSString *> *reported = [NSMutableSet set];
+    for (NSDictionary *event in events) {
+        if ([event isKindOfClass:[NSDictionary class]]
+            && [event[kNRMA_RA_eventType] isEqual:kNRMA_RET_mobileView]
+            && [event[NRMAMobileViewRecorder.viewInstanceIdAttribute] isKindOfClass:[NSString class]]) {
+            [reported addObject:event[NRMAMobileViewRecorder.viewInstanceIdAttribute]];
+        }
+    }
+
+    NSMutableArray<NSDictionary<NSString *, id> *> *crashed = [NSMutableArray array];
+    for (NSDictionary *visit in openVisits) {
+        if (![visit isKindOfClass:[NSDictionary class]]) { continue; }
+        NSDictionary *attributes = visit[kNRMA_PersistedVisitEvent];
+        NSNumber *appearEpochMs  = visit[kNRMA_PersistedVisitAppearEpoch];
+        NSString *instanceId     = attributes[NRMAMobileViewRecorder.viewInstanceIdAttribute];
+        if (![attributes isKindOfClass:[NSDictionary class]] || ![appearEpochMs isKindOfClass:[NSNumber class]]
+            || ![instanceId isKindOfClass:[NSString class]] || [reported containsObject:instanceId]) {
+            continue;
+        }
+        NSMutableDictionary<NSString *, id> *event = [attributes mutableCopy];
+        event[kNRMA_RA_eventType]  = kNRMA_RET_mobileView;
+        event[kNRMA_RA_timestamp]  = @((long long)crashTimeMs);
+        event[NRMAMobileViewRecorder.timeVisibleMsAttribute]    = @(MAX(0.0, crashTimeMs - appearEpochMs.doubleValue));
+        if (sessionStartMs > 0) {
+            event[kNRMA_RA_sessionElapsedTime] = @(MAX(0.0, (crashTimeMs - sessionStartMs) / 1000.0));
+        }
+        [crashed addObject:event];
+        [reported addObject:instanceId];
+    }
+    return crashed;
 }
 
 + (void)clearPersistedReferrerAttributes {
