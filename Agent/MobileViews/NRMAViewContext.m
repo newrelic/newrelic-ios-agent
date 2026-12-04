@@ -59,6 +59,12 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     CFAbsoluteTime _currentViewAppearTime;
     NRMAViewSource _currentViewSource;
 
+    // Whether the current view's visit is still in progress. Backgrounding ends the visit but leaves
+    // the view current -- it is still the screen the user is on, and what background events and a
+    // crash must name -- so "which view is current" and "is its visit open" are tracked apart. A
+    // closed visit is never reported again and takes no timing marks.
+    BOOL _currentVisitOpen;
+
     // The instant the runtime began building the current view, and whether the producer vouched for
     // it. Held next to the appear time because the two together are the timing origins every
     // MobileViewTiming row on this view resolves against -- keeping them in one place under one lock
@@ -153,7 +159,8 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     // next setCurrentView: (or a background flush that still found it current) did that; an automatic
     // screen overwrote it silently -- the visit was never reported, yet this screen still named it as
     // its previousView, under an id no event carried.
-    BOOL closesManualView         = (_currentViewSource == NRMAViewSourceManual && _currentViewName.length > 0);
+    BOOL closesManualView         = (_currentViewSource == NRMAViewSourceManual && _currentViewName.length > 0
+                                     && _currentVisitOpen);
     NSString *manualName          = closesManualView ? _currentViewName : nil;
     NSString *manualInstanceId    = closesManualView ? _currentViewInstanceId : nil;
     CFAbsoluteTime manualAppear   = _currentViewAppearTime;
@@ -179,6 +186,7 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     _currentViewLoadStartTime = vouched ? loadStartTime.doubleValue : 0;
     _currentViewHasLoadStart  = vouched;
     _currentViewSource      = NRMAViewSourceAutomatic;
+    _currentVisitOpen       = YES;
     _transitionGeneration++;
     // Automatic producers carry their own class, framework and custom attributes; anything left here
     // belongs to a manual view that is no longer current and must not leak onto this one's event.
@@ -251,6 +259,18 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
 
     os_unfair_lock_lock(&_lock);
     NSUInteger removedIndex = [self removeVisibleViewLocked:instanceId];
+
+    // Backgrounding is not navigation. The view's visit is over, but nothing replaced it: current and
+    // previous view are left as they are, so the order in which the producers close their open views
+    // cannot make a screen beneath the top one current. Nothing changes, so nothing is persisted.
+    if (departure == NRMAViewDepartureBackground) {
+        if ([_currentViewInstanceId isEqualToString:instanceId]) {
+            _currentVisitOpen = NO;
+        }
+        os_unfair_lock_unlock(&_lock);
+        return;
+    }
+
     // After the removal, the departing view was on top precisely when it sat at what is now the end
     // of the array. Anything else means it was buried and nothing was uncovered.
     BOOL wasTop = (removedIndex != NSNotFound && removedIndex == _visibleViews.count);
@@ -327,6 +347,7 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     _currentViewLoadStartTime = 0;
     _currentViewHasLoadStart  = NO;
     _currentViewSource      = NRMAViewSourceAutomatic;
+    _currentVisitOpen       = YES;
     return YES;
 }
 
@@ -354,7 +375,8 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     NSString *outgoingName   = _currentViewName;
     NSString *outgoingId     = _currentViewInstanceId;
     CFAbsoluteTime outgoingAppear = _currentViewAppearTime;
-    BOOL outgoingWasManual   = (_currentViewSource == NRMAViewSourceManual);
+    // A manual visit already closed at background was reported then; only an open one is reported here.
+    BOOL outgoingWasManual   = (_currentViewSource == NRMAViewSourceManual && _currentVisitOpen);
     NSString *beforeOutgoing = _previousViewName;      // referrer of the outgoing view
     NSString *beforeOutgoingId = _previousViewInstanceId;
     // The outgoing view's own class, framework and attributes, which ride on the event emitted for
@@ -381,6 +403,7 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     _hasPendingManualLoadStart = NO;
 
     _currentViewSource      = NRMAViewSourceManual;
+    _currentVisitOpen       = YES;
     _transitionGeneration++;
     os_unfair_lock_unlock(&_lock);
     [self persistCurrentReferrerState];
@@ -409,7 +432,7 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     CFAbsoluteTime now = [NRMAViewContext monotonicNow];
 
     os_unfair_lock_lock(&_lock);
-    if (_currentViewSource != NRMAViewSourceManual || _currentViewName.length == 0) {
+    if (_currentViewSource != NRMAViewSourceManual || _currentViewName.length == 0 || !_currentVisitOpen) {
         os_unfair_lock_unlock(&_lock);
         return;
     }
@@ -422,19 +445,17 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     NSString *uiFramework = _currentUIFramework;
     NSDictionary *custom  = _currentViewCustomAttributes;
 
-    // Current view is done; it becomes the previous view.
-    _previousViewName       = _currentViewName;
-    _previousViewInstanceId = _currentViewInstanceId;
-    _currentViewName        = nil;
-    _currentViewInstanceId  = nil;
+    // The visit is over, but the view is still the one the user left the app on: it stays current, and
+    // previous view is untouched. What belonged only to the visit -- its load start, and the class,
+    // framework and attributes riding on its event -- goes with it. Nothing a referrer reads changed,
+    // so nothing is persisted.
+    _currentVisitOpen         = NO;
     _currentViewLoadStartTime = 0;
     _currentViewHasLoadStart  = NO;
-    _currentViewSource      = NRMAViewSourceNone;
     _currentViewClass            = nil;
     _currentUIFramework          = nil;
     _currentViewCustomAttributes = nil;
     os_unfair_lock_unlock(&_lock);
-    [self persistCurrentReferrerState];
 
     double timeVisibleMs = [NRMAViewContext millisecondsBetween:appear and:now];
     [self recordMobileView:name
@@ -565,7 +586,9 @@ typedef NS_ENUM(NSUInteger, NRMAViewSource) {
     CFAbsoluteTime loadStart = _currentViewLoadStartTime;
     BOOL hasLoadStart    = _currentViewHasLoadStart;
     NSString *previous   = _previousViewName;
-    BOOL hasCurrent      = (_currentViewName.length > 0);
+    // A view whose visit closed at background is still current, but there is no visit left to measure
+    // a mark from, and the time since it appeared includes the time in the background.
+    BOOL hasCurrent      = (_currentViewName.length > 0 && _currentVisitOpen);
 
     os_unfair_lock_unlock(&_lock);
 

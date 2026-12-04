@@ -28,6 +28,10 @@ typedef NS_ENUM(NSInteger, NRMAViewDeparture) {
     NRMAViewDepartureUnknown = 0,
     NRMAViewDepartureCovered,
     NRMAViewDepartureLeaving,
+    /// The app went to the background with this view on screen. Its visit is over, but nothing
+    /// replaced it: whatever was current stays current, so events recorded in the background, and a
+    /// crash there, still name the screen the user left the app on.
+    NRMAViewDepartureBackground,
 };
 
 @interface NRMAViewContext : NSObject
@@ -124,6 +128,9 @@ typedef NS_ENUM(NSInteger, NRMAViewDeparture) {
 ///    real appearance arrives first -- the uncovered controller's own viewDidAppear: normally follows
 ///    in the same main-queue turn, and it is the truth.
 ///  - `NRMAViewDepartureUnknown`: the method above.
+///  - `NRMAViewDepartureBackground`: the app was backgrounded. The view leaves the visible stack and,
+///    if it was current, its visit is marked closed, but current and previous view are left alone and
+///    nothing is uncovered. The order the producers close their views in therefore does not matter.
 - (void)viewDidDisappearNamed:(NSString *)name
                    instanceId:(NSString *)instanceId
                     departure:(NRMAViewDeparture)departure;
@@ -158,9 +165,14 @@ typedef NS_ENUM(NSInteger, NRMAViewDeparture) {
                  uiFramework:(nullable NSString *)uiFramework
                   attributes:(nullable NSDictionary<NSString *, id> *)attributes;
 
-/// If the current view was set manually, emits its MobileView event (with timeVisibleMs) and clears
-/// it. Called on app background so the last manual view produces an event at all -- it is otherwise
-/// closed out only by the next setCurrentView:, which may never come.
+/// If the current view was set manually and its visit is open, emits its MobileView event (with
+/// timeVisibleMs) and closes the visit. Called on app background so the last manual view produces an
+/// event at all -- it is otherwise closed out only by the next setCurrentView:, which may never come.
+///
+/// The view stays current, under the instance id of the visit just reported: requests, handled
+/// exceptions and breadcrumbs recorded in the background, and a crash there, name the screen the user
+/// left the app on, and the next screen names it as its previousView. Only the visit is over, so
+/// nothing reports it again and a timing mark has no visit to attach to.
 ///
 /// Manual views only. The automatic producers close out their own on-screen views at background --
 /// see -[NRMAMobileViewTracker flushOpenVisitsOnBackground] and the SwiftUI modifier -- and unlike
