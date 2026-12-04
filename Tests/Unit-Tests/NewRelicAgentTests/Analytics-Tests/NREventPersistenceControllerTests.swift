@@ -933,8 +933,15 @@ final class NREventPersistenceStressTests: XCTestCase {
     }
 
     private func record(_ i: Int, session: String = "s1", ts: Int64? = nil, attrs: [String: Any] = [:]) {
+        // Recovery applies the session's saved realAgentId; give the session a connected one
+        // unless the test already set it up.
+        if manifestStore.manifest(forSessionId: session) == nil {
+            manifestStore.store(NRSessionManifest(sessionId: session, realAgentId: 7, sessionStartMs: 0,
+                                                  lastUpdateMs: 0, sessionAttributes: [:]))
+            manifestStore.synchronize()
+        }
         sut.recordEvent(eventUUID: "uuid-\(i)", eventType: "Mobile", timestampMs: ts ?? Int64(i),
-                        attributes: attrs, sessionId: session, )
+                        attributes: attrs, sessionId: session)
     }
 
     private var cacheRoot: String { (storePath as NSString).appendingPathComponent("nr_event_cache") }
