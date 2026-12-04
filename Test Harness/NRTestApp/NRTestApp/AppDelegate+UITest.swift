@@ -17,7 +17,6 @@ extension AppDelegate {
         UserDefaults.standard.synchronize()
     }
 
-#if os(iOS)
     // Headless driver for the Core Data instrumentation crash path (see CoreDataView.swift),
     // so it can be exercised from the command line / UI tests without tapping the UI:
     //
@@ -55,7 +54,6 @@ extension AppDelegate {
             NSLog("[NRTestApp] CoreDataRepro: DONE — app survived the executeFetchRequest:error: instrumentation path")
         }
     }
-#endif
 
     // Headless driver for GitHub issue #884 / NR-614312: the reporter's suggested
     // repro -- "call recordError in a tight loop ... while the device is nearly out
