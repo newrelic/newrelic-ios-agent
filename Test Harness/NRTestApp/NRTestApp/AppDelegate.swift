@@ -29,12 +29,32 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 #endif
 
         NewRelic.addHTTPHeaderTracking(for: ["Test"])
+        
+        // FEATURE FLAG ENABLEMENT
         NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_SwiftAsyncURLSessionSupport,
                                  NRMAFeatureFlags.NRFeatureFlag_NewEventSystem,
-                                 NRMAFeatureFlags.NRFeatureFlag_OfflineStorage])
-        // Note: Disabled by default. Enable or disable (default) flag to enable background reporting.
-        // NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_BackgroundReporting])
+                                 NRMAFeatureFlags.NRFeatureFlag_OfflineStorage,
+                                 // MobileViews: automatic UIKit/SwiftUI tracking + the manual
+                                 // setCurrentView API (both disabled by default in the agent).
+                                 NRMAFeatureFlags.NRFeatureFlag_AutomaticMobileViews,
+                                 NRMAFeatureFlags.NRFeatureFlag_ManualMobileViews,
+                                 // Automatic SwiftUI screens, with no .NRMobileView(...) in the
+                                 // app. Exercised by AutoInstrumentedDemoView, whose screens use
+                                 // no New Relic API at all.
+                                 NRMAFeatureFlags.NRFeatureFlag_AutomaticSwiftUIViews])
         
+        // NR-638111 experiment: background reporting has to be on before start to take effect.
+        if ProcessInfo.processInfo.arguments.contains("-MobileViewBackgroundReporting") {
+            NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_BackgroundReporting])
+        }
+
+        // Note: Disabled by default. Enable or disable (default) flag to enable background reporting.
+//        // NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_BackgroundReporting])
+        
+//        NewRelic.disableFeatures([
+//            NRMAFeatureFlags.NRFeatureFlag_InteractionTracing,
+//            NRMAFeatureFlags.NRFeatureFlag_DefaultInteractions
+//        ])
         NewRelic.saltDeviceUUID(true)
 
        // NewRelic.replaceDeviceIdentifier("myDeviceId")
@@ -102,6 +122,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
         runCoreDataCrashReproIfRequested()
         runHexOOMReproIfRequested()
+        runMobileViewBackgroundScenarioIfRequested()
 
         return true
     }
