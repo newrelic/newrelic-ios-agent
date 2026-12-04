@@ -6,19 +6,7 @@ there.
 
 ## Rule
 
-Backgrounding **ends the visit** and **keeps the view current**.
-
-| | On background |
-| --- | --- |
-| Open visits | Closed. Each sends its one `MobileView`, and `timeVisibleMs` stops at the background. |
-| `currentView`, `currentViewInstanceId` | The screen the user left the app on, and the id of the visit that just closed, which joins to its `MobileView` event. |
-| `previousView`, `previousViewInstanceId` | Unchanged. |
-| Crash-decoration file (`NRMALastKnownView.plist`) | Unchanged, so a crash in the background reports the same view. |
-| `markViewTiming:` | Rejected: no visit is open. `recordViewTiming:` is recorded unattributed. |
-| Foreground | Automatic producers open a new visit (new `viewInstanceId`, no `loadTimeMs`, same referrer). A manual view opens nothing; it stays current until the next `setCurrentView:`, which names it as `previousView` and does not report it again. |
-
-The visit is closed whatever order the producers close their views in. On iOS each SwiftUI
-`.NRMobileView` hears `didEnterBackground` on its own subscription, so the order is not the agent's.
+IDD §5.3.6 (background, foreground, crash, kill) and §8 (what a crash carries).
 
 ## Findings
 
@@ -96,9 +84,8 @@ session.
   `MobileViewRecord` a closing visit sends, through `NRMAMobileViewFields.eventAttributes()`.
 - The crash-decoration file holds every open visit under `openVisits`, beside the referrer keys:
   each top-level visit on the visible stack, so a sheet and its presenter, and the open manual visit.
-  It is rewritten whenever a visit opens or closes, so a visit that sent its event, at disappearance,
-  at background or at the next `setCurrentView:`, is not in it. Values a plist cannot hold are
-  dropped from the event, not the file.
+  A visit leaves it when it sends its event: at disappearance, at background or at the next
+  `setCurrentView:`. Values a plist cannot hold are dropped from the event, not the file.
 - On next launch `NRMACrashDataWriter`, once the crash's `sessionId` has matched the session
   attributes, decorates the crash with the referrer and appends one `MobileView` per open visit to
   the crash's `analyticsEvents` (`+crashedVisitEventsEndingAt:sessionStartMs:excludingEventsIn:`).
@@ -106,14 +93,7 @@ session.
   and `timeSinceLoad` is from the session start. A visit already among those events is skipped, and
   nothing is sent with both Mobile Views flags off.
 
-Limits:
-
-- The crash time is whole seconds, rounded up, so `timeVisibleMs` runs up to 1 s long.
-- Composition and custom attributes are those at appear: a web view added later in the visit, or a
-  change to `nrMobileViewAttributes`, is not reflected.
-- An embedded child's visit is never on the visible stack, so it is not sent.
-- A visit open at a kill (jetsam, force quit) is still not sent: there is no crash to carry it and no
-  end time.
+Its limits, and the requirement every agent shares, are in IDD §8.
 
 #### With the event persistence change (#959)
 
@@ -130,21 +110,11 @@ per-session manifest a kill could be covered too: the next launch could end the 
 file at the session's `lastUpdateMs` and deliver them through its reattribution. That needs an end
 time the IDD agrees to.
 
-## IDD changes
+## Open in the IDD
 
-- §5.3.6, after "the app backgrounds": *Backgrounding ends the visit but not the view: until the next
-  transition, events and a crash carry the view the user left the app on, under the instance id of the
-  visit that closed.*
-- §8: *A crash in the background is decorated with the view the user left the app on. Agents must not
-  clear or shift the persisted view on background.*
-- §5.3.6, replacing "A visit still open at a crash or kill isn't sent": *A visit still open at a crash
-  is sent on next launch with the crash, in the crashed session: it ends at the crash time, which
-  sets its `timestamp` and `timeVisibleMs`. A visit open at a kill isn't sent.*
-- §8, appended: *The visits open at the crash are persisted with the referrer, so the crash's
-  `currentViewInstanceId` joins a `MobileView`.*
-- Capability 9 says a pending manual load start is cleared on background and on session start.
-  Neither is implemented on iOS: only the next `setCurrentView:` consumes it, and the 10-minute cap is
-  the only bound. Either implement it or drop it from the IDD.
+Capability 9 says a pending manual load start is cleared on background and on session start.
+Neither is implemented on iOS: only the next `setCurrentView:` consumes it, and the 10-minute cap is
+the only bound. Either implement it or drop it from the IDD.
 
 ## Experiment
 

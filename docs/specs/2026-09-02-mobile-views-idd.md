@@ -153,7 +153,7 @@ Event namespace `Mobile General`; event name `MobileView`.
 | `viewInstanceId` | string (UUID) | ✅ | Unique per visible lifetime; the join key |
 | `loadTimeMs` | double (milliseconds) (ms) | or if not available: loadTimeUnavailableReason | Best-effort; semantics and accuracy tier per §5.4 |
 | `loadTimeUnavailableReason` | string | only if loadTimeMs unavailable. | - noConstructionObserved: no construction start was seen for this visit, or it was more than 600000 ms before the screen appeared.<br>- notRebuilt: the view's identity was preserved, so nothing was rebuilt.<br>- noLoadStartDeclared: a manual view without capability 9.<br>Closed set; new values only by amending this IDD. |
-| `timeVisibleMs` | double (milliseconds) (ms) | ✅ | Appear → disappear, clamped ≥ 0 |
+| `timeVisibleMs` | double (milliseconds) (ms) | ✅ | Appear → the end of the visit (§5.3.6), clamped ≥ 0 |
 | uiFramework | string | ✅ | Enum: `UIKit`, `SwiftUI`, `AndroidActivity`, `AndroidFragment`, `Compose`, `ReactNative`, `Flutter`, `Capacitor`, `Cordova`, `MAUI`, `Manual`<br>Manual: a manual view whose caller passed Manual or no uiFramework. Values are added by IDD amendment and never renamed or removed; queries treat unknown values as other.<br>`WebView` will be added when supported post GA. |
 | `previousView` | string | when known | Referrer: the screen navigated from |
 | `previousViewInstanceId` | string | when known | Referrer identity, for exact-visit joins |
@@ -211,9 +211,20 @@ automatically.**
 - **When:** on every `MobileView` visit that carries `loadTimeMs`. A screen that resurfaced without being
   rebuilt emits no baseline MobileViewTiming event, mirroring the `loadTimeMs` rule in §5.4 — nothing was
   constructed, so there is nothing to time. One MobileView per visit, sent when the visit closes: the screen
-  disappears, a new manual view is set, or the app backgrounds. Foregrounding starts a new visit with a new
-  viewInstanceId and no loadTimeMs. A visit still open at a crash or kill isn't sent; its timeToInitialDisplay
-  timing, sent at appear, is.
+  disappears, a new manual view is set, or the app backgrounds.
+  - **Background** ends every open visit but not the view. Until the next transition, `currentView` and
+    `previousView` are unchanged, and `currentViewInstanceId` is the id of the visit that just closed. So
+    events recorded in the background, and a crash there (§8), carry the view the user left the app on,
+    whichever order the producers close their views in. No visit is open in the background, so capabilities
+    7 and 8 behave as with no current view (§6.2).
+  - **Foreground** starts a new visit, with a new viewInstanceId and no loadTimeMs, for every screen still
+    on screen. A manual view starts none. It stays current, its visit closed, until the next capability-3
+    call, which names it as `previousView` and doesn't send it again.
+  - **Crash:** every visit still open is sent on next launch with the crash, in the crashed session (§8). It
+    ends at the crash time, which is its `timestamp` and the end of its `timeVisibleMs`.
+  - **Kill** (force quit, out-of-memory termination): a visit still open isn't sent.
+
+  A visit's timeToInitialDisplay timing is sent at appear, whatever ends the visit.
 
 This matters for three reasons that are all cross-platform:
 
@@ -631,6 +642,27 @@ HeX showing currentView
    solve on its own, and is worth a line in each CDD rather than being assumed to fall out of the shared
    mechanism for free.
 
+   Two requirements follow from §5.3.6, for every agent:
+
+   - **A crash in the background is decorated with the view the user left the app on.** Backgrounding
+     changes no referrer, so agents must not clear or shift the persisted view on background.
+   - **The visits open at the crash are persisted with the referrer, and sent on next launch.** Each is a
+     `MobileView` in the crashed session, sent with the crash, so the crash's `currentViewInstanceId` joins
+     a `MobileView`. Its `previousViewInstanceId` already does: that visit was sent when it ended. A visit
+     that has sent its event must leave the persisted set at once, or a crash right after would send it
+     again.
+
+   iOS keeps the open visits in the crash-decoration file beside the referrer, rewritten whenever a visit
+   opens or closes, and appends them to the crash's `analyticsEvents` once the crash's `sessionId` matches
+   the session attributes. Accepted limits on iOS:
+
+   - The crash time is whole seconds, rounded up, so a crashed visit's `timeVisibleMs` runs up to 1 s long.
+   - Its screen-composition and custom attributes are those at appear.
+   - An embedded child's visit is not sent.
+
+   The crash's events have to reach NRDB for the join to hold; confirm that the crash pipeline inserts a
+   crash's `analyticsEvents` before relying on it.
+
 MobileCrash example session Attributes containing currentView, currentViewInstanceId and previousView,
 previousViewInstanceId
 
@@ -667,6 +699,14 @@ Verified on iOS with
 SELECT currentView, currentViewInstanceId, previousView FROM MobileCrash SINCE 1 day ago
 
 result = currentView UtilitiesViewController, previousView Main ViewController.
+```
+
+The crashed visit, joined from the crash:
+
+```
+FROM MobileView SELECT viewName, timeVisibleMs
+WHERE viewInstanceId IN (FROM MobileCrash SELECT uniques(currentViewInstanceId) SINCE 1 day ago)
+SINCE 1 day ago
 ```
 
 **MobileView Term Glossary**
