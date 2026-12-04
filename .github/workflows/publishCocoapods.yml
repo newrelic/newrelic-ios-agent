@@ -2,6 +2,7 @@ name: publishCocoapods
 on:
   workflow_dispatch:
     # Re-sends the pod trunk push for a version, ex: when the push in productionDeploy failed.
+    # Run from the release tag X.Y.Z, like productionDeploy.yml.
     inputs:
       version:
         description: Version to publish (ex 7.4.0)
@@ -14,9 +15,15 @@ jobs:
   publishCocoapods:
     name: publishCocoapods
     runs-on: xcode-27
-    if: github.ref == 'refs/heads/main'
+    if: startsWith(github.ref, 'refs/tags/')
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify release tag
+        run: bash scripts/verify_release_tag.sh "$GITHUB_REF" "$VERSION"
+        env:
+          VERSION: ${{ github.event.inputs.version }}
+          GH_TOKEN: ${{ github.token }}
 
       - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
         with:
