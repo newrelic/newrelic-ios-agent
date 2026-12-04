@@ -60,6 +60,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         var captureMode = false
         //captureMode = true
 
+#if os(iOS)
+        let localCollector = "localhost:\(NRCaptureServer.port)"
+#else
+        let localCollector = "localhost:8080" // mirrors NRCaptureServer.port, which is iOS-only
+#endif
+
         if uiTesting {
             // UITests run their own Swifter stub server on port 8080 in the test process.
             // Do NOT start NRCaptureServer here — it would conflict for that port.
@@ -67,17 +73,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                 clearConnectUserDefaults()
             }
             NewRelic.start(withApplicationToken: "APP-TOKEN-UITEST",
-                           andCollectorAddress: "localhost:\(NRCaptureServer.port)",
-                           andCrashCollectorAddress: "localhost:\(NRCaptureServer.port)")
+                           andCollectorAddress: localCollector,
+                           andCrashCollectorAddress: localCollector)
         } else if captureMode {
             // Always force a fresh connect so the mock response (including entity_guid,
             // session_replay config, etc.) is processed on every launch.
             clearConnectUserDefaults()
+#if os(iOS)
             NRCaptureServer.shared.start()
-            let localhost = "localhost:\(NRCaptureServer.port)"
+#endif
             NewRelic.start(withApplicationToken: "APP-TOKEN-CAPTURE",
-                           andCollectorAddress: localhost,
-                           andCrashCollectorAddress: localhost)
+                           andCollectorAddress: localCollector,
+                           andCrashCollectorAddress: localCollector)
         } else {
             // Generate your own api key to see data get sent to your app's New Relic web services. Also be sure to put your key in the `Run New Relic dSYM Upload Tool` build phase.
             guard let apiKey = plistHelper.objectFor(key: "NRAPIKey", plist: "NRAPI-Info") as? String else { return true }
@@ -100,7 +107,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
         NewRelic.logVerbose("NewRelic.start was called.")
 
+#if os(iOS)
         runCoreDataCrashReproIfRequested()
+#endif
         runHexOOMReproIfRequested()
 
         return true
