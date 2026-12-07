@@ -57,11 +57,19 @@ if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 
-URL="https://download.newrelic.com/ios-v5/NewRelic_XCFramework_Agent_${VERSION}.zip"
-if curl -fsIL --retry 2 -o /dev/null "$URL"; then
-  echo "::error::$URL already exists. A published build is never replaced; bump the version to ship a new build."
-  exit 1
-fi
+# Asks the S3 origin, not download.newrelic.com: the CDN would cache this 404 for 4 hours and serve it
+# after the zip is uploaded. S3 answers 200 or 404 without credentials and caches nothing.
+URL="https://nr-downloads-main.s3.amazonaws.com/ios-v5/NewRelic_XCFramework_Agent_${VERSION}.zip"
+STATUS=$(curl -sI --retry 2 -o /dev/null -w '%{http_code}' "$URL" || true)
+case "$STATUS" in
+  404) ;;
+  200)
+    echo "::error::$URL already exists. A published build is never replaced; bump the version to ship a new build."
+    exit 1 ;;
+  *)
+    echo "::error::Couldn't tell whether $URL exists (HTTP $STATUS)."
+    exit 1 ;;
+esac
 
 echo "Building $VERSION from ${SHA:0:8}."
 decide true "$VERSION"
