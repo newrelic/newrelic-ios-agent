@@ -16,23 +16,29 @@ env:
   BUNDLE_FROZEN: "true"
 
 jobs:
-  # Fails unless the run is from tag X.Y.Z on main and Package.swift at the tag matches the staging zip.
+  # Fails unless the run is from tag X.Y.Z on main and Package.swift and the podspec at the tag carry
+  # the build-derived sha256 of the staging zip. Outputs that sha256 for the promotion.
   verifyReleaseTag:
     name: verifyReleaseTag
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: read
+      attestations: read
+    outputs:
+      sha256: ${{ steps.verify.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Verify release tag
+      - id: verify
+        name: Verify release tag
         run: bash scripts/verify_release_tag.sh "$GITHUB_REF" "$VERSION"
         env:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
 
-  # The deployS3Production job copies the existing build from staging download location to the production download location.
-  # The job relies on the existence of the xcframework desired for production promotion at the staging download location url: https://download.newrelic.com/ios-v5/${{ env.version }}.zip
-  # inputs: version (String): The version number to promote to production. (ex 7.4.0)
+  # Checks that ios_agent/ holds the verified zip. tagRelease.yml promoted it before tagging, so this
+  # uploads only for a release tagged without that step; see scripts/promote_release_zip.sh.
   deployS3Production:
     name: deployS3Production
     runs-on: xcode-27
@@ -43,30 +49,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    outputs:
-      version: ${{ steps.setOutput.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-      
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
-        with:
-          ruby-version: '3.2'
-          bundler-cache: false
-
-      - name: Install Bundler 2.7.2
-        run: gem install bundler:2.7.2
-      
-      - name: Install gems
-        run: bundle install
-
-      - name: Get name
-        run: echo "version=${{ github.event.inputs.version }}" >> $GITHUB_ENV
-
-      - id: setOutput
-        name: Print name
-        run: echo "version=${{ env.version }}"  >> $GITHUB_OUTPUT
 
       - name: Configure AWS credentials via GitHub OIDC
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
@@ -74,27 +58,28 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: us-east-1
 
-      - name: Deploy to production S3
-        run: "aws s3 cp s3://nr-downloads-main/ios-v5/NewRelic_XCFramework_Agent_${{ env.version }}.zip s3://nr-downloads-main/ios_agent/ --copy-props none"
+      - name: Check the verified zip is in production S3
+        run: bash scripts/promote_release_zip.sh "$VERSION" "$SHA256"
+        env:
+          VERSION: ${{ inputs.version }}
+          SHA256: ${{ needs.verifyReleaseTag.outputs.sha256 }}
 
-  # The deployProductionSpecs job pushes the podspec to cp trunk and the tagged Package.swift to the SPM repo.
+  # Checks the zip the CDN serves from ios_agent/ and pushes the tagged Package.swift to the SPM repo.
   deployProductionSpecs:
     name: deployProductionSpecs
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
     needs: [deployS3Production]
     if: startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: read
+      attestations: read
+    env:
+      VERSION: ${{ inputs.version }}
     steps:
       - name: Checkout Main repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: main
-
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
-        with:
-          ruby-version: '3.2'
-          bundler-cache: false
 
       - name: Checkout SPM
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -103,33 +88,22 @@ jobs:
           token: ${{ secrets.SPM_PAT }}
           path: spm
 
-      - name: Get name
-        run: echo "version=${{needs.deployS3Production.outputs.version}}" >> $GITHUB_ENV
-
-      - name: Print XCFramework name
-        run: echo "${{ env.version }}"
-
       - name: Check the production zip matches the tagged Package.swift
         working-directory: main
-        run: bash scripts/check_release_package.sh HEAD "$version" https://download.newrelic.com/ios_agent
-
-      - name: Publish Prod Podspec for XCFramework version
-        continue-on-error: true
-        uses: ./main/.github/actions/publish-cocoapods
-        with:
-          version: ${{ env.version }}
-          trunk-token: ${{ secrets.COCOAPODS_TRUNK_TOKEN }}
-          working-directory: main
+        run: bash scripts/check_release_package.sh HEAD "$VERSION" https://download.newrelic.com/ios_agent
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Push the tagged Package.swift to the SPM repo
         run: |
           cp main/Package.swift spm/Package.swift
           cd spm
           git add Package.swift
-          git commit -m "Added build ${{ env.version }}"
-          git tag ${{ env.version }}
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Added build $VERSION"
+          git tag "$VERSION"
           # Atomic: main and this release's tag land together or not at all.
-          git push --atomic origin main "refs/tags/${{ env.version }}"
+          git push --atomic origin main "refs/tags/$VERSION"
 
   # Finalizes the accumulated docs-website release notes: fills in the
   # {VERSION-STRING} and {RELEASE-DATE} placeholders (sourced from the production
@@ -145,7 +119,7 @@ jobs:
   #     DOCS_HEAD: next
   #     # Keep in sync with append-docs-release-notes.yml DOCS_FILE.
   #     DOCS_FILE: src/content/docs/release-notes/mobile-release-notes/ios-release-notes/ios-agent-next.mdx
-  #     VERSION_STRING: ${{ needs.deployS3Production.outputs.version }}
+  #     VERSION_STRING: ${{ inputs.version }}
   #     BOT_EMAIL: ${{ secrets.BOT_EMAIL }}
   #   steps:
   #     - name: Checkout docs-website (next branch)

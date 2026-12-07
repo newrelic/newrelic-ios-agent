@@ -39,7 +39,9 @@ static NewRelicAgentInternal* _sharedInstance;
 {
     [super setUp];
     [NRMAFlags enableFeatures: NRFeatureFlag_LogReporting];
-    [NRLogger setLogTargets:NRLogTargetFile | NRLogTargetConsole];
+    // File only: these tests read the log file, and the console write comes first on the
+    // logger's serial queue, so a backed-up CI console would hold the file write past their timeouts.
+    [NRLogger setLogTargets:NRLogTargetFile];
 
     [NRLogger setLogLevels:NRLogLevelDebug];
     [NRLogger setRemoteLogLevel:NRLogLevelDebug];
