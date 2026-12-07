@@ -180,13 +180,6 @@ class BuildExpectationsTests(unittest.TestCase):
         self.assertEqual(expectations[P_7_7_11].hashes, {"spm 7.7.11": HASH_A})
         self.assertEqual(expectations[P_7_7_11].version, (7, 7, 11))
 
-    def test_expectations_record_the_tags_that_point_at_them(self):
-        expectations, _ = build(
-            spm={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)},
-            agent={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)},
-        )
-        self.assertEqual(expectations[P_7_7_11].tags, [("agent", "7.7.11"), ("spm", "7.7.11")])
-
     def test_both_repos_pointing_at_the_same_file_add_both_sources(self):
         expectations, findings = build(
             spm={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)},
@@ -463,12 +456,8 @@ class FetchSha256Tests(unittest.TestCase):
         self.assertEqual(caught.exception.kind, "unavailable")
 
 
-def tag_cannot_be_dated(expectation):
-    raise aim.FetchError("unavailable", "HTTP 502", status=502)
-
-
 class CheckServedTests(unittest.TestCase):
-    def check(self, served, hashes=None, path=P_7_7_11, is_new=lambda expectation: None):
+    def check(self, served, hashes=None, path=P_7_7_11):
         requested = []
 
         def fetch(url):
@@ -479,7 +468,7 @@ class CheckServedTests(unittest.TestCase):
             return outcome
 
         expectation = aim.Expectation(path, (7, 7, 11), hashes or {"spm": HASH_A, "pinned spm": HASH_A})
-        return aim.check_served(expectation, fetch, is_new), requested
+        return aim.check_served(expectation, fetch), requested
 
     def test_checks_the_s3_origin_then_the_cdn(self):
         findings, requested = self.check({CDN + ZIP_7_7_11: HASH_A, S3 + ZIP_7_7_11: HASH_A})
@@ -499,20 +488,8 @@ class CheckServedTests(unittest.TestCase):
         self.assertEqual(kinds(findings), [("missing", P_7_7_11, "s3")])
         self.assertEqual(requested, [S3 + ZIP_7_7_11])
 
-    def test_a_file_s3_does_not_have_is_pending_while_its_tag_is_new(self):
-        findings, requested = self.check(
-            {S3 + ZIP_7_7_11: aim.FetchError("missing", "HTTP 404")},
-            is_new=lambda expectation: "newrelic/newrelic-ios-agent tagged 7.7.11 under 3 hours ago",
-        )
-        self.assertEqual(kinds(findings), [("pending", P_7_7_11, "s3")])
-        self.assertIn("tagged 7.7.11 under 3 hours ago", findings[0].detail)
-        self.assertEqual(requested, [S3 + ZIP_7_7_11])
-
-    def test_a_cdn_404_for_a_file_s3_serves_is_missing_even_while_its_tag_is_new(self):
-        findings, _ = self.check(
-            {S3 + ZIP_7_7_11: HASH_A, CDN + ZIP_7_7_11: aim.FetchError("missing", "HTTP 404")},
-            is_new=lambda expectation: "newrelic/newrelic-ios-agent tagged 7.7.11 under 3 hours ago",
-        )
+    def test_a_cdn_404_for_a_file_s3_serves_is_missing(self):
+        findings, _ = self.check({S3 + ZIP_7_7_11: HASH_A, CDN + ZIP_7_7_11: aim.FetchError("missing", "HTTP 404")})
         self.assertEqual(kinds(findings), [("missing", P_7_7_11, "cdn")])
 
     def test_the_cdn_is_still_checked_when_s3_cannot_be_reached(self):
@@ -520,18 +497,6 @@ class CheckServedTests(unittest.TestCase):
             {S3 + ZIP_7_7_11: aim.FetchError("unavailable", "timed out"), CDN + ZIP_7_7_11: HASH_A})
         self.assertEqual(kinds(findings), [("unavailable", P_7_7_11, "s3")])
         self.assertEqual(requested, [S3 + ZIP_7_7_11, CDN + ZIP_7_7_11])
-
-    def test_the_cdn_is_not_requested_when_s3_cannot_be_reached_for_a_file_that_may_be_new(self):
-        for is_new in (lambda expectation: "newrelic/newrelic-ios-agent tagged 7.7.11 under 3 hours ago", tag_cannot_be_dated):
-            with self.subTest(is_new=is_new):
-                findings, requested = self.check({S3 + ZIP_7_7_11: aim.FetchError("unavailable", "timed out")}, is_new=is_new)
-                self.assertEqual(kinds(findings), [("unavailable", P_7_7_11, "s3")])
-                self.assertEqual(requested, [S3 + ZIP_7_7_11])
-
-    def test_a_file_s3_does_not_have_is_unavailable_when_its_tag_cannot_be_dated(self):
-        findings, requested = self.check({S3 + ZIP_7_7_11: aim.FetchError("missing", "HTTP 404")}, is_new=tag_cannot_be_dated)
-        self.assertEqual(kinds(findings), [("unavailable", P_7_7_11, "s3")])
-        self.assertEqual(requested, [S3 + ZIP_7_7_11])
 
     def test_cdn_serving_different_bytes_is_a_mismatch(self):
         findings, _ = self.check({CDN + ZIP_7_7_11: HASH_B, S3 + ZIP_7_7_11: HASH_A})
@@ -771,13 +736,15 @@ class LoadReleaseSumsTests(unittest.TestCase):
         self.assertEqual((sums, findings), ({}, []))
 
     def test_a_malformed_sha256sums_is_a_mismatch(self):
-        get = FakeGet({
-            RELEASES_URL: [release("7.8.0", [("SHA256SUMS", SUMS_URL)])],
-            SUMS_URL: b"not a checksum line\n",
-        })
-        sums, findings = aim.load_release_sums(get)
-        self.assertEqual(sums, {})
-        self.assertEqual(kinds(findings), [("mismatch", "7.8.0", "release")])
+        for body in (b"not a checksum line\n", b"\xff\xfe not text"):
+            with self.subTest(body=body):
+                get = FakeGet({
+                    RELEASES_URL: [release("7.8.0", [("SHA256SUMS", SUMS_URL)])],
+                    SUMS_URL: body,
+                })
+                sums, findings = aim.load_release_sums(get)
+                self.assertEqual(sums, {})
+                self.assertEqual(kinds(findings), [("mismatch", "7.8.0", "release")])
 
     def test_a_listed_sha256sums_that_is_gone_is_missing(self):
         get = FakeGet({
@@ -923,8 +890,7 @@ SERVED_7_7_11 = {S3 + ZIP_7_7_11: CHECKSUM_7_7_11, CDN + ZIP_7_7_11: CHECKSUM_7_
 
 
 def with_agent_tag_7_8_0(hours_ago, committed_hours_ago=None):
-    """The release flow tags newrelic-ios-agent first and copies the zip to ios_agent/ afterwards.
-    Its tags are annotated, on the merge commit of the release PR."""
+    """newrelic-ios-agent's 7.8.0 tag. The release flow's tags are annotated, on the merge commit of the release PR."""
     def date(hours):
         return (NOW - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
     committed = date(hours_ago if committed_hours_ago is None else committed_hours_ago)
@@ -950,36 +916,25 @@ class RunCheckTests(unittest.TestCase):
         self.assertEqual((result.exit_code, result.outputs["failure_count"]), (0, "0"))
         self.assertEqual(fetch.urls, [S3 + ZIP_7_7_11, CDN + ZIP_7_7_11])
 
-    def test_a_release_tagged_before_its_zip_is_uploaded_is_pending(self):
-        get = with_agent_tag_7_8_0(hours_ago=1)
+    def test_a_tagged_release_whose_zip_s3_does_not_have_fails(self):
         fetch = serving_files({**SERVED_7_7_11, S3 + ZIP_7_8_0: aim.FetchError("missing", "HTTP 404", status=404)})
-        result = self.run_check(get, fetch)
-        self.assertEqual((result.exit_code, result.outputs["failure_count"]), (0, "0"))
-        self.assertEqual(sorted(kinds(result.findings)), [("pending", P_7_8_0, "release"), ("pending", P_7_8_0, "s3")])
+        result = self.run_check(with_agent_tag_7_8_0(hours_ago=0.5), fetch)
+        self.assertEqual((result.exit_code, result.outputs["failure_summary"]), (1, f"1 missing; files: {P_7_8_0}"))
+        self.assertEqual(sorted(kinds(result.findings)), [("missing", P_7_8_0, "s3"), ("pending", P_7_8_0, "release")])
         self.assertNotIn(CDN + ZIP_7_8_0, fetch.urls)
-        self.assertEqual(get.urls.count(AGENT_REF_7_8_0), 1)
 
     def test_a_release_tagged_days_after_its_merge_commit_is_pending(self):
         get = with_agent_tag_7_8_0(hours_ago=1, committed_hours_ago=48)
-        fetch = serving_files({**SERVED_7_7_11, S3 + ZIP_7_8_0: aim.FetchError("missing", "HTTP 404", status=404)})
+        fetch = serving_files({**SERVED_7_7_11, S3 + ZIP_7_8_0: HASH_A, CDN + ZIP_7_8_0: HASH_A})
         result = self.run_check(get, fetch)
-        self.assertEqual((result.exit_code, result.outputs["failure_count"]), (0, "0"))
-        self.assertEqual(sorted(kinds(result.findings)), [("pending", P_7_8_0, "release"), ("pending", P_7_8_0, "s3")])
+        self.assertEqual((result.exit_code, kinds(result.findings)), (0, [("pending", P_7_8_0, "release")]))
 
     def test_a_new_release_whose_tag_cannot_be_dated_is_a_check_error_not_a_failure(self):
         get = with_agent_tag_7_8_0(hours_ago=1)
         get.responses[AGENT_REF_7_8_0] = aim.FetchError("unavailable", "HTTP 502", status=502)
-        fetch = serving_files({**SERVED_7_7_11, S3 + ZIP_7_8_0: aim.FetchError("missing", "HTTP 404", status=404)})
+        fetch = serving_files({**SERVED_7_7_11, S3 + ZIP_7_8_0: HASH_A, CDN + ZIP_7_8_0: HASH_A})
         result = self.run_check(get, fetch)
-        self.assertEqual((result.exit_code, result.outputs["failure_count"], result.outputs["error_count"]), (1, "0", "2"))
-        self.assertNotIn(CDN + ZIP_7_8_0, fetch.urls)
-        self.assertEqual(get.urls.count(AGENT_REF_7_8_0), 1)
-
-    def test_a_zip_still_not_uploaded_three_hours_after_its_tag_fails(self):
-        fetch = serving_files({**SERVED_7_7_11, S3 + ZIP_7_8_0: aim.FetchError("missing", "HTTP 404", status=404)})
-        result = self.run_check(with_agent_tag_7_8_0(hours_ago=5), fetch)
-        self.assertEqual((result.exit_code, result.outputs["failure_summary"]), (1, f"1 missing; files: {P_7_8_0}"))
-        self.assertIn(("pending", P_7_8_0, "release"), kinds(result.findings))
+        self.assertEqual((result.exit_code, result.outputs["failure_count"], result.outputs["error_count"]), (1, "0", "1"))
 
     def test_a_release_still_without_sha256sums_a_day_after_its_tag_fails(self):
         fetch = serving_files({**SERVED_7_7_11, S3 + ZIP_7_8_0: HASH_A, CDN + ZIP_7_8_0: HASH_A})
@@ -1011,10 +966,19 @@ class RunCheckTests(unittest.TestCase):
         self.assertEqual(fetch.urls, [])
 
     def test_hash_sources_that_cannot_be_read_are_a_check_error(self):
-        fetch = serving(CHECKSUM_7_7_11)
-        result = self.run_check(sources(**{SPM_TAGS_URL: aim.FetchError("unavailable", "HTTP 502")}), fetch)
-        self.assertEqual((result.exit_code, result.outputs["error_count"], result.outputs["failure_count"]), (1, "1", "0"))
-        self.assertEqual(fetch.urls, [])
+        for url, response in (
+            (SPM_TAGS_URL, aim.FetchError("unavailable", "HTTP 502")),
+            (SPM_TAGS_URL, b"<html>not JSON</html>"),
+            (SPM_TAGS_URL, {"message": "an object, not a list"}),
+            (f"{AGENT_CONTENTS}7.7.11", {"type": "file", "encoding": "none"}),
+        ):
+            with self.subTest(response=response):
+                fetch = serving(CHECKSUM_7_7_11)
+                result = self.run_check(sources(**{url: response}), fetch)
+                self.assertEqual((result.exit_code, result.outputs["error_count"], result.outputs["failure_count"]),
+                                 (1, "1", "0"))
+                self.assertEqual(kinds(result.findings), [("unavailable", "hash sources", "github")])
+                self.assertEqual(fetch.urls, [])
 
 
 class RecordingOpener(FakeOpener):

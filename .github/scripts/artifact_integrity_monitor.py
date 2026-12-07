@@ -91,7 +91,7 @@ def parse_sha256sums(text):
 @dataclass
 class Finding:
     # mismatch and missing are failures; unavailable means a check could not complete;
-    # pending is informational (a new release whose zip or SHA256SUMS may not be published yet).
+    # pending is informational (a new release whose SHA256SUMS may not be published yet).
     kind: str
     file: str
     where: str
@@ -103,7 +103,6 @@ class Expectation:
     file: str
     version: tuple
     hashes: dict = field(default_factory=dict)  # source name, such as "agent 7.7.11" or "pinned agent" -> sha256
-    tags: list = field(default_factory=list)  # (repo key, tag) whose Package.swift points at this file
 
 
 def young_tag(tags, tag_time, now, grace):
@@ -151,7 +150,6 @@ def build_expectations(packages, release_sums, pins, require_release_from, tag_t
                 continue
             listed[key].add(path)
             expect(path, parse_version(tag), f"{key} {tag}", checksum)
-            expectations[path].tags.append((key, tag))
             tagged.setdefault((tag, path), []).append(key)
 
     for (tag, path), keys in sorted(tagged.items()):
@@ -261,14 +259,10 @@ def make_get(token, opener=urllib.request.urlopen, sleep=time.sleep, retries=1, 
     return get
 
 
-def check_served(expectation, fetch, is_new=lambda expectation: None):
+def check_served(expectation, fetch):
     """Hashes the file from the S3 origin, then the CDN, and compares it with every known hash.
-
-    is_new(expectation) returns why the file may not be uploaded yet, or None, and raises
-    FetchError when it cannot tell. The CDN caches a 404 for hours and serves it to customers
-    after the upload, so it is not requested for a file the origin does not have, or for one the
-    origin cannot be asked about while it may be new. A file the origin does not have is pending
-    while it is new and missing otherwise.
+    The CDN caches a 404 for hours and serves it to customers after the upload, so it is not
+    requested for a file the origin does not have.
     """
     findings = []
     expected = sorted(set(expectation.hashes.values()))
@@ -278,16 +272,9 @@ def check_served(expectation, fetch, is_new=lambda expectation: None):
             served = fetch(url)
         except FetchError as error:
             detail = f"{url}: {error.reason}"
-            if where == "s3":
-                try:
-                    reason = is_new(expectation)
-                    kind = ("pending" if reason else "missing") if error.kind == "missing" else "unavailable"
-                except FetchError as lookup:
-                    reason, kind = f"when it was tagged could not be looked up: {lookup.reason}", "unavailable"
-                if error.kind == "missing" or reason:
-                    findings.append(Finding(kind, expectation.file, where,
-                                            "; ".join(filter(None, (detail, reason, "the CDN is not requested")))))
-                    break
+            if where == "s3" and error.kind == "missing":
+                findings.append(Finding("missing", expectation.file, where, f"{detail}; the CDN is not requested"))
+                break
             findings.append(Finding(error.kind, expectation.file, where, detail))
             continue
         if served not in expected:
@@ -430,14 +417,14 @@ def load_release_sums(get):
         if asset is None:
             continue
         try:
-            text = get(asset["browser_download_url"]).decode()
+            body = get(asset["browser_download_url"])
         except FetchError as error:
             if error.status not in (404, 410):
                 raise
             findings.append(Finding("missing", tag, "release", f"SHA256SUMS on release {tag} returns {error.reason}"))
             continue
         try:
-            sums[tag] = parse_sha256sums(text)
+            sums[tag] = parse_sha256sums(body.decode())
         except ValueError as error:
             findings.append(Finding("mismatch", tag, "release", f"SHA256SUMS on release {tag} is malformed: {error}"))
     return sums, findings
@@ -496,14 +483,13 @@ class CheckResult:
 
 
 def run_check(get, fetch, pins, now, newest=5, slots=48, check_all=False, simulate_mismatch=False,
-              require_release_from=(7, 8, 0), upload_grace=timedelta(hours=3), release_grace=timedelta(hours=24)):
+              require_release_from=(7, 8, 0), release_grace=timedelta(hours=24)):
     """Runs one monitor pass. pins is {key of PIN_FILES: {path: sha256}}. With simulate_mismatch,
     the newest file's expected hash is replaced by a wrong one, so the real comparison fails and
     the alert path can be tested end to end.
 
-    A release is tagged before its zip is copied to ios_agent/, so a zip the origin does not have
-    is pending for upload_grace after its tag. SHA256SUMS sits on a draft release until someone
-    publishes it, so a missing one is pending for release_grace.
+    SHA256SUMS sits on a draft release until someone publishes it, so a missing one is pending
+    for release_grace after the tag.
     """
     notes = []
     packages = {}
@@ -513,31 +499,14 @@ def run_check(get, fetch, pins, now, newest=5, slots=48, check_all=False, simula
             if without_manifest:
                 notes.append(f"{repo} tags without a binary target, skipped: {', '.join(without_manifest)}")
         release_sums, findings = load_release_sums(get)
-    except FetchError as error:
-        findings = [Finding("unavailable", "hash sources", "github", f"could not read the published hashes: {error.reason}")]
+    except (FetchError, KeyError, TypeError, ValueError) as error:
+        reason = error.reason if isinstance(error, FetchError) else f"unexpected response from GitHub: {error!r}"
+        findings = [Finding("unavailable", "hash sources", "github", f"could not read the published hashes: {reason}")]
         return CheckResult(1, summarize(findings, simulated=simulate_mismatch), findings, [], notes)
 
-    times = {}  # (repo key, tag) -> when it was created, or the FetchError looking it up raised
-
-    def released(key, tag):
-        if (key, tag) not in times:
-            try:
-                times[key, tag] = tag_time(get, PACKAGE_REPOS[key], tag)
-            except FetchError as error:
-                times[key, tag] = error
-        if isinstance(times[key, tag], FetchError):
-            raise times[key, tag]
-        return times[key, tag]
-
-    def is_new(expectation):
-        young = young_tag(expectation.tags, released, now, upload_grace)
-        if young is None:
-            return None
-        key, tag = young
-        return f"{PACKAGE_REPOS[key]} tagged {tag} under {upload_grace.total_seconds() / 3600:g} hours ago"
-
     expectations, more = build_expectations(
-        packages, release_sums, pins, require_release_from, tag_time=released, now=now, grace=release_grace,
+        packages, release_sums, pins, require_release_from,
+        tag_time=lambda key, tag: tag_time(get, PACKAGE_REPOS[key], tag), now=now, grace=release_grace,
     )
     findings += more
     slot = rotation_slot(now, slots)
@@ -546,7 +515,7 @@ def run_check(get, fetch, pins, now, newest=5, slots=48, check_all=False, simula
     if simulate_mismatch and selected:
         expectations[selected[0]].hashes = {"simulated": "0" * 64}
     for name in selected:
-        findings += check_served(expectations[name], fetch, is_new)
+        findings += check_served(expectations[name], fetch)
 
     outputs = summarize(findings, simulated=simulate_mismatch)
     failed = outputs["failure_count"] != "0" or outputs["error_count"] != "0"

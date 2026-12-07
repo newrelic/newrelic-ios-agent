@@ -47,17 +47,16 @@ Every run checks the 5 newest releases. The older files rotate so that each is c
 manual run with `check_all` checks every file.
 
 Each file is hashed from S3 first. The CDN caches a 404 for 4 hours and serves it to customers after the
-upload, so it is not requested for a file S3 does not have, or for one S3 cannot be asked about while its
-tag is under 3 hours old. A release is tagged before its zip is copied to `ios_agent/`, and its
-`SHA256SUMS` stays on a draft release until someone publishes it. A tag's age is taken from when it was
-created, and a lightweight tag's from its commit.
+upload, so it is not requested for a file S3 does not have. `scripts/tag_release.sh` copies a release's zip
+to `ios_agent/` before tagging it, and leaves its `SHA256SUMS` on a draft release until someone publishes
+it. A tag's age is taken from when it was created, and a lightweight tag's from its commit.
 
 | Finding | Meaning | Reported as |
 | --- | --- | --- |
 | mismatch | The served bytes differ from the published hash, or the sources disagree | Failure |
 | missing | A known file returns 403, 404 or 410, no tag of a repo points at a file pinned for it any more, or a release from 7.8.0 has no published `SHA256SUMS` listing its zip | Failure |
 | unavailable | A check timed out or got a 5xx or network error, the published hashes could not be read, or a tag's age, which decides between pending and missing, could not be looked up | CheckError |
-| pending | S3 does not have a zip whose tag is under 3 hours old, or a release from 7.8.0 with a tag under 24 hours old has no published `SHA256SUMS` | Run summary only |
+| pending | A release from 7.8.0 with a tag under 24 hours old has no published `SHA256SUMS` | Run summary only |
 
 If 7.8.0 ships without `SHA256SUMS`, raise the default of `--require-release-checksums-from` in the script.
 
