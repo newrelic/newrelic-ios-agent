@@ -4,7 +4,9 @@
 #
 # Downloads the zip from <zip-base> and fails unless those bytes carry a valid attestation signed by
 # main.yml on refs/heads/main whose subject is that zip name. A zip replaced in S3 or on the CDN has
-# no such attestation, so its hash is never accepted.
+# no such attestation, so its hash is never accepted. The default <zip-base> is the S3 origin rather
+# than download.newrelic.com: the bytes are trusted through the attestation, not the host, and S3
+# doesn't cache a 404 the way the CDN does.
 #
 # Usage: scripts/build_sha256.sh <X.Y.Z> [zip-base-url]
 # Env:   GH_TOKEN  token that can read this repo's attestations
@@ -13,7 +15,7 @@
 set -euo pipefail
 
 VERSION="${1:?usage: build_sha256.sh <X.Y.Z> [zip-base-url]}"
-ZIP_BASE="${2:-https://download.newrelic.com/ios-v5}"
+ZIP_BASE="${2:-https://nr-downloads-main.s3.amazonaws.com/ios-v5}"
 ZIP_NAME="${ATTEST_ZIP_NAME:-NewRelic_XCFramework_Agent_$VERSION.zip}"
 REPO="${ATTEST_REPO:-newrelic/newrelic-ios-agent}"
 SIGNER_WORKFLOW="${ATTEST_SIGNER_WORKFLOW:-$REPO/.github/workflows/main.yml}"

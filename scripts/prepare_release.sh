@@ -2,14 +2,14 @@
 # Writes the production Package.swift and NewRelicAgent.podspec for X.Y.Z at the repo root, for the
 # auto-production-release-X.Y.Z PR that prepareRelease.yml opens. The SPM checksum and podspec
 # :sha256 are the build-derived hash of the staging zip in ios-v5/ (scripts/build_sha256.sh), which
-# productionDeploy.yml later copies unchanged to ios_agent/.
+# tagRelease.yml later copies unchanged to ios_agent/.
 #
 # Usage: scripts/prepare_release.sh <X.Y.Z> [zip-base-url]
 # Env:   GH_TOKEN  token that can read this repo's attestations
 set -euo pipefail
 
 VERSION="${1:?usage: prepare_release.sh <X.Y.Z> [zip-base-url]}"
-ZIP_BASE="${2:-https://download.newrelic.com/ios-v5}"
+ZIP_BASE="${2:-https://nr-downloads-main.s3.amazonaws.com/ios-v5}"
 if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "::error::'$VERSION' is not a production version (X.Y.Z)."
   exit 1

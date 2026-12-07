@@ -2,8 +2,9 @@ name: prepareRelease
 
 # Opens the auto-production-release-X.Y.Z PR with the production Package.swift and
 # NewRelicAgent.podspec, both carrying the build-derived sha256 of the zip. Merging it makes
-# tagRelease.yml tag X.Y.Z; productionDeploy.yml is then run from that tag. The X.Y.Z zip must
-# already be in ios-v5/ with its build provenance attestation (main.yml uploads and attests it).
+# tagRelease.yml promote the zip to ios_agent/ and tag X.Y.Z; productionDeploy.yml is then run from
+# that tag. The X.Y.Z zip must already be in ios-v5/ with its build provenance attestation (main.yml
+# uploads and attests it).
 on:
   workflow_dispatch:
     inputs:
