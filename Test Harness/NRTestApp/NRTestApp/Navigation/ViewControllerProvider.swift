@@ -24,6 +24,10 @@ enum ViewControllerProvider {
         let viewController = WebViewController()
         return viewController
     }
+
+    static var webViewTerminationCrashReproViewController: WebViewTerminationCrashReproViewController {
+        return WebViewTerminationCrashReproViewController()
+    }
 #endif
 #if os(iOS)
     static var textMaskingViewController: TextMaskingViewController {
