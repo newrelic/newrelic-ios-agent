@@ -102,8 +102,24 @@ class Finding:
 class Expectation:
     file: str
     version: tuple
-    hashes: dict = field(default_factory=dict)  # source name -> sha256
+    hashes: dict = field(default_factory=dict)  # source name, such as "agent 7.7.11" or "pinned agent" -> sha256
     tags: list = field(default_factory=list)  # (repo key, tag) whose Package.swift points at this file
+
+
+def young_tag(tags, tag_time, now, grace):
+    """Returns the first (repo key, tag) of tags created less than grace ago, or None.
+    tag_time(repo key, tag) returns when a tag was created, or raises FetchError. When no tag is
+    young and one could not be dated, this raises that error, since the missing tag may be young."""
+    unknown = None
+    for key, tag in tags:
+        try:
+            if now - tag_time(key, tag) < grace:
+                return key, tag
+        except FetchError as error:
+            unknown = error
+    if unknown:
+        raise unknown
+    return None
 
 
 def build_expectations(packages, release_sums, pins, require_release_from, tag_time, now, grace):
@@ -115,7 +131,7 @@ def build_expectations(packages, release_sums, pins, require_release_from, tag_t
     pins: {repo key or "legacy": {path: sha256}} from the files checked into this repo. A file
     pinned for a repo must still be what one of that repo's tags points at.
     Releases from require_release_from onward must have a SHA256SUMS listing their zip, unless a
-    tag for them is younger than grace (tag_time(repo key, tag) returns when it was created).
+    tag for them is younger than grace (see young_tag).
     """
     expectations = {}
     findings = []
@@ -134,7 +150,7 @@ def build_expectations(packages, release_sums, pins, require_release_from, tag_t
                                         f"Package.swift in {PACKAGE_REPOS[key]} points at {url}, outside {CDN_ROOT}{{{','.join(FOLDERS)}}}/"))
                 continue
             listed[key].add(path)
-            expect(path, parse_version(tag), key, checksum)
+            expect(path, parse_version(tag), f"{key} {tag}", checksum)
             expectations[path].tags.append((key, tag))
             tagged.setdefault((tag, path), []).append(key)
 
@@ -148,10 +164,15 @@ def build_expectations(packages, release_sums, pins, require_release_from, tag_t
             continue
         elif sums is not None:
             findings.append(Finding("missing", path, "release", f"SHA256SUMS on release {tag} does not list {name}"))
-        elif any(released is not None and now - released < grace for released in (tag_time(key, tag) for key in keys)):
-            findings.append(Finding("pending", path, "release", f"release {tag} has no SHA256SUMS yet"))
         else:
-            findings.append(Finding("missing", path, "release", f"release {tag} has no SHA256SUMS"))
+            try:
+                young = young_tag([(key, tag) for key in keys], tag_time, now, grace)
+            except FetchError as error:
+                findings.append(Finding("unavailable", path, "release",
+                                        f"release {tag} has no SHA256SUMS, and when it was tagged could not be looked up: {error.reason}"))
+                continue
+            kind, detail = ("pending", "has no SHA256SUMS yet") if young else ("missing", "has no SHA256SUMS")
+            findings.append(Finding(kind, path, "release", f"release {tag} {detail}"))
 
     for key, pinned in sorted(pins.items()):
         for path, digest in sorted(pinned.items()):
@@ -243,9 +264,11 @@ def make_get(token, opener=urllib.request.urlopen, sleep=time.sleep, retries=1, 
 def check_served(expectation, fetch, is_new=lambda expectation: None):
     """Hashes the file from the S3 origin, then the CDN, and compares it with every known hash.
 
-    A file the origin does not have is not requested from the CDN, which caches a 404 for hours
-    and serves it to customers after the upload. It is pending while is_new(expectation) returns
-    why the file may not be uploaded yet, and missing otherwise.
+    is_new(expectation) returns why the file may not be uploaded yet, or None, and raises
+    FetchError when it cannot tell. The CDN caches a 404 for hours and serves it to customers
+    after the upload, so it is not requested for a file the origin does not have, or for one the
+    origin cannot be asked about while it may be new. A file the origin does not have is pending
+    while it is new and missing otherwise.
     """
     findings = []
     expected = sorted(set(expectation.hashes.values()))
@@ -254,12 +277,18 @@ def check_served(expectation, fetch, is_new=lambda expectation: None):
         try:
             served = fetch(url)
         except FetchError as error:
-            if where == "s3" and error.kind == "missing":
-                reason = is_new(expectation)
-                kind, detail = ("pending", f"{url}: {error.reason}; {reason}") if reason else ("missing", f"{url}: {error.reason}")
-                findings.append(Finding(kind, expectation.file, where, detail + "; the CDN is not requested"))
-                break
-            findings.append(Finding(error.kind, expectation.file, where, f"{url}: {error.reason}"))
+            detail = f"{url}: {error.reason}"
+            if where == "s3":
+                try:
+                    reason = is_new(expectation)
+                    kind = ("pending" if reason else "missing") if error.kind == "missing" else "unavailable"
+                except FetchError as lookup:
+                    reason, kind = f"when it was tagged could not be looked up: {lookup.reason}", "unavailable"
+                if error.kind == "missing" or reason:
+                    findings.append(Finding(kind, expectation.file, where,
+                                            "; ".join(filter(None, (detail, reason, "the CDN is not requested")))))
+                    break
+            findings.append(Finding(error.kind, expectation.file, where, detail))
             continue
         if served not in expected:
             findings.append(
@@ -307,11 +336,14 @@ def build_events(monitor_result, outputs, run):
     """Returns the New Relic events for a finished monitor job.
 
     monitor_result is the job's result (success, failure, cancelled). outputs are the job's
-    outputs from summarize(); they are empty if the job failed before reporting.
+    outputs from summarize(); they are empty if the job failed before reporting. A run that
+    reported sends a heartbeat whatever it found, so the heartbeat stops only when the monitor
+    does. A simulated run sends none, so the heartbeat reflects the schedule alone.
     """
     common = {"monitor": MONITOR, **run}
+    heartbeat = {"eventType": "IOSAgentCDNIntegrityHeartbeat", **common}
     if monitor_result == "success":
-        return [{"eventType": "IOSAgentCDNIntegrityHeartbeat", **common}]
+        return [heartbeat]
     failure_count = int(outputs.get("failure_count") or 0)
     error_count = int(outputs.get("error_count") or 0)
     events = []
@@ -335,6 +367,8 @@ def build_events(monitor_result, outputs, run):
             "errorCount": 0,
             "errorSummary": f"the monitor job ended with '{monitor_result}' before reporting",
         })
+    elif outputs.get("simulated") != "true":
+        events.append(heartbeat)
     return events
 
 
@@ -410,12 +444,17 @@ def load_release_sums(get):
 
 
 def tag_time(get, repo, tag):
-    """Returns when the tag's commit was made, or None if that cannot be looked up."""
+    """Returns when the tag was created, and raises FetchError if that cannot be looked up. An
+    annotated tag records it. A lightweight tag does not, so it gets its commit's date."""
     try:
-        commit = json.loads(get(f"{GITHUB_API}/repos/{repo}/commits/{tag}"))
-        return datetime.fromisoformat(commit["commit"]["committer"]["date"].replace("Z", "+00:00"))
-    except (FetchError, KeyError, ValueError):
-        return None
+        target = json.loads(get(f"{GITHUB_API}/repos/{repo}/git/ref/tags/{tag}"))["object"]
+        if target["type"] == "tag":
+            date = json.loads(get(f"{GITHUB_API}/repos/{repo}/git/tags/{target['sha']}"))["tagger"]["date"]
+        else:
+            date = json.loads(get(f"{GITHUB_API}/repos/{repo}/git/commits/{target['sha']}"))["committer"]["date"]
+        return datetime.fromisoformat(date.replace("Z", "+00:00"))
+    except (KeyError, TypeError, ValueError) as error:
+        raise FetchError("unavailable", f"unexpected response for tag {tag} of {repo}: {error!r}") from None
 
 
 def cocoapods_shard(pod):
@@ -478,19 +517,24 @@ def run_check(get, fetch, pins, now, newest=5, slots=48, check_all=False, simula
         findings = [Finding("unavailable", "hash sources", "github", f"could not read the published hashes: {error.reason}")]
         return CheckResult(1, summarize(findings, simulated=simulate_mismatch), findings, [], notes)
 
-    times = {}
+    times = {}  # (repo key, tag) -> when it was created, or the FetchError looking it up raised
 
     def released(key, tag):
         if (key, tag) not in times:
-            times[key, tag] = tag_time(get, PACKAGE_REPOS[key], tag)
+            try:
+                times[key, tag] = tag_time(get, PACKAGE_REPOS[key], tag)
+            except FetchError as error:
+                times[key, tag] = error
+        if isinstance(times[key, tag], FetchError):
+            raise times[key, tag]
         return times[key, tag]
 
     def is_new(expectation):
-        for key, tag in expectation.tags:
-            when = released(key, tag)
-            if when is not None and now - when < upload_grace:
-                return f"{PACKAGE_REPOS[key]} tagged {tag} under {upload_grace.total_seconds() / 3600:g} hours ago"
-        return None
+        young = young_tag(expectation.tags, released, now, upload_grace)
+        if young is None:
+            return None
+        key, tag = young
+        return f"{PACKAGE_REPOS[key]} tagged {tag} under {upload_grace.total_seconds() / 3600:g} hours ago"
 
     expectations, more = build_expectations(
         packages, release_sums, pins, require_release_from, tag_time=released, now=now, grace=release_grace,

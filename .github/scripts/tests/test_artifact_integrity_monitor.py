@@ -153,6 +153,10 @@ def tag_released(hours_ago):
     return lambda repo, tag: NOW - timedelta(hours=hours_ago)
 
 
+def tag_lookup_fails(repo, tag):
+    raise aim.FetchError("unavailable", "HTTP 502", status=502)
+
+
 def build(spm=None, agent=None, release_sums=None, pins=None, tag_time=tag_released(48)):
     return aim.build_expectations(
         packages={"spm": spm or {}, "agent": agent or {}},
@@ -173,7 +177,7 @@ class BuildExpectationsTests(unittest.TestCase):
     def test_release_before_the_cutoff_needs_only_the_package_checksum(self):
         expectations, findings = build(spm={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)})
         self.assertEqual(findings, [])
-        self.assertEqual(expectations[P_7_7_11].hashes, {"spm": HASH_A})
+        self.assertEqual(expectations[P_7_7_11].hashes, {"spm 7.7.11": HASH_A})
         self.assertEqual(expectations[P_7_7_11].version, (7, 7, 11))
 
     def test_expectations_record_the_tags_that_point_at_them(self):
@@ -189,7 +193,7 @@ class BuildExpectationsTests(unittest.TestCase):
             agent={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)},
         )
         self.assertEqual(findings, [])
-        self.assertEqual(expectations[P_7_7_11].hashes, {"spm": HASH_A, "agent": HASH_A})
+        self.assertEqual(expectations[P_7_7_11].hashes, {"spm 7.7.11": HASH_A, "agent 7.7.11": HASH_A})
 
     def test_repos_with_different_checksums_for_the_same_file_are_a_mismatch(self):
         _, findings = build(
@@ -198,11 +202,16 @@ class BuildExpectationsTests(unittest.TestCase):
         )
         self.assertEqual(kinds(findings), [("mismatch", P_7_7_11, "sources")])
 
+    def test_two_tags_of_one_repo_with_different_checksums_for_the_same_file_are_a_mismatch(self):
+        rc = "NewRelic_XCFramework_Agent_7.4.1-rc.156.zip"
+        _, findings = build(agent={"7.4.1": (STAGING + rc, HASH_A), "7.4.2": (STAGING + rc, HASH_B)})
+        self.assertEqual(kinds(findings), [("mismatch", "ios-v5/" + rc, "sources")])
+
     def test_a_release_tag_pointing_at_the_staging_folder_is_expected_there(self):
         expectations, findings = build(agent={"7.7.4": (STAGING + RC_7_7_4.split("/")[1], HASH_A)})
         self.assertEqual(findings, [])
         self.assertEqual((expectations[RC_7_7_4].version, expectations[RC_7_7_4].hashes),
-                         ((7, 7, 4), {"agent": HASH_A}))
+                         ((7, 7, 4), {"agent 7.7.4": HASH_A}))
 
     def test_pinned_copy_that_agrees_is_added_as_a_second_source(self):
         expectations, findings = build(
@@ -210,7 +219,7 @@ class BuildExpectationsTests(unittest.TestCase):
             pins={"spm": {P_7_7_11: HASH_A}},
         )
         self.assertEqual(findings, [])
-        self.assertEqual(expectations[P_7_7_11].hashes, {"spm": HASH_A, "pinned spm": HASH_A})
+        self.assertEqual(expectations[P_7_7_11].hashes, {"spm 7.7.11": HASH_A, "pinned spm": HASH_A})
 
     def test_package_checksum_that_differs_from_the_pinned_copy_is_a_mismatch(self):
         _, findings = build(
@@ -264,12 +273,19 @@ class BuildExpectationsTests(unittest.TestCase):
         )
         self.assertEqual(kinds(findings), [("pending", P_7_8_0, "release")])
 
-    def test_release_with_unknown_tag_time_and_no_sha256sums_is_missing(self):
+    def test_release_without_sha256sums_whose_tag_cannot_be_dated_is_unavailable(self):
+        _, findings = build(spm={"7.8.0": (CDN + ZIP_7_8_0, HASH_A)}, tag_time=tag_lookup_fails)
+        self.assertEqual(kinds(findings), [("unavailable", P_7_8_0, "release")])
+
+    def test_release_is_pending_while_one_tag_is_new_even_if_another_cannot_be_dated(self):
+        def tag_time(repo, tag):
+            return tag_lookup_fails(repo, tag) if repo == "agent" else NOW - timedelta(hours=1)
         _, findings = build(
             spm={"7.8.0": (CDN + ZIP_7_8_0, HASH_A)},
-            tag_time=lambda repo, tag: None,
+            agent={"7.8.0": (CDN + ZIP_7_8_0, HASH_A)},
+            tag_time=tag_time,
         )
-        self.assertEqual(kinds(findings), [("missing", P_7_8_0, "release")])
+        self.assertEqual(kinds(findings), [("pending", P_7_8_0, "release")])
 
     def test_sha256sums_that_agrees_is_added_as_a_source(self):
         expectations, findings = build(
@@ -277,7 +293,7 @@ class BuildExpectationsTests(unittest.TestCase):
             release_sums={"7.8.0": {ZIP_7_8_0: HASH_A}},
         )
         self.assertEqual(findings, [])
-        self.assertEqual(expectations[P_7_8_0].hashes, {"spm": HASH_A, "release": HASH_A})
+        self.assertEqual(expectations[P_7_8_0].hashes, {"spm 7.8.0": HASH_A, "release": HASH_A})
 
     def test_sha256sums_that_differs_from_the_package_checksum_is_a_mismatch(self):
         _, findings = build(
@@ -308,7 +324,7 @@ class BuildExpectationsTests(unittest.TestCase):
         self.assertEqual((list(expectations), findings), ([P_7_8_0], []))
 
     def test_release_before_the_cutoff_without_sha256sums_is_fine(self):
-        _, findings = build(spm={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)}, tag_time=lambda repo, tag: None)
+        _, findings = build(spm={"7.7.11": (CDN + ZIP_7_7_11, HASH_A)}, tag_time=tag_lookup_fails)
         self.assertEqual(findings, [])
 
     def test_legacy_file_is_expected_with_its_pinned_hash(self):
@@ -447,6 +463,10 @@ class FetchSha256Tests(unittest.TestCase):
         self.assertEqual(caught.exception.kind, "unavailable")
 
 
+def tag_cannot_be_dated(expectation):
+    raise aim.FetchError("unavailable", "HTTP 502", status=502)
+
+
 class CheckServedTests(unittest.TestCase):
     def check(self, served, hashes=None, path=P_7_7_11, is_new=lambda expectation: None):
         requested = []
@@ -500,6 +520,18 @@ class CheckServedTests(unittest.TestCase):
             {S3 + ZIP_7_7_11: aim.FetchError("unavailable", "timed out"), CDN + ZIP_7_7_11: HASH_A})
         self.assertEqual(kinds(findings), [("unavailable", P_7_7_11, "s3")])
         self.assertEqual(requested, [S3 + ZIP_7_7_11, CDN + ZIP_7_7_11])
+
+    def test_the_cdn_is_not_requested_when_s3_cannot_be_reached_for_a_file_that_may_be_new(self):
+        for is_new in (lambda expectation: "newrelic/newrelic-ios-agent tagged 7.7.11 under 3 hours ago", tag_cannot_be_dated):
+            with self.subTest(is_new=is_new):
+                findings, requested = self.check({S3 + ZIP_7_7_11: aim.FetchError("unavailable", "timed out")}, is_new=is_new)
+                self.assertEqual(kinds(findings), [("unavailable", P_7_7_11, "s3")])
+                self.assertEqual(requested, [S3 + ZIP_7_7_11])
+
+    def test_a_file_s3_does_not_have_is_unavailable_when_its_tag_cannot_be_dated(self):
+        findings, requested = self.check({S3 + ZIP_7_7_11: aim.FetchError("missing", "HTTP 404")}, is_new=tag_cannot_be_dated)
+        self.assertEqual(kinds(findings), [("unavailable", P_7_7_11, "s3")])
+        self.assertEqual(requested, [S3 + ZIP_7_7_11])
 
     def test_cdn_serving_different_bytes_is_a_mismatch(self):
         findings, _ = self.check({CDN + ZIP_7_7_11: HASH_B, S3 + ZIP_7_7_11: HASH_A})
@@ -574,7 +606,7 @@ class BuildEventsTests(unittest.TestCase):
             [{"eventType": "IOSAgentCDNIntegrityHeartbeat", **COMMON}],
         )
 
-    def test_a_run_with_failures_sends_a_failure_event(self):
+    def test_a_run_with_failures_sends_a_failure_event_and_a_heartbeat(self):
         outputs = aim.summarize(FINDINGS[:3])
         self.assertEqual(
             aim.build_events("failure", outputs, RUN),
@@ -584,24 +616,24 @@ class BuildEventsTests(unittest.TestCase):
                 "failingFiles": "a.zip, b.zip",
                 "failureSummary": "2 mismatch, 1 missing; files: a.zip, b.zip",
                 "simulated": False,
-            }],
+            }, {"eventType": "IOSAgentCDNIntegrityHeartbeat", **COMMON}],
         )
 
     def test_a_run_with_failures_and_errors_sends_both(self):
         events = aim.build_events("failure", aim.summarize(FINDINGS), RUN)
         self.assertEqual(
             [e["eventType"] for e in events],
-            ["IOSAgentCDNIntegrityFailure", "IOSAgentCDNIntegrityCheckError"],
+            ["IOSAgentCDNIntegrityFailure", "IOSAgentCDNIntegrityCheckError", "IOSAgentCDNIntegrityHeartbeat"],
         )
 
-    def test_a_run_with_only_errors_sends_a_check_error(self):
+    def test_a_run_with_only_errors_sends_a_check_error_and_a_heartbeat(self):
         self.assertEqual(
             aim.build_events("failure", aim.summarize(FINDINGS[3:]), RUN),
             [{
                 "eventType": "IOSAgentCDNIntegrityCheckError", **COMMON,
                 "errorCount": 1,
                 "errorSummary": "1 unavailable; files: c.zip",
-            }],
+            }, {"eventType": "IOSAgentCDNIntegrityHeartbeat", **COMMON}],
         )
 
     def test_a_run_that_failed_before_reporting_sends_a_check_error(self):
@@ -616,9 +648,10 @@ class BuildEventsTests(unittest.TestCase):
                     }],
                 )
 
-    def test_a_simulated_failure_is_marked(self):
+    def test_a_simulated_failure_is_marked_and_sends_no_heartbeat(self):
         outputs = aim.summarize([aim.Finding("mismatch", "a.zip", "cdn", "...")], simulated=True)
-        self.assertTrue(aim.build_events("failure", outputs, RUN)[0]["simulated"])
+        events = aim.build_events("failure", outputs, RUN)
+        self.assertEqual([(e["eventType"], e["simulated"]) for e in events], [("IOSAgentCDNIntegrityFailure", True)])
 
 
 import json  # noqa: E402
@@ -756,15 +789,35 @@ class LoadReleaseSumsTests(unittest.TestCase):
 
 
 class TagTimeTests(unittest.TestCase):
-    URL = f"{API}/repos/newrelic/newrelic-ios-agent/commits/7.8.0"
+    REF = f"{API}/repos/{AGENT_REPO}/git/ref/tags/7.8.0"
+    TAG_OBJECT = f"{API}/repos/{AGENT_REPO}/git/tags/{'1' * 40}"
+    COMMIT = f"{API}/repos/{AGENT_REPO}/git/commits/{'2' * 40}"
 
-    def test_reads_the_tagged_commit_date(self):
-        get = FakeGet({self.URL: {"sha": "0" * 40, "commit": {"committer": {"date": "2026-12-01T10:30:00Z"}}}})
+    def test_an_annotated_tag_is_dated_by_its_tagger(self):
+        get = FakeGet({
+            self.REF: {"ref": "refs/tags/7.8.0", "object": {"type": "tag", "sha": "1" * 40}},
+            self.TAG_OBJECT: {"tagger": {"date": "2026-12-01T10:30:00Z"}, "object": {"type": "commit", "sha": "2" * 40}},
+            self.COMMIT: {"committer": {"date": "2026-11-29T08:00:00Z"}},
+        })
         self.assertEqual(aim.tag_time(get, AGENT_REPO, "7.8.0"), datetime(2026, 12, 1, 10, 30, tzinfo=timezone.utc))
 
-    def test_unknown_when_the_lookup_fails(self):
-        get = FakeGet({self.URL: aim.FetchError("unavailable", "HTTP 502")})
-        self.assertIsNone(aim.tag_time(get, AGENT_REPO, "7.8.0"))
+    def test_a_lightweight_tag_is_dated_by_its_commit(self):
+        get = FakeGet({
+            self.REF: {"ref": "refs/tags/7.8.0", "object": {"type": "commit", "sha": "2" * 40}},
+            self.COMMIT: {"committer": {"date": "2026-12-01T09:00:00Z"}},
+        })
+        self.assertEqual(aim.tag_time(get, AGENT_REPO, "7.8.0"), datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc))
+
+    def test_a_failed_lookup_raises(self):
+        get = FakeGet({self.REF: aim.FetchError("unavailable", "HTTP 502")})
+        with self.assertRaises(aim.FetchError):
+            aim.tag_time(get, AGENT_REPO, "7.8.0")
+
+    def test_an_unexpected_response_is_unavailable(self):
+        get = FakeGet({self.REF: {"ref": "refs/tags/7.8.0"}})
+        with self.assertRaises(aim.FetchError) as raised:
+            aim.tag_time(get, AGENT_REPO, "7.8.0")
+        self.assertEqual(raised.exception.kind, "unavailable")
 
 
 class CocoaPodsTests(unittest.TestCase):
@@ -865,17 +918,24 @@ def serving_files(outcomes):
 
 
 PACKAGE_SWIFT_7_8_0 = PACKAGE_SWIFT_7_7_11.replace("7.7.11", "7.8.0").replace(CHECKSUM_7_7_11, HASH_A)
-AGENT_COMMIT_7_8_0 = f"{API}/repos/{AGENT_REPO}/commits/7.8.0"
+AGENT_REF_7_8_0 = f"{API}/repos/{AGENT_REPO}/git/ref/tags/7.8.0"
 SERVED_7_7_11 = {S3 + ZIP_7_7_11: CHECKSUM_7_7_11, CDN + ZIP_7_7_11: CHECKSUM_7_7_11}
 
 
-def with_agent_tag_7_8_0(hours_ago):
-    """The release flow tags newrelic-ios-agent first and copies the zip to ios_agent/ afterwards."""
-    date = (NOW - timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+def with_agent_tag_7_8_0(hours_ago, committed_hours_ago=None):
+    """The release flow tags newrelic-ios-agent first and copies the zip to ios_agent/ afterwards.
+    Its tags are annotated, on the merge commit of the release PR."""
+    def date(hours):
+        return (NOW - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    committed = date(hours_ago if committed_hours_ago is None else committed_hours_ago)
     return sources(**{
         AGENT_TAGS_URL: [tag("7.8.0"), tag("7.7.11")],
         f"{AGENT_CONTENTS}7.8.0": contents(PACKAGE_SWIFT_7_8_0),
-        AGENT_COMMIT_7_8_0: {"sha": "0" * 40, "commit": {"committer": {"date": date}}},
+        AGENT_REF_7_8_0: {"ref": "refs/tags/7.8.0", "object": {"type": "tag", "sha": "1" * 40}},
+        f"{API}/repos/{AGENT_REPO}/git/tags/{'1' * 40}":
+            {"tagger": {"date": date(hours_ago)}, "object": {"type": "commit", "sha": "2" * 40}},
+        f"{API}/repos/{AGENT_REPO}/git/commits/{'2' * 40}": {"committer": {"date": committed}},
+        f"{API}/repos/{AGENT_REPO}/commits/7.8.0": {"sha": "2" * 40, "commit": {"committer": {"date": committed}}},
     })
 
 
@@ -897,7 +957,23 @@ class RunCheckTests(unittest.TestCase):
         self.assertEqual((result.exit_code, result.outputs["failure_count"]), (0, "0"))
         self.assertEqual(sorted(kinds(result.findings)), [("pending", P_7_8_0, "release"), ("pending", P_7_8_0, "s3")])
         self.assertNotIn(CDN + ZIP_7_8_0, fetch.urls)
-        self.assertEqual(get.urls.count(AGENT_COMMIT_7_8_0), 1)
+        self.assertEqual(get.urls.count(AGENT_REF_7_8_0), 1)
+
+    def test_a_release_tagged_days_after_its_merge_commit_is_pending(self):
+        get = with_agent_tag_7_8_0(hours_ago=1, committed_hours_ago=48)
+        fetch = serving_files({**SERVED_7_7_11, S3 + ZIP_7_8_0: aim.FetchError("missing", "HTTP 404", status=404)})
+        result = self.run_check(get, fetch)
+        self.assertEqual((result.exit_code, result.outputs["failure_count"]), (0, "0"))
+        self.assertEqual(sorted(kinds(result.findings)), [("pending", P_7_8_0, "release"), ("pending", P_7_8_0, "s3")])
+
+    def test_a_new_release_whose_tag_cannot_be_dated_is_a_check_error_not_a_failure(self):
+        get = with_agent_tag_7_8_0(hours_ago=1)
+        get.responses[AGENT_REF_7_8_0] = aim.FetchError("unavailable", "HTTP 502", status=502)
+        fetch = serving_files({**SERVED_7_7_11, S3 + ZIP_7_8_0: aim.FetchError("missing", "HTTP 404", status=404)})
+        result = self.run_check(get, fetch)
+        self.assertEqual((result.exit_code, result.outputs["failure_count"], result.outputs["error_count"]), (1, "0", "2"))
+        self.assertNotIn(CDN + ZIP_7_8_0, fetch.urls)
+        self.assertEqual(get.urls.count(AGENT_REF_7_8_0), 1)
 
     def test_a_zip_still_not_uploaded_three_hours_after_its_tag_fails(self):
         fetch = serving_files({**SERVED_7_7_11, S3 + ZIP_7_8_0: aim.FetchError("missing", "HTTP 404", status=404)})
@@ -1012,6 +1088,52 @@ class PinnedFilesTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(spm[path], agent[path])
         self.assertEqual(set(legacy) & (set(spm) | set(agent)), set())
+
+
+import re  # noqa: E402
+
+WORKFLOW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "workflows", "cdn-integrity-monitor.yml")
+
+
+class AlertPathTests(unittest.TestCase):
+    """Runs the check command, hands its outputs to the events command the way the workflow does,
+    and compares the event with what the alert conditions query."""
+
+    def run_workflow(self, fetch):
+        with tempfile.TemporaryDirectory() as directory:
+            pins = os.path.join(directory, "pins")
+            os.mkdir(pins)
+            for name in aim.PIN_FILES.values():
+                open(os.path.join(pins, name), "w").close()
+            output = os.path.join(directory, "github_output")
+            open(output, "w").close()
+            env = {"GITHUB_OUTPUT": output, "GITHUB_SERVER_URL": "https://github.com",
+                   "GITHUB_REPOSITORY": "newrelic/newrelic-ios-agent", "GITHUB_RUN_ID": "1"}
+            with mock.patch.dict(os.environ, env), mock.patch.object(aim, "make_get", return_value=sources()), \
+                    mock.patch.object(aim, "fetch_sha256", fetch), contextlib.redirect_stdout(io.StringIO()):
+                code = aim.main(["check", "--pins", pins])
+            with open(output) as handle:
+                written = dict(line.rstrip("\n").split("=", 1) for line in handle)
+            # The notify job sees only the outputs the monitor job declares, and a failed check step
+            # fails the monitor job.
+            with open(WORKFLOW) as handle:
+                declared = re.findall(r"^\s+(\w+): \$\{\{ steps\.check\.outputs\.(\w+) \}\}", handle.read(), re.M)
+            outputs = {name: written.get(step, "") for name, step in declared}
+            printed = io.StringIO()
+            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(printed):
+                aim.main(["events", "--monitor-result", "failure" if code else "success",
+                          "--outputs-json", json.dumps(outputs)])
+        return json.loads(printed.getvalue())
+
+    def test_served_bytes_that_differ_send_a_failure_event(self):
+        self.assertEqual(self.run_workflow(serving(HASH_B)), [{
+            "eventType": "IOSAgentCDNIntegrityFailure", **COMMON, "failureCount": 2, "failingFiles": P_7_7_11,
+            "failureSummary": f"2 mismatch; files: {P_7_7_11}", "simulated": False,
+        }, {"eventType": "IOSAgentCDNIntegrityHeartbeat", **COMMON}])
+
+    def test_a_clean_run_sends_a_heartbeat(self):
+        self.assertEqual(self.run_workflow(serving(CHECKSUM_7_7_11)),
+                         [{"eventType": "IOSAgentCDNIntegrityHeartbeat", **COMMON}])
 
 
 if __name__ == "__main__":

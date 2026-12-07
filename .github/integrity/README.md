@@ -19,7 +19,7 @@ Customers install the Swift package from either `newrelic/newrelic-ios-agent-spm
 | `agent-sha256sums.txt` | The files that `newrelic-ios-agent` tags up to 7.7.11 point at |
 | `legacy-sha256sums.txt` | Files that published CocoaPods versions download and no `Package.swift` points at |
 
-A file listed by more than one source must have the same hash in each.
+Each tag is a source of its own. A file listed by more than one source must have the same hash in each.
 
 ## Pinned files
 
@@ -46,15 +46,17 @@ instead, first remove it from `PACKAGE_REPOS` and `PIN_FILES` in the script, and
 Every run checks the 5 newest releases. The older files rotate so that each is checked once a day. A
 manual run with `check_all` checks every file.
 
-Each file is hashed from S3 first. A file S3 does not have is not requested from the CDN, because the CDN
-caches a 404 for 4 hours and serves it to customers after the upload. A release is tagged before its zip
-is copied to `ios_agent/`, and its `SHA256SUMS` stays on a draft release until someone publishes it.
+Each file is hashed from S3 first. The CDN caches a 404 for 4 hours and serves it to customers after the
+upload, so it is not requested for a file S3 does not have, or for one S3 cannot be asked about while its
+tag is under 3 hours old. A release is tagged before its zip is copied to `ios_agent/`, and its
+`SHA256SUMS` stays on a draft release until someone publishes it. A tag's age is taken from when it was
+created, and a lightweight tag's from its commit.
 
 | Finding | Meaning | Reported as |
 | --- | --- | --- |
 | mismatch | The served bytes differ from the published hash, or the sources disagree | Failure |
 | missing | A known file returns 403, 404 or 410, no tag of a repo points at a file pinned for it any more, or a release from 7.8.0 has no published `SHA256SUMS` listing its zip | Failure |
-| unavailable | A check timed out or got a 5xx or network error, or the published hashes could not be read | CheckError |
+| unavailable | A check timed out or got a 5xx or network error, the published hashes could not be read, or a tag's age, which decides between pending and missing, could not be looked up | CheckError |
 | pending | S3 does not have a zip whose tag is under 3 hours old, or a release from 7.8.0 with a tag under 24 hours old has no published `SHA256SUMS` | Run summary only |
 
 If 7.8.0 ships without `SHA256SUMS`, raise the default of `--require-release-checksums-from` in the script.
@@ -68,7 +70,7 @@ Every event carries `monitor`, `runUrl`, `runId` and `repository`.
 | --- | --- | --- |
 | `IOSAgentCDNIntegrityFailure` | A run finds a mismatch or a missing file | `failureCount`, `failingFiles`, `failureSummary`, `simulated` |
 | `IOSAgentCDNIntegrityCheckError` | A run has unavailable checks, or fails before reporting | `errorCount`, `errorSummary` |
-| `IOSAgentCDNIntegrityHeartbeat` | A scheduled run passes | |
+| `IOSAgentCDNIntegrityHeartbeat` | A scheduled run finishes its checks, whatever it finds | |
 
 Alert policy **iOS Agent CDN Integrity** groups alert events into one issue per condition, so a later run
 that fails on other files joins the open issue. Its workflow notifies the iOS team's private Slack channel,
