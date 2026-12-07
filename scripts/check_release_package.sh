@@ -3,8 +3,9 @@
 #   - both point at the production zip ios_agent/NewRelic_XCFramework_Agent_X.Y.Z.zip
 #   - the podspec :sha256 equals the Package.swift checksum
 #   - that checksum is the build-derived SHA-256 of the zip at <zip-base> (scripts/build_sha256.sh)
-# The release is tagged before productionDeploy.yml copies the staging zip to ios_agent/, so the
-# default <zip-base> is the staging location ios-v5/; the copy does not change the zip's bytes.
+# This runs before the zip is promoted to ios_agent/, so the default <zip-base> is the staging
+# location ios-v5/ on the S3 origin; the copy does not change the zip's bytes. Asking the CDN for a
+# zip that isn't there yet would make it cache a 404 for 4 hours.
 #
 # Usage: scripts/check_release_package.sh <commit-sha> <X.Y.Z> [zip-base-url]
 # Env:   GH_TOKEN  token that can read this repo's attestations
@@ -13,7 +14,7 @@ set -euo pipefail
 
 SHA="${1:?usage: check_release_package.sh <commit-sha> <X.Y.Z> [zip-base-url]}"
 VERSION="${2:?}"
-ZIP_BASE="${3:-https://download.newrelic.com/ios-v5}"
+ZIP_BASE="${3:-https://nr-downloads-main.s3.amazonaws.com/ios-v5}"
 ZIP_NAME="NewRelic_XCFramework_Agent_$VERSION.zip"
 EXPECTED_URL="https://download.newrelic.com/ios_agent/$ZIP_NAME"
 

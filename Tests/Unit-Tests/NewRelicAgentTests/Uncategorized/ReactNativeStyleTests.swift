@@ -296,10 +296,8 @@ struct ReactNativeStyleTests {
     }
 }
 
-/// RCTParagraphComponentView with `attributedText` (as UILabelThingyTests builds it), and a
-/// subclass with the C++ `_layoutMetrics` ivar RCTViewComponentView has, which can't be added
-/// to a class that already exists. Built at runtime because the base class may already exist
-/// from UILabelThingyTests, and either suite can run first.
+/// A subclass of RCTParagraphComponentView (FakeRCTParagraphComponentView.m) with the C++
+/// `_layoutMetrics` ivar RCTViewComponentView has, which only the runtime can add.
 private enum FabricParagraph {
     static let layoutMetricsEncoding = #"{LayoutMetrics="frame"{Rect="origin"{Point="x"d"y"d}"size"{Size="width"d"height"d}}"contentInsets"{RectangleEdges<double>="left"d"top"d"right"d"bottom"d}}"#
 
@@ -319,23 +317,10 @@ private enum FabricParagraph {
         if let existing = NSClassFromString(name) {
             return existing
         }
-        let newClass = objc_allocateClassPair(paragraphClass, name, 0)!
+        let newClass = objc_allocateClassPair(NSClassFromString(RCTParagraphComponentView)!, name, 0)!
         class_addIvar(newClass, "_layoutMetrics", 8 * MemoryLayout<CGFloat>.size,
                       UInt8(log2(Double(MemoryLayout<CGFloat>.alignment))), layoutMetricsEncoding)
         objc_registerClassPair(newClass)
         return newClass
     }()
-
-    static var paragraphClass: AnyClass {
-        if let existing = NSClassFromString(RCTParagraphComponentView) {
-            return existing
-        }
-        let newClass = objc_allocateClassPair(UIView.self, RCTParagraphComponentView, 0)!
-        class_addIvar(newClass, "_attributedText", MemoryLayout<AnyObject>.size, UInt8(log2(Double(MemoryLayout<AnyObject>.alignment))), "@")
-        let ivar = class_getInstanceVariable(newClass, "_attributedText")!
-        let getter: @convention(block) (AnyObject) -> AnyObject? = { object_getIvar($0, ivar) as AnyObject? }
-        class_addMethod(newClass, Selector("attributedText"), imp_implementationWithBlock(getter), "@@:")
-        objc_registerClassPair(newClass)
-        return newClass
-    }
 }

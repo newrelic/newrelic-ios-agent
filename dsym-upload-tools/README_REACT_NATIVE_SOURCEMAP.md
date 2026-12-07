@@ -13,13 +13,11 @@ This tool automatically uploads React Native JavaScript source maps to New Relic
 
 **Important:** Both the Ingest API Key and Mobile App Token must belong to the same New Relic account.
 
-**Note:** If you've already set up dSYM uploads following the [iOS agent documentation](https://docs.newrelic.com/docs/mobile-monitoring/new-relic-mobile-ios/installation/spm-installation/#uploading-dsym), the dsym-upload-tools folder is already in place and contains the source map upload script.
-
 ## Installation
 
-### Step 1: Copy dsym-upload-tools folder (if not already done)
+### Step 1: Copy dsym-upload-tools folder
 
-If you haven't already set up dSYM uploads, copy the `dsym-upload-tools` folder from the [New Relic iOS Agent repository](https://github.com/newrelic/newrelic-ios-agent-spm) to your project's SRCROOT folder (typically your `ios` folder in React Native projects).
+Copy the `dsym-upload-tools` folder from the [New Relic iOS Agent repository](https://github.com/newrelic/newrelic-ios-agent/tree/main/dsym-upload-tools) to your project's SRCROOT folder (typically your `ios` folder in React Native projects). If you already have a `dsym-upload-tools` folder for dSYM uploads, replace it: the copy in [newrelic-ios-agent-spm](https://github.com/newrelic/newrelic-ios-agent-spm) contains only the dSYM script.
 
 ### Step 2: Add Run Script Build Phase
 
@@ -52,9 +50,7 @@ Replace `"NEWRELIC_INGEST_KEY"` and `"NEWRELIC_APP_TOKEN"` with your actual cred
 
 ### Step 4: Enable Source Map Generation (if not already enabled)
 
-Ensure your React Native bundler is configured to generate source maps. This is typically configured in the "Bundle React Native code and images" build phase.
-
-The default React Native Xcode script should include:
+React Native writes a source map only when `SOURCEMAP_FILE` is set. Add this line at the start of the "Bundle React Native code and images" build phase script:
 ```bash
 export SOURCEMAP_FILE="${DERIVED_FILE_DIR}/main.jsbundle.map"
 ```

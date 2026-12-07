@@ -2,15 +2,15 @@
 
 ## Releasing X.Y.Z
 
-Production deploys run from the release tag, so the tag exists before anything reaches `ios_agent/`. Every check compares against the zip's build-derived sha256 (see [The build-derived hash](#the-build-derived-hash)).
+Production deploys run from the release tag. The zip reaches `ios_agent/` before that tag is pushed, so the URL in `Package.swift` at the tag never points at a missing file. Every check compares against the zip's build-derived sha256 (see [The build-derived hash](#the-build-derived-hash)).
 
 1. Merge the version bump to `main`. `main.yml` builds it, hashes and attests the zip, and uploads `ios-v5/NewRelic_XCFramework_Agent_X.Y.Z.zip`.
 2. Run `prepareRelease.yml` on `main` with `version: X.Y.Z`. It opens the `auto-production-release-X.Y.Z` PR with the production `Package.swift` and `NewRelicAgent.podspec`, both carrying the build-derived sha256.
-3. Merge the PR. `tagRelease.yml` tags the merge commit `X.Y.Z` and opens a draft GitHub Release with a `SHA256SUMS` asset.
-4. Run `productionDeploy.yml` from the tag: `gh workflow run productionDeploy.yml --ref X.Y.Z -f version=X.Y.Z`. It refuses to run from a branch, from a tag that isn't on `main`, or when the hashes at the tag aren't the build-derived sha256 of the `ios-v5/` zip. It copies the verified zip to `ios_agent/`, checks what the CDN serves, and tags `newrelic-ios-agent-spm`.
-5. Add the release notes to the draft release and publish it.
+3. Merge the PR. `tagRelease.yml` copies the verified zip to `ios_agent/`, then tags the merge commit `X.Y.Z` and opens a draft GitHub Release with a `SHA256SUMS` asset.
+4. Run `productionDeploy.yml` from the tag: `gh workflow run productionDeploy.yml --ref X.Y.Z -f version=X.Y.Z`. It refuses to run from a branch, from a tag that isn't on `main`, or when the hashes at the tag aren't the build-derived sha256 of the `ios-v5/` zip. It checks that `ios_agent/` holds the verified zip, checks what the CDN serves, and tags `newrelic-ios-agent-spm`.
+5. Add the release notes to the draft release and publish it within 24 hours of the tag. The CDN integrity monitor can't see drafts, so from 7.8.0 it reports `SHA256SUMS` as missing once the tag is 24 hours old.
 
-Between steps 3 and 4, `Package.swift` at the `X.Y.Z` tag points at an `ios_agent/` URL that doesn't exist yet, so run step 4 right after step 3.
+Scripts look up `ios-v5/` zips on the S3 origin (`https://nr-downloads-main.s3.amazonaws.com/ios-v5`), not on `download.newrelic.com`. The CDN caches a 404 for 4 hours, so asking it for a zip before the zip is uploaded would break the release for that long. If the CDN does serve a 404 for a zip that's in S3, purge that URL in Cloudflare.
 
 ## Who creates what
 
@@ -28,6 +28,9 @@ If `tagRelease.yml` fails, fix the cause and re-run it with `workflow_dispatch`,
 - The `Package.swift` or podspec URL isn't `ios_agent/NewRelic_XCFramework_Agent_X.Y.Z.zip`.
 - The podspec `:sha256` and the `Package.swift` checksum differ.
 - The `ios-v5/` zip has no build provenance attestation from `main.yml` on `main`, or its sha256 isn't the `Package.swift` checksum.
+- `ios_agent/` already holds a zip with another hash, or the upload to `ios_agent/` fails.
+- More than one GitHub Release uses the tag. Delete the extra drafts, keeping the one to publish.
+- The release is published and its `SHA256SUMS` lists another hash, or it has no `SHA256SUMS` and is immutable. Ship the next patch version.
 
 ## The build-derived hash
 
@@ -40,7 +43,7 @@ If `tagRelease.yml` fails, fix the cause and re-run it with `workflow_dispatch`,
 | `NewRelicAgent.podspec` at the `X.Y.Z` tag | `:sha256` of the `:http` source | `prepareRelease.yml` |
 | `SHA256SUMS` on the GitHub Release | `<sha256>  NewRelic_XCFramework_Agent_X.Y.Z.zip` | `tagRelease.yml` |
 
-Promotion (`scripts/promote_release_zip.sh`) downloads the `ios-v5/` object, checks it against the hash, and uploads those same bytes to `ios_agent/`. It fails if `ios_agent/` already holds a zip with a different hash.
+Promotion (`scripts/promote_release_zip.sh`, run by `tagRelease.yml` and again by `productionDeploy.yml`) downloads the `ios-v5/` object, checks it against the hash, and uploads those same bytes to `ios_agent/`. The upload is conditional (`If-None-Match: *`), so S3 never replaces an existing `ios_agent/` object. Promotion fails if that object has a different hash.
 
 The `SHA256SUMS` on the 7.7.8–7.7.11 releases come from `scripts/backfill_release_sha256sums.sh`. Their build-derived hashes are gone, because their `ios-v5/` zips were rebuilt after release, so those files hold the checksum recorded in `newrelic-ios-agent-spm` at release time, checked against the zip served from `ios_agent/`.
 

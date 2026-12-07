@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Install exactly what Gemfile.lock pins; fail if the lockfile is out of date.
+  BUNDLE_FROZEN: "true"
+
 jobs:
   # Fails unless the run is from tag X.Y.Z on main and Package.swift and the podspec at the tag carry
   # the build-derived sha256 of the staging zip. Outputs that sha256 for the promotion.
@@ -33,7 +37,8 @@ jobs:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
 
-  # Copies the verified staging zip from ios-v5/ to ios_agent/; see scripts/promote_release_zip.sh.
+  # Checks that ios_agent/ holds the verified zip. tagRelease.yml promoted it before tagging, so this
+  # uploads only for a release tagged without that step; see scripts/promote_release_zip.sh.
   deployS3Production:
     name: deployS3Production
     runs-on: xcode-27
@@ -53,7 +58,7 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: us-east-1
 
-      - name: Promote the verified zip to production S3
+      - name: Check the verified zip is in production S3
         run: bash scripts/promote_release_zip.sh "$VERSION" "$SHA256"
         env:
           VERSION: ${{ inputs.version }}
