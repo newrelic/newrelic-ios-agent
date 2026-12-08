@@ -34,7 +34,8 @@
  * reserved event types: the old event system's newCustomEvent refuses them outright, so
  * -addCustomEvent: cannot be used to emit them.
  *
- * Call these through NRMAMobileViewRecorder rather than directly -- it owns the schema.
+ * Call these through NRMobileViewEmitter (MobileViewEmitter.swift) rather than directly --
+ * it owns the schema.
  */
 - (BOOL) addMobileViewEventWithAttributes:(NSDictionary*)attributes;
 - (BOOL) addViewTimingEventWithAttributes:(NSDictionary*)attributes;

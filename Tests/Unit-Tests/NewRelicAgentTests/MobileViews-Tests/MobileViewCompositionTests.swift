@@ -121,27 +121,34 @@ final class MobileViewCompositionTests: XCTestCase {
         XCTAssertNil(attrs["containsWebView"])
     }
 
-    // The Objective-C producer's path onto the record.
-    func testTheObjectiveCFieldsCarryTheComposition() {
-        let fields = NRMAMobileViewFields()
-        fields.viewName = "WebViewController"
-        fields.instanceId = "instance-1"
-        fields.uiFramework = "UIKit"
-        fields.setComposition(containsWebView: true, isFullScreenWebView: true, isTopLevelView: false)
+    // The UIKit producer's path onto the record: NRMAMobileViewTracker sets the composition it
+    // measured on the MobileViewRecord it builds.
+    func testAUIKitRecordCarriesTheComposition() {
+        var record = MobileViewRecord(viewName: "WebViewController",
+                                      viewClass: nil,
+                                      instanceId: "instance-1",
+                                      framework: .uiKit)
+        record.composition = NRViewComposition(containsWebView: true,
+                                               isFullScreenWebView: true,
+                                               isTopLevelView: false)
 
-        let attrs = fields.record()?.attributes() ?? [:]
+        let attrs = record.attributes()
         XCTAssertEqual(attrs["containsWebView"] as? Bool, true)
         XCTAssertEqual(attrs["isFullScreenWebView"] as? Bool, true)
         XCTAssertEqual(attrs["isTopLevelView"] as? Bool, false)
     }
 
-    func testObjectiveCFieldsWithoutACompositionOmitAllThree() {
-        let fields = NRMAMobileViewFields()
-        fields.viewName = "Route"
-        fields.instanceId = "instance-1"
-        fields.manual = true
+    // The manual producer's record never carries a composition.
+    func testAManualRecordOmitsAllThree() {
+        let record = NRMAViewContext.manualRecord(name: "Route",
+                                                  viewClass: nil,
+                                                  uiFramework: nil,
+                                                  instanceId: "instance-1",
+                                                  previousView: nil,
+                                                  previousViewInstanceId: nil,
+                                                  customAttrs: nil)
 
-        XCTAssertNil(fields.record()?.attributes()["containsWebView"])
+        XCTAssertNil(record.attributes()["containsWebView"])
     }
 
     // MARK: - SwiftUI representables
@@ -187,7 +194,7 @@ final class MobileViewCompositionTests: XCTestCase {
         let destination = UIHostingController(rootView: NativeScreen())
         _ = UINavigationController(rootViewController: destination)
 
-        XCTAssertTrue(NRMA_IsTopLevelController(destination))
+        XCTAssertTrue(NRMAMobileViewTracker.isTopLevelController(destination))
     }
 
     // A UIViewControllerRepresentable's controller inside a host that is not itself reported: the
@@ -200,7 +207,7 @@ final class MobileViewCompositionTests: XCTestCase {
         host.view.addSubview(child.view)
         child.didMove(toParent: host)
 
-        XCTAssertTrue(NRMA_IsTopLevelController(child))
+        XCTAssertTrue(NRMAMobileViewTracker.isTopLevelController(child))
     }
 
     // A SwiftUI card embedded in a UIKit screen is part of that screen.
@@ -211,6 +218,6 @@ final class MobileViewCompositionTests: XCTestCase {
         screen.view.addSubview(card.view)
         card.didMove(toParent: screen)
 
-        XCTAssertFalse(NRMA_IsTopLevelController(card))
+        XCTAssertFalse(NRMAMobileViewTracker.isTopLevelController(card))
     }
 }

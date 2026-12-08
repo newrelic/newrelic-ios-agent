@@ -78,17 +78,17 @@ A visit still open at a crash is sent with the crash, on next launch, as part of
 session.
 
 - When a visit opens, its producer hands `NRMAViewContext` the event the visit would send if it ended
-  then, without `timeVisibleMs`, and its appear time (`-noteOpenVisit:appearTime:eventAttributes:`):
+  then, without `timeVisibleMs`, and its appear time (`noteOpenVisit(_:appearTime:eventAttributes:)`):
   the UIKit and automatic SwiftUI producer on appear and on foreground reopen, the `.NRMobileView`
   modifier the same, the manual producer in `setCurrentView:`. The event comes from the same
-  `MobileViewRecord` a closing visit sends, through `NRMAMobileViewFields.eventAttributes()`.
+  `MobileViewRecord` a closing visit sends, through `MobileViewRecord.attributes()`.
 - The crash-decoration file holds every open visit under `openVisits`, beside the referrer keys:
   each top-level visit on the visible stack, so a sheet and its presenter, and the open manual visit.
   A visit leaves it when it sends its event: at disappearance, at background or at the next
   `setCurrentView:`. Values a plist cannot hold are dropped from the event, not the file.
 - On next launch `NRMACrashDataWriter`, once the crash's `sessionId` has matched the session
   attributes, decorates the crash with the referrer and appends one `MobileView` per open visit to
-  the crash's `analyticsEvents` (`+crashedVisitEventsEndingAt:sessionStartMs:excludingEventsIn:`).
+  the crash's `analyticsEvents` (`+[NRMAMobileViews crashedVisitEventsEndingAt:sessionStartMs:excludingEventsIn:]`).
   Each ends at the crash: `timestamp` is the crash time, `timeVisibleMs` runs from its appear time,
   and `timeSinceLoad` is from the session start. A visit already among those events is skipped, and
   nothing is sent with both Mobile Views flags off.

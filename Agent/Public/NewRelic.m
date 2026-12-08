@@ -14,8 +14,6 @@
 #import "NRMAMeasurements.h"
 #import "NewRelicAgentInternal.h"
 #import "NRMAFlags.h"
-#import "NRMAViewContext.h"
-#import "NRMAViewTiming.h"
 #import "NewRelicInternalUtils.h"
 #import "NRMAExceptionHandler.h"
 #import "NRMATaskQueue.h"
@@ -786,7 +784,7 @@
 
     // Stamp the referrer (currentView / previousView) so navigation paths can be reconstructed
     // from breadcrumbs. Active whenever automatic or manual view tracking is enabled.
-    NSDictionary *breadcrumbAttributes = [NRMAViewContext mergeReferrerAttributesInto:attributes];
+    NSDictionary *breadcrumbAttributes = [NRMAMobileViews mergeReferrerAttributesInto:attributes];
 
     return [[NewRelicAgentInternal sharedInstance].analyticsController addBreadcrumb:name
                                                                       withAttributes:breadcrumbAttributes];
@@ -802,22 +800,12 @@
         return;
     }
 
-    if (![NRMAFlags shouldEnableManualMobileViews]) {
-        NRLOG_AGENT_VERBOSE(@"setCurrentView: ignored because NRFeatureFlag_ManualViews is disabled.");
-        return;
-    }
-
-    if (name.length == 0) {
-        NRLOG_AGENT_VERBOSE(@"setCurrentView: ignored because name must be a non-empty string.");
-        return;
-    }
-
-    // SPA / route-change model: close out the previous manual view (emitting its timeVisibleMs),
-    // make `name` current, and emit its appearance stamped with the prior view as referrer.
-    [[NRMAViewContext sharedInstance] setCurrentManualView:name
-                                                 viewClass:viewClass
-                                               uiFramework:uiFramework
-                                                attributes:attributes];
+    // SPA / route-change model: close out the previous manual view (emitting its timeVisibleMs) and
+    // make `name` current. The ManualViews flag and the empty-name check are applied there.
+    [NRMAMobileViews setCurrentView:name
+                          viewClass:viewClass
+                        uiFramework:uiFramework
+                         attributes:attributes];
 }
 
 + (void) beginViewLoad
@@ -827,9 +815,9 @@
         return;
     }
 
-    // The ManualViews flag gate lives in NRMAViewContext alongside the state this writes, so a
-    // begin recorded while the feature is off cannot be consumed by a later setCurrentView:.
-    [[NRMAViewContext sharedInstance] beginManualViewLoad];
+    // The ManualViews flag gate lives alongside the state this writes, so a begin recorded while the
+    // feature is off cannot be consumed by a later setCurrentView:.
+    [NRMAMobileViews beginViewLoad];
 }
 
 + (BOOL) markViewTiming:(NSString* __nonnull)name
@@ -841,7 +829,7 @@
 
     // Validation, capping, and the flag gate all live in NRMAViewTiming so they are testable
     // without a running agent.
-    return [[NRMAViewTiming sharedInstance] markTimingNamed:name];
+    return [NRMAMobileViews markViewTiming:name];
 }
 
 + (BOOL) recordViewTiming:(NSString* __nonnull)name milliseconds:(double)milliseconds
@@ -851,7 +839,7 @@
         return NO;
     }
 
-    return [[NRMAViewTiming sharedInstance] recordTimingNamed:name milliseconds:milliseconds];
+    return [NRMAMobileViews recordViewTiming:name milliseconds:milliseconds];
 }
 
 + (BOOL) recordJavascriptError:(NSString* __nonnull)name

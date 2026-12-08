@@ -163,8 +163,8 @@ final class SwiftUIScreenResolverTests: XCTestCase {
     }
 
     // viewClass is the module-qualified counterpart of viewName, matching what the UIKit
-    // producer reports via NRMA_DemangledName(cls, YES). Asserted on the suffix rather than
-    // the whole string because the test module name is not this file's business.
+    // producer reports via NRMAMobileViewTracker.demangledName(of:fullName: true). Asserted on the
+    // suffix rather than the whole string because the test module name is not this file's business.
     func testResolvedViewClassIsModuleQualified() {
         let host = UIHostingController(rootView: AnyView(CheckoutScreen()))
 
@@ -529,11 +529,11 @@ final class SwiftUIScreenResolverTests: XCTestCase {
     func testHostClaimedByTheModifierIsNotAnAutomaticScreen() {
         let host = UIHostingController(rootView: AnyView(CheckoutScreen()))
         _ = UINavigationController(rootViewController: host)
-        XCTAssertNotNil(NRMASwiftUIScreenResolver.screen(for: host), "precondition: an unclaimed host resolves")
+        XCTAssertNotNil(SwiftUIScreenResolver.automaticScreen(for: host), "precondition: an unclaimed host resolves")
 
         SwiftUIScreenResolver.claimForModifier(host)
 
-        XCTAssertNil(NRMASwiftUIScreenResolver.screen(for: host),
+        XCTAssertNil(SwiftUIScreenResolver.automaticScreen(for: host),
                      "a host whose content carries .NRMobileView must be left to the modifier")
     }
 
@@ -645,7 +645,7 @@ final class SwiftUIScreenResolverTests: XCTestCase {
         defer { window.isHidden = true }
 
         let root = try XCTUnwrap(stackHosts(in: controllers).first, "the stack's root host was never built")
-        XCTAssertEqual(NRMASwiftUIScreenResolver.screen(for: root)?.viewName, "StackAppScreen")
+        XCTAssertEqual(SwiftUIScreenResolver.automaticScreen(for: root)?.viewName, "StackAppScreen")
     }
 
     // The SyncUps window root: the enclosing view sits behind a conditional.
@@ -658,7 +658,7 @@ final class SwiftUIScreenResolverTests: XCTestCase {
         defer { window.isHidden = true }
 
         let root = try XCTUnwrap(stackHosts(in: controllers).first, "the stack's root host was never built")
-        XCTAssertEqual(NRMASwiftUIScreenResolver.screen(for: root)?.viewName, "StackAppScreen")
+        XCTAssertEqual(SwiftUIScreenResolver.automaticScreen(for: root)?.viewName, "StackAppScreen")
     }
 
     // A SwiftUI `App`'s window root does not store its content at all: the WindowGroup's content is
@@ -676,7 +676,7 @@ final class SwiftUIScreenResolverTests: XCTestCase {
         defer { window.isHidden = true }
 
         let root = try XCTUnwrap(stackHosts(in: controllers).first, "the stack's root host was never built")
-        XCTAssertEqual(NRMASwiftUIScreenResolver.screen(for: root)?.viewName, "StackAppScreen")
+        XCTAssertEqual(SwiftUIScreenResolver.automaticScreen(for: root)?.viewName, "StackAppScreen")
     }
 
     // Only the root borrows a name. A pushed destination has a host of its own and keeps the name
@@ -689,7 +689,7 @@ final class SwiftUIScreenResolverTests: XCTestCase {
         let hosts = stackHosts(in: controllers)
         XCTAssertEqual(hosts.count, 2, "expected the root and one pushed destination")
         let destination = try XCTUnwrap(hosts.last)
-        XCTAssertEqual(NRMASwiftUIScreenResolver.screen(for: destination)?.viewName, "StackDetailScreen")
+        XCTAssertEqual(SwiftUIScreenResolver.automaticScreen(for: destination)?.viewName, "StackDetailScreen")
     }
 
     // When the enclosing host is itself reported -- here it is pushed onto a UIKit navigation
@@ -704,13 +704,13 @@ final class SwiftUIScreenResolverTests: XCTestCase {
         defer { window.isHidden = true }
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
 
-        XCTAssertEqual(NRMASwiftUIScreenResolver.screen(for: outer)?.viewName, "StackAppScreen")
+        XCTAssertEqual(SwiftUIScreenResolver.automaticScreen(for: outer)?.viewName, "StackAppScreen")
 
         var all: [UIViewController] = []
         func collect(_ controller: UIViewController) { all.append(controller); controller.children.forEach(collect) }
         collect(outer)
         let root = try XCTUnwrap(stackHosts(in: all).first, "the stack's root host was never built")
-        XCTAssertNil(NRMASwiftUIScreenResolver.screen(for: root))
+        XCTAssertNil(SwiftUIScreenResolver.automaticScreen(for: root))
     }
 
     // The first tab of a TabView is also the first child of its container. Only a navigation
@@ -723,7 +723,7 @@ final class SwiftUIScreenResolverTests: XCTestCase {
         let tabs = controllers.filter { $0.parent.map { String(describing: type(of: $0)).contains("TabBarController") } ?? false }
         XCTAssertFalse(tabs.isEmpty, "the TabView's tab controllers were never built")
         for tab in tabs {
-            XCTAssertNotEqual(NRMASwiftUIScreenResolver.screen(for: tab)?.viewName, "TabsAppScreen")
+            XCTAssertNotEqual(SwiftUIScreenResolver.automaticScreen(for: tab)?.viewName, "TabsAppScreen")
         }
     }
 

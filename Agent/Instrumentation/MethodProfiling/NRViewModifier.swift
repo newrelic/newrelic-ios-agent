@@ -78,7 +78,7 @@ internal enum NRMobileViewGate {
     /// screen is to not attach the modifier to it.
     static func shouldRecord(viewName: String) -> Bool {
         guard isFeatureEnabled else { return false }
-        if NRMA_ShouldSkipViewName(viewName) { return false }
+        if NRMAMobileViewTracker.shouldSkipViewName(viewName) { return false }
         return true
     }
 }
@@ -181,7 +181,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
 
         // Placed now, while the host is in the hierarchy -- by onDisappear a popped host has no parent.
         self.host.controller = host
-        self.host.isTopLevel = NRMA_IsTopLevelController(host)
+        self.host.isTopLevel = NRMAMobileViewTracker.isTopLevelController(host)
         if appearTime != nil { beginWebViewTracking() }
 
         guard declaredName == nil else { return }
@@ -220,14 +220,14 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
         // preserved this view's identity — which means the view was *not* rebuilt and has no
         // construction to time. (Had it been rebuilt, @State would have reset and this would
         // read `false`.)
-        var loadStart: NSNumber?
+        var loadStart: CFAbsoluteTime?
         var unavailableReason: String?
         var loadTimeMs: Double = 0
 
         if hasAppearedBefore {
             unavailableReason = "notRebuilt"
         } else {
-            loadStart  = NSNumber(value: modifierCreatedAt)
+            loadStart  = modifierCreatedAt
             loadTimeMs = NRMAViewContext.millisecondsBetween(modifierCreatedAt, and: now)
         }
         let loadIsMeasurable = (loadStart != nil)
@@ -236,7 +236,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
         // next view and for breadcrumbs recorded while it is visible. The load start rides
         // along because it is the origin both timeToInitialDisplay and every
         // markViewTiming: on this screen are measured from.
-        NRMAViewContext.sharedInstance().transition(
+        NRMAViewContext.shared.transition(
             toView: viewName,
             instanceId: id,
             appearTime: now,
@@ -257,7 +257,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
 
         // The referrer for *this* appearance, read straight after the transition above made
         // this view current. Read at emit time it would name whatever replaced this screen.
-        let referrer = NRMAViewContext.sharedInstance().previousViewAttributes()
+        let referrer = NRMAViewContext.shared.previousViewAttributes()
         referrerName       = referrer["previousView"] as? String
         referrerInstanceId = referrer["previousViewInstanceId"] as? String
 
@@ -267,7 +267,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
         // not from a number passed in here, so the baseline and those marks cannot end up
         // measured from different instants. No-ops on its own when no construction start was
         // vouched for, which is the same condition that withheld loadTimeMs.
-        NRMAViewTiming.sharedInstance().recordInitialDisplayForCurrentView()
+        NRMAViewTiming.shared.recordInitialDisplayForCurrentView()
 
         beginWebViewTracking()
         noteOpenVisit()
@@ -287,7 +287,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
                                           timeVisibleMs: nil,
                                           composition: webViewsSoFar(),
                                           custom: customAttributes).attributes()
-        NRMAViewContext.sharedInstance().noteOpenVisit(id, appearTime: appeared, eventAttributes: attributes)
+        NRMAViewContext.shared.noteOpenVisit(id, appearTime: appeared, eventAttributes: attributes)
     }
 
     /// Ends the current visit and records its one event.
@@ -335,7 +335,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
         // becomes current again -- popping a NavigationStack back to a view does not re-fire its
         // onAppear, so nothing else would. Called before `instanceId` is cleared, since that is
         // the key the visible stack is keyed by.
-        NRMAViewContext.sharedInstance().viewDidDisappearNamed(viewName, instanceId: id, departure: departure)
+        NRMAViewContext.shared.viewDidDisappearNamed(viewName, instanceId: id, departure: departure)
 
         // Clearing the appear time is what marks the visit closed, so a later onDisappear for
         // a view already flushed at background finds nothing to report.
@@ -364,7 +364,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
         loadOutcome = .unavailable(.notRebuilt)
         beginWebViewTracking()
 
-        NRMAViewContext.sharedInstance().transition(
+        NRMAViewContext.shared.transition(
             toView: viewName,
             instanceId: id,
             appearTime: startTime,
@@ -685,7 +685,7 @@ public extension SwiftUI.View {
 //                // loadStartTime is nil: selecting a tab constructs nothing, so there is no
 //                // construction start to time. That withholds the timeToInitialDisplay baseline for
 //                // tab switches and makes marks on a tab measure from the appear instant.
-//                NRMAViewContext.sharedInstance().transition(
+//                NRMAViewContext.shared.transition(
 //                    toView: viewName,
 //                    instanceId: id,
 //                    appearTime: now,
@@ -731,7 +731,7 @@ public extension SwiftUI.View {
 //                         timeVisibleMs: timeVisibleMs,
 //                         navigationKind: "tab").emit()
 //
-//        NRMAViewContext.sharedInstance().viewDidDisappearNamed(priorName, instanceId: priorId)
+//        NRMAViewContext.shared.viewDidDisappearNamed(priorName, instanceId: priorId)
 //    }
 //}
 //

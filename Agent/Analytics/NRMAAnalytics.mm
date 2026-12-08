@@ -32,7 +32,7 @@
 #import "NRMAViewEvent.h"
 #import "NRMAPayload.h"
 #import "NRMANetworkErrorEvent.h"
-#import "NRMAViewContext.h"
+#import <NewRelic/NewRelic-Swift.h>
 #import "NRMASAM.h"
 #import "NRMAAttributeValidator.h"
 #import "NRMASessionEvent.h"
@@ -375,7 +375,7 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
 
         // §5.5's referrer plumbing (currentView/currentViewInstanceId/previousView/
         // previousViewInstanceId), so a request can be joined back to the screen it happened on.
-        NSDictionary<NSString *, id> *referrerAttrs = [NRMAViewContext mergeReferrerAttributesInto:nil];
+        NSDictionary<NSString *, id> *referrerAttrs = [NRMAMobileViews mergeReferrerAttributesInto:nil];
         for (NSString *key in referrerAttrs) {
             [event addAttribute:key value:referrerAttrs[key]];
         }
@@ -519,7 +519,7 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
         // §5.5's referrer plumbing, so a request error can be joined back to the screen it
         // happened on. Shared by addNetworkErrorEvent and addHTTPErrorEvent (both call through
         // here), so this covers MobileRequestError regardless of which error type it was.
-        NSDictionary<NSString *, id> *referrerAttrs = [NRMAViewContext mergeReferrerAttributesInto:nil];
+        NSDictionary<NSString *, id> *referrerAttrs = [NRMAMobileViews mergeReferrerAttributesInto:nil];
         for (NSString *key in referrerAttrs) {
             [event addAttribute:key value:referrerAttrs[key]];
         }

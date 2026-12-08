@@ -24,7 +24,7 @@
 #import "NRMAMeasurements.h"
 #import "NRMATaskQueue.h"
 #import "NRMANamedValueMeasurement.h"
-#import "NRMAViewContext.h"
+#import <NewRelic/NewRelic-Swift.h>
 #import "NewRelicAgentInternal.h"
 #import "NRMAAgentConfiguration.h"
 #import "NRMAConnectInformation.h"
@@ -1196,9 +1196,12 @@
 - (void) testRequestEventIncludesReferrerAttributesWhenMobileViewsEnabled {
     [NRMAFlags enableFeatures:NRFeatureFlag_NetworkRequestEvents];
     [NRMAFlags enableFeatures:NRFeatureFlag_AutomaticMobileViews];
-    [[NRMAViewContext sharedInstance] transitionToView:@"CheckoutScreen"
-                                             instanceId:@"REQ-TEST-VIEW"
-                                             appearTime:CFAbsoluteTimeGetCurrent()];
+    // The view context is internal Swift, out of reach from Objective-C; the manual API is the one
+    // way in. It generates the instance id, so the expected one is read back rather than assumed.
+    [NRMAFlags enableFeatures:NRFeatureFlag_ManualMobileViews];
+    [NRMAMobileViews setCurrentView:@"CheckoutScreen" viewClass:nil uiFramework:nil attributes:nil];
+    NSString* expectedInstanceId = [NRMAMobileViews mergeReferrerAttributesInto:nil][@"currentViewInstanceId"];
+    XCTAssertNotNil(expectedInstanceId);
 
     NRTimer* timer = [NRTimer new];
     NRMAAnalytics* analytics = [[NRMAAnalytics alloc] initWithSessionStartTimeMS:0];
@@ -1223,17 +1226,21 @@
                                                         error:nil];
 
     XCTAssertEqualObjects(decode[0][@"currentView"], @"CheckoutScreen");
-    XCTAssertEqualObjects(decode[0][@"currentViewInstanceId"], @"REQ-TEST-VIEW");
+    XCTAssertEqualObjects(decode[0][@"currentViewInstanceId"], expectedInstanceId);
 
     [NRMAFlags disableFeatures:NRFeatureFlag_NetworkRequestEvents];
     [NRMAFlags disableFeatures:NRFeatureFlag_AutomaticMobileViews];
+    [NRMAFlags disableFeatures:NRFeatureFlag_ManualMobileViews];
 }
 
 - (void) testRequestErrorEventIncludesReferrerAttributesWhenMobileViewsEnabled {
     [NRMAFlags enableFeatures:NRFeatureFlag_AutomaticMobileViews];
-    [[NRMAViewContext sharedInstance] transitionToView:@"CartScreen"
-                                             instanceId:@"ERR-TEST-VIEW"
-                                             appearTime:CFAbsoluteTimeGetCurrent()];
+    // The view context is internal Swift, out of reach from Objective-C; the manual API is the one
+    // way in. It generates the instance id, so the expected one is read back rather than assumed.
+    [NRMAFlags enableFeatures:NRFeatureFlag_ManualMobileViews];
+    [NRMAMobileViews setCurrentView:@"CartScreen" viewClass:nil uiFramework:nil attributes:nil];
+    NSString* expectedInstanceId = [NRMAMobileViews mergeReferrerAttributesInto:nil][@"currentViewInstanceId"];
+    XCTAssertNotNil(expectedInstanceId);
 
     NRTimer* timer = [NRTimer new];
     NRMAAnalytics* analytics = [[NRMAAnalytics alloc] initWithSessionStartTimeMS:0];
@@ -1259,9 +1266,10 @@
                                                         error:nil];
 
     XCTAssertEqualObjects(decode[0][@"currentView"], @"CartScreen");
-    XCTAssertEqualObjects(decode[0][@"currentViewInstanceId"], @"ERR-TEST-VIEW");
+    XCTAssertEqualObjects(decode[0][@"currentViewInstanceId"], expectedInstanceId);
 
     [NRMAFlags disableFeatures:NRFeatureFlag_AutomaticMobileViews];
+    [NRMAFlags disableFeatures:NRFeatureFlag_ManualMobileViews];
 }
 
 - (void) testSetLastInteraction {
