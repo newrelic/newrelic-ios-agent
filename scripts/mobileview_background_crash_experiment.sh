@@ -12,7 +12,7 @@
 #      that crash's analyticsEvents, * marking the one whose viewInstanceId is currentViewInstanceId
 #
 # Scenarios (driven headlessly by NRTestApp's -MobileViewBackgroundScenario, see AppDelegate+UITest.swift):
-#   pageSheet  Modals (UIKit) with a .pageSheet presented over it: two screens open at once
+#   pageSheet  a pushed screen with a .pageSheet presented over it: two screens open at once
 #   manual     setCurrentView("Cart"), then setCurrentView("Checkout")
 #
 # Correct output: every A, B and C line names the screen the user left the app on as currentView

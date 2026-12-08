@@ -56,6 +56,24 @@ extension AppDelegate {
         }
     }
 
+    // Headless driver for WebViewTerminationCrashReproViewController.swift.
+    // On the iOS 26.5 simulator:
+    //
+    //   xcrun simctl launch --console <sim> com.newrelic.NRApp.bitcode -RunWebViewDeallocCrashRepro
+    //
+    // Prints "SURVIVED" if the app outlives the killed WebContent process.
+    func runWebViewDeallocCrashReproIfRequested() {
+#if os(iOS)
+        guard ProcessInfo.processInfo.arguments.contains("-RunWebViewDeallocCrashRepro") else { return }
+
+        // Delay so NewRelic.start() has installed the WKWebView instrumentation.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            let repro = WebViewTerminationCrashRepro { NSLog("[NRTestApp] %@", $0) }
+            repro.run { _ in withExtendedLifetime(repro) {} }
+        }
+#endif
+    }
+
     // Headless driver for GitHub issue #884 / NR-614312: the reporter's suggested
     // repro -- "call recordError in a tight loop ... while the device is nearly out
     // of memory, so that the allocations inside HexStore::store and
@@ -126,7 +144,7 @@ extension AppDelegate {
     //
     //   xcrun simctl launch <sim> com.newrelic.NRApp.bitcode -MobileViewBackgroundScenario pageSheet
     //
-    //   pageSheet: push Modals (UIKit), then present a .pageSheet over it -- two screens open at once.
+    //   pageSheet: push a screen, then present a .pageSheet over it -- two screens open at once (iOS only).
     //   manual:    setCurrentView("Cart"), then setCurrentView("Checkout").
     //
     // Either way, a GET to https://api.nasa.gov/planetary/bg-probe is made when the app enters the background,
@@ -159,16 +177,18 @@ extension AppDelegate {
                 .compactMap { $0 as? UINavigationController ?? $0.navigationController }
                 .first
             switch scenario {
+#if os(iOS)
             case "pageSheet":
                 guard let nav else { NSLog("[NRTestApp] MVBG no navigation controller"); return }
-                let modals = ViewControllerProvider.mobileViewModalsViewController
-                nav.pushViewController(modals, animated: false)
+                let presenter = MobileViewBackgroundPresenterViewController()
+                nav.pushViewController(presenter, animated: false)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                    let sheet = MobileViewPresentedModalViewController(styleName: "pageSheet")
+                    let sheet = MobileViewBackgroundSheetViewController()
                     sheet.modalPresentationStyle = .pageSheet
-                    modals.present(sheet, animated: false)
+                    presenter.present(sheet, animated: false)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { NSLog("[NRTestApp] MVBG ready") }
                 }
+#endif
             case "manual":
                 NewRelic.setCurrentView("Cart", viewClass: "Cart", uiFramework: "Manual", attributes: nil)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
@@ -181,3 +201,22 @@ extension AppDelegate {
         }
     }
 }
+
+#if os(iOS)
+// The two screens of the pageSheet scenario: a pushed screen, and a .pageSheet presented over it.
+// Not private, so the agent names each visit after its class.
+class MobileViewBackgroundPresenterViewController: UIViewController {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "MVBG Presenter"
+        view.backgroundColor = .systemBackground
+    }
+}
+
+class MobileViewBackgroundSheetViewController: UIViewController {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .secondarySystemBackground
+    }
+}
+#endif

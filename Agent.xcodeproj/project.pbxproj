@@ -7,6 +7,14 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C8FE73466C5D36E87195B590 /* RRWebFullSnapshotEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341E851E2DA0503400968D7D /* RRWebFullSnapshotEvent.swift */; };
+		0A9064BF5A52421997496A81 /* SessionReplayFrameProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 344E494C2D934CF8008174A1 /* SessionReplayFrameProcessor.swift */; };
+		17DD987426A0FF6964FF980A /* SessionReplayFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3493DF472D4C4BEE00BF5BED /* SessionReplayFrame.swift */; };
+		621D671ADD3ACEBC0B6266AF /* SessionReplayClippingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30A3D63511873CC0DE19997B /* SessionReplayClippingTests.swift */; };
+		26AC94009F0A0B2DAD3844A0 /* FakeRCTParagraphComponentView.m in Sources */ = {isa = PBXBuildFile; fileRef = 91435669ECD9A9B315FCFBFF /* FakeRCTParagraphComponentView.m */; };
+		5E1E6B26A418EF301EF45177 /* ReactNativeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E0507771D00107A52E925DA /* ReactNativeStyleTests.swift */; };
+		72F78B8151FDF7CBB89F35E8 /* IncrementalDiffGeneratorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 871C12BAE9249E1084E7A385 /* IncrementalDiffGeneratorTests.swift */; };
+		5DCF5CE8135909A7EC546192 /* IncrementalDiffGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 340A8CE32DAD8EAB00BC2B01 /* IncrementalDiffGenerator.swift */; };
 		00D3C8A763625C06E61485F0 /* NRMobileViewFeatureFlagGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3044C591FF629A6505BEC8CE /* NRMobileViewFeatureFlagGateTests.swift */; };
 		0209ABBD24E7054900E45C90 /* NewRelic.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 021A15BA24C9EEE700E8DFD5 /* NewRelic.framework */; };
 		0209ABC324E7057900E45C90 /* NRAgentTestBase.m in Sources */ = {isa = PBXBuildFile; fileRef = 0209ABAC24E7042C00E45C90 /* NRAgentTestBase.m */; };
@@ -1626,6 +1634,7 @@
 		C94590EE289AC0EC0062A4DE /* SwiftTestHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0209ACA424E7393B00E45C90 /* SwiftTestHelper.swift */; };
 		C94590EF289AC0F00062A4DE /* NRMASwiftInstrumentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0209AC8324E7393200E45C90 /* NRMASwiftInstrumentationTests.swift */; };
 		C94F518D28577E0000E81E01 /* InstrumentationTests.m in Sources */ = {isa = PBXBuildFile; fileRef = C94F518C28577E0000E81E01 /* InstrumentationTests.m */; };
+		67776F2C83D681CFD11963F7 /* NRMAWKWebViewInstrumentationTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 2CD96E5E45B3670DDA49E0CF /* NRMAWKWebViewInstrumentationTests.m */; };
 		C94F51A12857832B00E81E01 /* NRMAActivityNameGeneratorTest.m in Sources */ = {isa = PBXBuildFile; fileRef = C94F51A02857832B00E81E01 /* NRMAActivityNameGeneratorTest.m */; };
 		C9C28B9F284A6AF70097B433 /* NRMAKeyAttributesTest.m in Sources */ = {isa = PBXBuildFile; fileRef = C9C28B9E284A6AF70097B433 /* NRMAKeyAttributesTest.m */; };
 		CD0107831FEAE274BBC9D009 /* NRMAViewContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9AF87A7CB68173909761538 /* NRMAViewContext.swift */; };
@@ -2043,6 +2052,10 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		30A3D63511873CC0DE19997B /* SessionReplayClippingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionReplayClippingTests.swift; sourceTree = "<group>"; };
+		91435669ECD9A9B315FCFBFF /* FakeRCTParagraphComponentView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = FakeRCTParagraphComponentView.m; sourceTree = "<group>"; };
+		4E0507771D00107A52E925DA /* ReactNativeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReactNativeStyleTests.swift; sourceTree = "<group>"; };
+		871C12BAE9249E1084E7A385 /* IncrementalDiffGeneratorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncrementalDiffGeneratorTests.swift; sourceTree = "<group>"; };
 		0209ABA924E7042B00E45C90 /* NRMeasurementConsumerHelper.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NRMeasurementConsumerHelper.h; sourceTree = "<group>"; };
 		0209ABAA24E7042B00E45C90 /* libOCMock.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libOCMock.a; sourceTree = "<group>"; };
 		0209ABAB24E7042B00E45C90 /* NRAgentTestBase.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NRAgentTestBase.h; sourceTree = "<group>"; };
@@ -2691,6 +2704,7 @@
 		B12958E8548110C3E741E0F1 /* NRMAViewTimingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRMAViewTimingTests.swift; sourceTree = "<group>"; };
 		C15109B42FC49AA5B0AE1D31 /* SessionReplayHarvestEndToEndTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionReplayHarvestEndToEndTests.swift; sourceTree = "<group>"; };
 		C94F518C28577E0000E81E01 /* InstrumentationTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = InstrumentationTests.m; sourceTree = "<group>"; };
+		2CD96E5E45B3670DDA49E0CF /* NRMAWKWebViewInstrumentationTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NRMAWKWebViewInstrumentationTests.m; sourceTree = "<group>"; };
 		C94F51A02857832B00E81E01 /* NRMAActivityNameGeneratorTest.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMAActivityNameGeneratorTest.m; sourceTree = "<group>"; };
 		C9AF87A7CB68173909761538 /* NRMAViewContext.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRMAViewContext.swift; sourceTree = "<group>"; };
 		A15D0B6B7202D45352CF26A6 /* NRMAMobileViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRMAMobileViews.swift; sourceTree = "<group>"; };
@@ -3111,6 +3125,7 @@
 				0209ABE124E706D600E45C90 /* UICollectionView-Tests */,
 				0209ABDE24E706C500E45C90 /* UITableView-Tests */,
 				C94F518C28577E0000E81E01 /* InstrumentationTests.m */,
+				2CD96E5E45B3670DDA49E0CF /* NRMAWKWebViewInstrumentationTests.m */,
 			);
 			path = "Instrumentation-Tests";
 			sourceTree = "<group>";
@@ -3166,6 +3181,7 @@
 				F85ABB4D2F15571500A0B1C1 /* NRMAMaskingTestConfiguration.h */,
 				F85ABB4A2F15571500A0B1C1 /* MaskingResolutionTests.swift */,
 				871C12BAE9249E1084E7A385 /* IncrementalDiffGeneratorTests.swift */,
+				91435669ECD9A9B315FCFBFF /* FakeRCTParagraphComponentView.m */,
 				4E0507771D00107A52E925DA /* ReactNativeStyleTests.swift */,
 				30A3D63511873CC0DE19997B /* SessionReplayClippingTests.swift */,
 				F88801D12FC5FB780051DC67 /* SessionReplayReporterOfflineStorageTests.swift */,
@@ -5580,6 +5596,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				72F78B8151FDF7CBB89F35E8 /* IncrementalDiffGeneratorTests.swift in Sources */,
+				26AC94009F0A0B2DAD3844A0 /* FakeRCTParagraphComponentView.m in Sources */,
 				5E1E6B26A418EF301EF45177 /* ReactNativeStyleTests.swift in Sources */,
 				621D671ADD3ACEBC0B6266AF /* SessionReplayClippingTests.swift in Sources */,
 				5DCF5CE8135909A7EC546192 /* IncrementalDiffGenerator.swift in Sources */,
@@ -5604,6 +5621,7 @@
 				0209AC2224E7071F00E45C90 /* NRMeasurementTest.m in Sources */,
 				0209ABE024E706D300E45C90 /* TestUITableViewInstrumentation.m in Sources */,
 				C94F518D28577E0000E81E01 /* InstrumentationTests.m in Sources */,
+				67776F2C83D681CFD11963F7 /* NRMAWKWebViewInstrumentationTests.m in Sources */,
 				0209ABDA24E706AE00E45C90 /* TestHexUploadPublisher.mm in Sources */,
 				F8B30FBE2EEB3CAC008E74FB /* UIImagePngDataTest.swift in Sources */,
 				0209AC2324E7071F00E45C90 /* NRMetricTests.m in Sources */,

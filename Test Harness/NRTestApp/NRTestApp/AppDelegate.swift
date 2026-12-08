@@ -37,6 +37,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Note: Disabled by default. Enable or disable (default) flag to enable background reporting.
         // NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_BackgroundReporting])
         
+        
+        NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_AutomaticMobileViews,
+                                 NRMAFeatureFlags.NRFeatureFlag_AutomaticSwiftUIViews])
+        
         NewRelic.saltDeviceUUID(true)
 
        // NewRelic.replaceDeviceIdentifier("myDeviceId")
@@ -103,6 +107,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         NewRelic.logVerbose("NewRelic.start was called.")
 
         runCoreDataCrashReproIfRequested()
+        runWebViewDeallocCrashReproIfRequested()
         runHexOOMReproIfRequested()
         runMobileViewBackgroundScenarioIfRequested()
 
