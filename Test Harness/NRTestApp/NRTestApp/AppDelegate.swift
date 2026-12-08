@@ -101,6 +101,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         NewRelic.logVerbose("NewRelic.start was called.")
 
         runCoreDataCrashReproIfRequested()
+        runWebViewDeallocCrashReproIfRequested()
         runHexOOMReproIfRequested()
 
         return true

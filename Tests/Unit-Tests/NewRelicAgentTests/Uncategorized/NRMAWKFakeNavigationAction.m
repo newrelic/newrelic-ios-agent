@@ -13,6 +13,11 @@
 #import <WebKit/WebKit.h>
 
 
+#pragma mark NRMAWKFakeFrameInfo
+
+@implementation NRMAWKFakeFrameInfo
+@end
+
 #pragma mark NRMAWKFakeNavigationAction
 
 @implementation NRMAWKFakeNavigationAction
@@ -21,8 +26,14 @@
     self = [super init];
     if (self) {
         self.urlRequest = request;
+        self.targetFrame = [[NRMAWKFakeFrameInfo alloc] init];
+        self.targetFrame.mainFrame = YES;
     }
     return self;
+}
+
+- (NSURLRequest*)request {
+    return self.urlRequest;
 }
 
 - (void) decisionHandler:(WKNavigationActionPolicy) policy {
