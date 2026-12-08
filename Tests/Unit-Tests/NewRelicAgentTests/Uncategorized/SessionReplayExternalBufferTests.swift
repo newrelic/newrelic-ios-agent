@@ -160,6 +160,18 @@ final class SessionReplayExternalBufferTests: XCTestCase {
         XCTAssertEqual(append(rrwebEvent(4, 3), rrwebEvent(2, 3)), .appended(kept: 2, droppedBeforeMeta: 0))
     }
 
+    // As a full disk can: the marker is written, then the batch's own write fails.
+    func testAFailedFirstWriteRemovesTheFolderItCreated() {
+        struct DiskFull: Error {}
+        buffer = SessionReplayExternalBuffer(directory: directory,
+                                             onStorageFailure: { [weak self] in self?.storageFailures += 1 },
+                                             urlProvider: { _ in URL(string: "https://test.invalid/recovered") },
+                                             writeBatch: { _, _ in throw DiskFull() })
+        XCTAssertEqual(append(rrwebEvent(4, 1), rrwebEvent(2, 1)), .appended(kept: 0, droppedBeforeMeta: 0))
+        XCTAssertEqual(storageFailures, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("s1").path))
+    }
+
     // MARK: - Taking chunks
 
     func testRegularTakeSendsEverythingAndKeepsTheStreamOpen() throws {

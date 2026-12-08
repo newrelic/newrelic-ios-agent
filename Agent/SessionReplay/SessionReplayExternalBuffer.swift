@@ -78,6 +78,8 @@ final class SessionReplayExternalBuffer {
     /// Runs when a batch is dropped because its file can't be written or read back.
     private let onStorageFailure: () -> Void
     private let urlProvider: (ExternalReplayUploadMetadata) -> URL?
+    /// Writes a batch's file. A test passes one that fails, as a full disk would.
+    private let writeBatch: (Data, URL) throws -> Void
 
     private var batches: [Batch] = []
     private var folderSessionId: String?
@@ -93,10 +95,12 @@ final class SessionReplayExternalBuffer {
     }
 
     init(directory: URL, onStorageFailure: @escaping () -> Void,
-         urlProvider: @escaping (ExternalReplayUploadMetadata) -> URL?) {
+         urlProvider: @escaping (ExternalReplayUploadMetadata) -> URL?,
+         writeBatch: @escaping (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }) {
         self.directory = directory
         self.onStorageFailure = onStorageFailure
         self.urlProvider = urlProvider
+        self.writeBatch = writeBatch
     }
 
     /// Whether the buffer wrote this session folder, on this launch or an earlier one. Recovery
@@ -272,8 +276,8 @@ final class SessionReplayExternalBuffer {
 
     // MARK: - Files
 
-    /// Writes a batch's file, and the folder's marker with its first batch. A failed write leaves no
-    /// folder recorded when nothing else is buffered.
+    /// Writes a batch's file, and the folder's marker with its first batch. A failed write removes the
+    /// folder if it created it, and leaves no folder recorded when nothing else is buffered.
     private func write(_ contents: Data, sessionId: String) -> Bool {
         let startsFolder = batches.isEmpty
         if startsFolder {
@@ -283,6 +287,7 @@ final class SessionReplayExternalBuffer {
         guard let folder = folderURL(), let fileURL = batchFileURL(nextFileIndex) else {
             return false
         }
+        let createsFolder = !FileManager.default.fileExists(atPath: folder.path)
         do {
             try FileManager.default.createDirectory(at: folder,
                                                     withIntermediateDirectories: true,
@@ -290,9 +295,12 @@ final class SessionReplayExternalBuffer {
             if startsFolder {
                 try Data().write(to: folder.appendingPathComponent(Self.folderMarker), options: .atomic)
             }
-            try contents.write(to: fileURL, options: .atomic)
+            try writeBatch(contents, fileURL)
         } catch {
             NRLOG_AGENT_DEBUG("Failed to write external session replay events: \(error)")
+            if createsFolder {
+                try? FileManager.default.removeItem(at: folder)
+            }
             if batches.isEmpty {
                 folderSessionId = nil
             }
