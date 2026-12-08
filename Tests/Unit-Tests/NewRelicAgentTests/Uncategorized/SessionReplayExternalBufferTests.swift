@@ -248,6 +248,28 @@ final class SessionReplayExternalBufferTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: frames.appendingPathComponent(session).path))
     }
 
+    // A crash between a take's two deletes, the folder's and then its URL file's, leaves only the URL file.
+    // Recovery has nothing to upload for it, and deletes it.
+    func testCrashRecoveryDeletesAURLFileWhoseFolderIsGone() throws {
+        let frames = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SessionReplayFrames")
+        let session = "recovery-\(UUID().uuidString)"
+        let url = "https://test.invalid/recovered/\(session)"
+        let urlFile = frames.appendingPathComponent("\(session)_upload_url.txt")
+        addTeardownBlock { try? FileManager.default.removeItem(at: urlFile) }
+        let crashed = SessionReplayExternalBuffer(directory: frames, onStorageFailure: {}) { _ in URL(string: url) }
+        _ = crashed.append(Data(rrwebBatch([rrwebEvent(4, 1), rrwebEvent(2, 1)]).utf8), sessionId: session, isFirstChunk: true)
+        try FileManager.default.removeItem(at: frames.appendingPathComponent(session))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: urlFile.path))
+
+        let reporter = CapturingSessionReplayReporter(applicationToken: "test-token", url: "mobile-collector.newrelic.com" as NSString)
+        let manager = SessionReplayManager(reporter: reporter, url: "mobile-collector.newrelic.com" as NSString)
+        manager.checkForPreviousSessionFiles()
+        _ = manager.isManuallyActive()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: urlFile.path))
+        XCTAssertNil(reporter.uploads.first { $0.url.absoluteString == url })
+    }
+
     /// A buffer in the real frames folder, left as a crash would leave it after an upload: its files start with diffs.
     private func crashedBufferAfterAnUpload() -> (session: String, url: String, metadata: [ExternalReplayUploadMetadata], frames: URL) {
         let frames = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]

@@ -622,8 +622,10 @@ public class SessionReplayManager: NSObject {
             
             // Find all frame files for this session
             let sessionDirectory = directory.appendingPathComponent(sessionId)
+            // A crash between deleting the folder and its URL file leaves the URL file, with nothing to upload.
             guard FileManager.default.fileExists(atPath: sessionDirectory.path) else {
                 NRLOG_AGENT_DEBUG("Session directory not found for session ID: \(sessionId)")
+                try? FileManager.default.removeItem(at: urlFile)
                 return
             }
             
