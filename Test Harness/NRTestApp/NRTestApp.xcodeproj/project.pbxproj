@@ -73,7 +73,9 @@
 		2BEDE1702B180A0700BEF5B6 /* harvestConnectorWithLogReporting.json in Resources */ = {isa = PBXBuildFile; fileRef = 2BEDE16A2B180A0700BEF5B6 /* harvestConnectorWithLogReporting.json */; };
 		2BF1FA3C2AE32C9500E9019C /* AppDelegate+UITest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BF1FA3B2AE32C9500E9019C /* AppDelegate+UITest.swift */; };
 		2E0371A1976CD0698DD8D457 /* CapturedRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0001202F9000000000AA01 /* CapturedRequest.swift */; };
+		31D061E999C487B1EA38959F /* WebViewTerminationCrashReproViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B702782C4D0754578679FF4F /* WebViewTerminationCrashReproViewController.swift */; };
 		33E1F0CA46C9D81BF0F33866 /* ConnectConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0001232F9000000000AA01 /* ConnectConfig.swift */; };
+		3716A1B5323CBE52249C265C /* WebViewTerminationCrashReproViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B702782C4D0754578679FF4F /* WebViewTerminationCrashReproViewController.swift */; };
 		3DDA24D5EFC5F51B5A8056A5 /* WebSockets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BD05DA02ADF2DF600C0C972 /* WebSockets.swift */; };
 		4B0D4A217DD82C6BB5D6E8C0 /* Socket.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BD05DB12ADF2DF600C0C972 /* Socket.swift */; };
 		5E560114CB36B3630607C44D /* String+Misc.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BD05DAD2ADF2DF600C0C972 /* String+Misc.swift */; };
@@ -459,6 +461,7 @@
 		AA0001232F9000000000AA01 /* ConnectConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectConfig.swift; sourceTree = "<group>"; };
 		AA0001502F9000000000AA01 /* VerificationResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerificationResult.swift; sourceTree = "<group>"; };
 		AA0001512F9000000000AA01 /* PayloadVerifiers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayloadVerifiers.swift; sourceTree = "<group>"; };
+		B702782C4D0754578679FF4F /* WebViewTerminationCrashReproViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebViewTerminationCrashReproViewController.swift; sourceTree = "<group>"; };
 		CD0001001CD000000000CD00 /* MapViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapViewController.swift; sourceTree = "<group>"; };
 		CD0001031CD000000000CD00 /* MapViewSwiftUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapViewSwiftUI.swift; sourceTree = "<group>"; };
 		D46F91D62F69D1DD00FD2EBE /* SwitchTestViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchTestViewController.swift; sourceTree = "<group>"; };
@@ -837,6 +840,7 @@
 				F86428402971BD5B002ABA01 /* UtilitiesViewController.swift */,
 				F864284E2971E254002ABA01 /* WebViewController.swift */,
 				CD0001001CD000000000CD00 /* MapViewController.swift */,
+				B702782C4D0754578679FF4F /* WebViewTerminationCrashReproViewController.swift */,
 			);
 			path = ViewControllers;
 			sourceTree = "<group>";
@@ -1498,6 +1502,7 @@
 				AA0001332F9000000000AA01 /* ConnectConfig.swift in Sources */,
 				AA0001602F9000000000AA01 /* VerificationResult.swift in Sources */,
 				AA0001612F9000000000AA01 /* PayloadVerifiers.swift in Sources */,
+				3716A1B5323CBE52249C265C /* WebViewTerminationCrashReproViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1583,6 +1588,7 @@
 				33E1F0CA46C9D81BF0F33866 /* ConnectConfig.swift in Sources */,
 				DDEFE242BE1B8EFBD9C6B07D /* VerificationResult.swift in Sources */,
 				BE3080CEDB069FB535A36135 /* PayloadVerifiers.swift in Sources */,
+				31D061E999C487B1EA38959F /* WebViewTerminationCrashReproViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

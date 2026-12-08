@@ -1594,6 +1594,7 @@
 		C94590EE289AC0EC0062A4DE /* SwiftTestHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0209ACA424E7393B00E45C90 /* SwiftTestHelper.swift */; };
 		C94590EF289AC0F00062A4DE /* NRMASwiftInstrumentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0209AC8324E7393200E45C90 /* NRMASwiftInstrumentationTests.swift */; };
 		C94F518D28577E0000E81E01 /* InstrumentationTests.m in Sources */ = {isa = PBXBuildFile; fileRef = C94F518C28577E0000E81E01 /* InstrumentationTests.m */; };
+		67776F2C83D681CFD11963F7 /* NRMAWKWebViewInstrumentationTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 2CD96E5E45B3670DDA49E0CF /* NRMAWKWebViewInstrumentationTests.m */; };
 		C94F51A12857832B00E81E01 /* NRMAActivityNameGeneratorTest.m in Sources */ = {isa = PBXBuildFile; fileRef = C94F51A02857832B00E81E01 /* NRMAActivityNameGeneratorTest.m */; };
 		C9C28B9F284A6AF70097B433 /* NRMAKeyAttributesTest.m in Sources */ = {isa = PBXBuildFile; fileRef = C9C28B9E284A6AF70097B433 /* NRMAKeyAttributesTest.m */; };
 		CD11FE0002000000000000A2 /* NRMAHarvesterConfigurationLifetimeTests.m in Sources */ = {isa = PBXBuildFile; fileRef = CD11FE0001000000000000A1 /* NRMAHarvesterConfigurationLifetimeTests.m */; };
@@ -2649,6 +2650,7 @@
 		A4DECDA19300C86CE55C9A25 /* NRMAMethodSwizzlingTest.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NRMAMethodSwizzlingTest.m; sourceTree = "<group>"; };
 		C15109B42FC49AA5B0AE1D31 /* SessionReplayHarvestEndToEndTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionReplayHarvestEndToEndTests.swift; sourceTree = "<group>"; };
 		C94F518C28577E0000E81E01 /* InstrumentationTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = InstrumentationTests.m; sourceTree = "<group>"; };
+		2CD96E5E45B3670DDA49E0CF /* NRMAWKWebViewInstrumentationTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NRMAWKWebViewInstrumentationTests.m; sourceTree = "<group>"; };
 		C94F51A02857832B00E81E01 /* NRMAActivityNameGeneratorTest.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMAActivityNameGeneratorTest.m; sourceTree = "<group>"; };
 		C9C28B9E284A6AF70097B433 /* NRMAKeyAttributesTest.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMAKeyAttributesTest.m; sourceTree = "<group>"; };
 		CD11FE0001000000000000A1 /* NRMAHarvesterConfigurationLifetimeTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NRMAHarvesterConfigurationLifetimeTests.m; sourceTree = "<group>"; };
@@ -3061,6 +3063,7 @@
 				0209ABE124E706D600E45C90 /* UICollectionView-Tests */,
 				0209ABDE24E706C500E45C90 /* UITableView-Tests */,
 				C94F518C28577E0000E81E01 /* InstrumentationTests.m */,
+				2CD96E5E45B3670DDA49E0CF /* NRMAWKWebViewInstrumentationTests.m */,
 			);
 			path = "Instrumentation-Tests";
 			sourceTree = "<group>";
@@ -5486,6 +5489,7 @@
 				0209AC2224E7071F00E45C90 /* NRMeasurementTest.m in Sources */,
 				0209ABE024E706D300E45C90 /* TestUITableViewInstrumentation.m in Sources */,
 				C94F518D28577E0000E81E01 /* InstrumentationTests.m in Sources */,
+				67776F2C83D681CFD11963F7 /* NRMAWKWebViewInstrumentationTests.m in Sources */,
 				0209ABDA24E706AE00E45C90 /* TestHexUploadPublisher.mm in Sources */,
 				F8B30FBE2EEB3CAC008E74FB /* UIImagePngDataTest.swift in Sources */,
 				0209AC2324E7071F00E45C90 /* NRMetricTests.m in Sources */,

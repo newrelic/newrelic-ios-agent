@@ -264,6 +264,7 @@ class ViewController: UIViewController {
 
 #if os(iOS)
         options.append(UtilOption(title: "WebView", handler: { [self] in webViewAction()}))
+        options.append(UtilOption(title: "WKWebView #1030 Crash Repro", handler: { [self] in coordinator?.showWebViewTerminationCrashReproViewController() }))
 #endif
         options.append(UtilOption(title: "Confidential View", handler: { [self] in confidentialAction()}))
 
