@@ -1,5 +1,87 @@
 import SwiftUI
 
+// MARK: - Platform shims (tvOS lacks UIPasteboard, DisclosureGroup, Stepper and inline nav titles)
+
+/// Copies `text` to the pasteboard. tvOS has no pasteboard, so it renders nothing there.
+private struct CopyButton: View {
+    let text: String
+    @State private var copied = false
+
+    var body: some View {
+#if os(iOS)
+        Button(copied ? "Copied!" : "Copy") {
+            UIPasteboard.general.string = text
+            copied = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+        }
+#else
+        EmptyView()
+#endif
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func inlineNavigationTitle() -> some View {
+#if os(iOS)
+        navigationBarTitleDisplayMode(.inline)
+#else
+        self
+#endif
+    }
+}
+
+/// DisclosureGroup on iOS; on tvOS, a focusable header button that toggles the content.
+private struct ExpandableSection<Label: View, Content: View>: View {
+    @Binding var isExpanded: Bool
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+#if os(iOS)
+        DisclosureGroup(isExpanded: $isExpanded, content: content, label: label)
+#else
+        VStack(alignment: .leading, spacing: 0) {
+            Button { isExpanded.toggle() } label: {
+                HStack {
+                    label()
+                    Spacer()
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                }
+            }
+            if isExpanded { content() }
+        }
+#endif
+    }
+}
+
+/// Stepper on iOS; on tvOS, the title with −/+ buttons clamped to `bounds`.
+private struct StepperRow<V: Strideable>: View {
+    let title: String
+    @Binding var value: V
+    let bounds: ClosedRange<V>
+    var step: V.Stride = 1
+
+    var body: some View {
+#if os(iOS)
+        Stepper(title, value: $value, in: bounds, step: step)
+#else
+        HStack {
+            Text(title)
+            Spacer()
+            Button { value = max(bounds.lowerBound, value.advanced(by: -step)) } label: {
+                Image(systemName: "minus")
+            }
+            .disabled(value <= bounds.lowerBound)
+            Button { value = min(bounds.upperBound, value.advanced(by: step)) } label: {
+                Image(systemName: "plus")
+            }
+            .disabled(value >= bounds.upperBound)
+        }
+#endif
+    }
+}
+
 struct CaptureViewerView: View {
     @ObservedObject private var store = NRCaptureServer.shared
     @State private var verifySummary: NRCaptureServer.VerifySummary?
@@ -26,47 +108,44 @@ struct CaptureViewerView: View {
             }
             .navigationTitle("Captures")
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    HStack(spacing: 10) {
-                        let armed = store.injection != nil
-                        Button { showingInjectSheet = true } label: {
-                            Text(armed ? store.injection!.override.label : "Inject")
-                                .font(.system(.caption2, design: .monospaced).weight(.semibold))
-                                .foregroundColor(armed ? .white : .orange)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(armed ? Color.orange : Color.orange.opacity(0.15))
-                                .cornerRadius(6)
-                        }
-                        .sheet(isPresented: $showingInjectSheet) {
-                            InjectErrorSheet(injection: $store.injection)
-                        }
+                // One button per slot: tvOS's navigation bar shows a single button from a multi-button HStack.
+                ToolbarItemGroup(placement: .navigationBarLeading) {
+                    let armed = store.injection != nil
+                    Button { showingInjectSheet = true } label: {
+                        Text(armed ? store.injection!.override.label : "Inject")
+                            .font(.system(.caption2, design: .monospaced).weight(.semibold))
+                            .foregroundColor(armed ? .white : .orange)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(armed ? Color.orange : Color.orange.opacity(0.15))
+                            .cornerRadius(6)
+                    }
+                    .sheet(isPresented: $showingInjectSheet) {
+                        InjectErrorSheet(injection: $store.injection)
+                    }
 
-                        Button { showingConfigSheet = true } label: {
-                            Image(systemName: store.connectConfigMutated
-                                  ? "slider.horizontal.3"
-                                  : "slider.horizontal.3")
-                                .foregroundColor(store.connectConfigMutated ? .orange : .primary)
-                        }
-                        .sheet(isPresented: $showingConfigSheet) {
-                            ConnectConfigSheet()
-                        }
+                    Button { showingConfigSheet = true } label: {
+                        Image(systemName: store.connectConfigMutated
+                              ? "slider.horizontal.3"
+                              : "slider.horizontal.3")
+                            .foregroundColor(store.connectConfigMutated ? .orange : .primary)
+                    }
+                    .sheet(isPresented: $showingConfigSheet) {
+                        ConnectConfigSheet()
                     }
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    HStack(spacing: 16) {
-                        Button("Verify All") {
-                            store.verifyAll { summary in
-                                verifySummary = summary
-                            }
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    Button("Verify All") {
+                        store.verifyAll { summary in
+                            verifySummary = summary
                         }
-                        .disabled(listedCaptures.isEmpty)
-                        Button("Clear") {
-                            store.captures.removeAll()
-                            listedCaptures = []
-                        }
-                        .disabled(listedCaptures.isEmpty)
                     }
+                    .disabled(listedCaptures.isEmpty)
+                    Button("Clear") {
+                        store.captures.removeAll()
+                        listedCaptures = []
+                    }
+                    .disabled(listedCaptures.isEmpty)
                 }
             }
             .alert("Verification Results", isPresented: .init(
@@ -167,7 +246,6 @@ struct CaptureViewerView: View {
 
 struct CaptureDetailView: View {
     let capture: CapturedRequest
-    @State private var copied = false
     @State private var bodyRevealed = false
 
     private var isLargePayload: Bool { capture.prettyJSON.count > 10_000 }
@@ -220,14 +298,10 @@ struct CaptureDetailView: View {
             }
         }
         .navigationTitle(capture.endpoint.components(separatedBy: "/").last ?? "")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button(copied ? "Copied!" : "Copy") {
-                    UIPasteboard.general.string = capture.prettyJSON
-                    copied = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
-                }
+                CopyButton(text: capture.prettyJSON)
             }
         }
     }
@@ -304,7 +378,6 @@ private struct QueryParamsSection: View {
     let endpoint: String
     let queryParams: [(String, String)]
     @State private var expanded = false
-    @State private var urlCopied = false
 
     private var fullURL: String {
         guard !queryParams.isEmpty else { return endpoint }
@@ -313,19 +386,15 @@ private struct QueryParamsSection: View {
     }
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
+        ExpandableSection(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top, spacing: 8) {
                     Text(fullURL)
                         .font(.system(.caption2, design: .monospaced))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button(urlCopied ? "Copied!" : "Copy") {
-                        UIPasteboard.general.string = fullURL
-                        urlCopied = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { urlCopied = false }
-                    }
-                    .font(.caption2)
+                    CopyButton(text: fullURL)
+                        .font(.caption2)
                 }
                 .padding(.bottom, 4)
                 Divider()
@@ -377,7 +446,7 @@ private struct AttributesRow: View {
     }
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
+        ExpandableSection(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
                     HStack(alignment: .top, spacing: 4) {
@@ -427,15 +496,15 @@ private struct ConnectConfigEditorView: View {
         Form {
             Section("Session Replay") {
                 Toggle("Enabled", isOn: $config.configuration.sessionReplay.enabled)
-                Stepper(
-                    "Sampling rate: \(Int(config.configuration.sessionReplay.samplingRate))%",
+                StepperRow(
+                    title: "Sampling rate: \(Int(config.configuration.sessionReplay.samplingRate))%",
                     value: $config.configuration.sessionReplay.samplingRate,
-                    in: 0...100, step: 10
+                    bounds: 0...100, step: 10
                 )
-                Stepper(
-                    "Error sampling rate: \(Int(config.configuration.sessionReplay.errorSamplingRate))%",
+                StepperRow(
+                    title: "Error sampling rate: \(Int(config.configuration.sessionReplay.errorSamplingRate))%",
                     value: $config.configuration.sessionReplay.errorSamplingRate,
-                    in: 0...100, step: 10
+                    bounds: 0...100, step: 10
                 )
                 Picker("Mode", selection: $config.configuration.sessionReplay.mode) {
                     Text("custom").tag("custom")
@@ -452,10 +521,10 @@ private struct ConnectConfigEditorView: View {
                 Picker("Level", selection: $config.configuration.logs.level) {
                     ForEach(Self.logLevels, id: \.self) { Text($0).tag($0) }
                 }
-                Stepper(
-                    "Sampling rate: \(Int(config.configuration.logs.samplingRate))%",
+                StepperRow(
+                    title: "Sampling rate: \(Int(config.configuration.logs.samplingRate))%",
                     value: $config.configuration.logs.samplingRate,
-                    in: 0...100, step: 10
+                    bounds: 0...100, step: 10
                 )
             }
 
@@ -483,7 +552,7 @@ private struct ConnectConfigEditorView: View {
             }
         }
         .navigationTitle("Connect Config")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button { onSave(config); dismiss() } label: {
@@ -558,7 +627,7 @@ private struct MaskingRuleEditorView: View {
             }
         }
         .navigationTitle("Masking Rule")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button { rule = draft; dismiss() } label: {
@@ -635,7 +704,7 @@ private struct InjectErrorSheet: View {
                 Section("Repeat") {
                     Toggle("Unlimited", isOn: $unlimited)
                     if !unlimited {
-                        Stepper("Count: \(count)", value: $count, in: 1...100)
+                        StepperRow(title: "Count: \(count)", value: $count, bounds: 1...100)
                     }
                 }
 
@@ -652,7 +721,7 @@ private struct InjectErrorSheet: View {
                 }
             }
             .navigationTitle("Inject Error")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
