@@ -1500,6 +1500,15 @@ void applicationDidEnterBackgroundCF(void) {
         return;
     }
 
+    if (url.length && ![url isEqualToString:kNRMA_DEFAULT_COLLECTOR_HOST]) {
+        NRLOG_AGENT_INFO(@"Using a custom collector address (%@).", url);
+        [NRMASupportMetricHelper enqueueCustomCollectorAddressMetric];
+    }
+    if (crashCollector.length && ![crashCollector isEqualToString:kNRMA_DEFAULT_CRASH_COLLECTOR_HOST]) {
+        NRLOG_AGENT_INFO(@"Using a custom crash collector address (%@).", crashCollector);
+        [NRMASupportMetricHelper enqueueCustomCrashCollectorAddressMetric];
+    }
+
 
     dispatch_once(&onceToken,
                   ^{
