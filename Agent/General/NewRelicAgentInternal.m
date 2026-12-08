@@ -1450,6 +1450,13 @@ void applicationDidEnterBackgroundCF(void) {
         return;
     }
 
+    if (url.length && ![url isEqualToString:kNRMA_DEFAULT_COLLECTOR_HOST]) {
+        NRLOG_AGENT_INFO(@"Using a custom collector address (%@).", url);
+    }
+    if (crashCollector.length && ![crashCollector isEqualToString:kNRMA_DEFAULT_CRASH_COLLECTOR_HOST]) {
+        NRLOG_AGENT_INFO(@"Using a custom crash collector address (%@).", crashCollector);
+    }
+
 
     dispatch_once(&onceToken,
                   ^{
