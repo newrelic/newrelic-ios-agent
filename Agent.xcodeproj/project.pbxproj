@@ -202,7 +202,6 @@
 		025658DE24ED97CE00FE3125 /* libOCMock.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 0209ABAA24E7042B00E45C90 /* libOCMock.a */; };
 		025658E224EDA93500FE3125 /* libOCMock.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 0209ABAA24E7042B00E45C90 /* libOCMock.a */; };
 		025658E324EDA93600FE3125 /* libOCMock.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 0209ABAA24E7042B00E45C90 /* libOCMock.a */; };
-		02B8ADB88300CD25EDC3BAAB /* NRMAWebViewPresence.h in Headers */ = {isa = PBXBuildFile; fileRef = 90746B786CCB542A2B486A75 /* NRMAWebViewPresence.h */; };
 		02FF47D924DB563600115469 /* NewRelic.m in Sources */ = {isa = PBXBuildFile; fileRef = 02FF47D824DB563600115469 /* NewRelic.m */; };
 		02FF47E824DB567600115469 /* NRLogger.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF47DD24DB567600115469 /* NRLogger.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		02FF47E924DB567600115469 /* NewRelicFeatureFlags.h in Headers */ = {isa = PBXBuildFile; fileRef = 02FF47DE24DB567600115469 /* NewRelicFeatureFlags.h */; settings = {ATTRIBUTES = (Public, ); }; };
@@ -877,18 +876,18 @@
 		0CC6CA92F421F62B64BB231F /* MobileViewEmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ED1CF759619790A1FAA361A /* MobileViewEmitter.swift */; };
 		0CF2EC016F058FB21D70D62F /* SwiftUIScreenResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B291E1F14076B11F11A332 /* SwiftUIScreenResolver.swift */; };
 		1055B2B101EFF408B355A603 /* NRMASessionTimeline.h in Headers */ = {isa = PBXBuildFile; fileRef = 811FCBDC789EC5430A8BAB1D /* NRMASessionTimeline.h */; };
-		1183B75ADC60F29EB1127411 /* NRMAViewContext.m in Sources */ = {isa = PBXBuildFile; fileRef = C9AF87A7CB68173909761538 /* NRMAViewContext.m */; };
 		1351CD874BF57B220BDFF22A /* NRMAViewEvent.m in Sources */ = {isa = PBXBuildFile; fileRef = 8D330758817C970ED5E5ABA2 /* NRMAViewEvent.m */; };
 		15B561FD2900EE0FB36C6CC3 /* ReactNativeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7843D9099B79EB4F17F2C8B /* ReactNativeStyle.swift */; };
-		15BE174BBE450E969F8E2DFB /* NRMAViewContextChurnTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 20D736AEDA503A49D6B601F7 /* NRMAViewContextChurnTests.m */; };
 		17B24D7C04A4E77F283E4400 /* NRMASessionFlowRenderer.m in Sources */ = {isa = PBXBuildFile; fileRef = 976AC896957D843E32AFD852 /* NRMASessionFlowRenderer.m */; };
-		17B9E0B135C6B5FC38738923 /* NRMAWebViewPresenceTests.m in Sources */ = {isa = PBXBuildFile; fileRef = ECBE91834C7A2E499D6EDC6D /* NRMAWebViewPresenceTests.m */; };
 		17DD987426A0FF6964FF980A /* SessionReplayFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3493DF472D4C4BEE00BF5BED /* SessionReplayFrame.swift */; };
 		19CA0F1654BEA61281095A72 /* NRMAMethodSwizzlingTest.m in Sources */ = {isa = PBXBuildFile; fileRef = A4DECDA19300C86CE55C9A25 /* NRMAMethodSwizzlingTest.m */; };
-		19EEB81DBA68AE0F78342CB5 /* NRMAMobileViewTracker.m in Sources */ = {isa = PBXBuildFile; fileRef = 9E661A2BE0D13360A95C81A6 /* NRMAMobileViewTracker.m */; };
-		26DAE420EB40E8372552E11E /* NRMAWebViewPresence.m in Sources */ = {isa = PBXBuildFile; fileRef = 34915D22AAE34C0D4C72B934 /* NRMAWebViewPresence.m */; };
-		27E29A70A9D13E487A66CD67 /* NRMAMobileViewTracker.h in Headers */ = {isa = PBXBuildFile; fileRef = F4EEF97D517682AD73B31BED /* NRMAMobileViewTracker.h */; };
 		293271770D30A50DDAB840FB /* NRSessionFlowDiagramOptions.m in Sources */ = {isa = PBXBuildFile; fileRef = 31B3E72641879FA063F139C4 /* NRSessionFlowDiagramOptions.m */; };
+		1183B75ADC60F29EB1127411 /* NRMAViewContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9AF87A7CB68173909761538 /* NRMAViewContext.swift */; };
+		C57CC3AE2C2726FC3FF36016 /* NRMAMobileViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15D0B6B7202D45352CF26A6 /* NRMAMobileViews.swift */; };
+		15BE174BBE450E969F8E2DFB /* NRMAViewContextChurnTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20D736AEDA503A49D6B601F7 /* NRMAViewContextChurnTests.swift */; };
+		17B9E0B135C6B5FC38738923 /* NRMAWebViewPresenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECBE91834C7A2E499D6EDC6D /* NRMAWebViewPresenceTests.swift */; };
+		19EEB81DBA68AE0F78342CB5 /* NRMAMobileViewTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E661A2BE0D13360A95C81A6 /* NRMAMobileViewTracker.swift */; };
+		26DAE420EB40E8372552E11E /* NRMAWebViewPresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34915D22AAE34C0D4C72B934 /* NRMAWebViewPresence.swift */; };
 		2B02DB86293E630B001A59D6 /* NRMAURLSessionAsyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B02DB85293E630B001A59D6 /* NRMAURLSessionAsyncTests.swift */; };
 		2B02DB87293E630B001A59D6 /* NRMAURLSessionAsyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B02DB85293E630B001A59D6 /* NRMAURLSessionAsyncTests.swift */; };
 		2B0340632E87366900182A70 /* GetViewRendererByKeyPath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B03404F2E87366600182A70 /* GetViewRendererByKeyPath.swift */; };
@@ -1024,7 +1023,7 @@
 		2B81C3502E99800F002F5593 /* UIVIewAssociations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B81C34E2E99800F002F5593 /* UIVIewAssociations.swift */; };
 		2B81C3512E99800F002F5593 /* UIVIewAssociations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B81C34E2E99800F002F5593 /* UIVIewAssociations.swift */; };
 		2B81E34C28624B2700A4525A /* NRMAAnalyticsControllerCustomEventStressor.m in Sources */ = {isa = PBXBuildFile; fileRef = 2B81E33928624B2700A4525A /* NRMAAnalyticsControllerCustomEventStressor.m */; };
-		2B8C3B26304B0C79000933F2 /* NRMAViewContextPersistenceTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 2B8C3B25304B0C79000933F2 /* NRMAViewContextPersistenceTests.m */; };
+		2B8C3B26304B0C79000933F2 /* NRMAViewContextPersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B8C3B25304B0C79000933F2 /* NRMAViewContextPersistenceTests.swift */; };
 		2B8FF6242EE2324200D86577 /* SessionReplayRecordingMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B8FF6102EE2323900D86577 /* SessionReplayRecordingMode.swift */; };
 		2BA9CA43280DF87A00FDCD00 /* NRMAHarvesterConnection+GZip.h in Headers */ = {isa = PBXBuildFile; fileRef = 2BA9CA2F280DF87A00FDCD00 /* NRMAHarvesterConnection+GZip.h */; };
 		2BA9CA44280DF87A00FDCD00 /* NRMAHarvesterConnection+GZip.h in Headers */ = {isa = PBXBuildFile; fileRef = 2BA9CA2F280DF87A00FDCD00 /* NRMAHarvesterConnection+GZip.h */; };
@@ -1042,8 +1041,7 @@
 		2BAE5C762E85F714001D2B88 /* SwiftUIImageRepresentable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BAE5C752E85F70D001D2B88 /* SwiftUIImageRepresentable.swift */; };
 		2BAE5C782E85FA62001D2B88 /* SwiftUIDrawingThingy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BAE5C772E85FA5F001D2B88 /* SwiftUIDrawingThingy.swift */; };
 		2BAE5C7A2E85FAB6001D2B88 /* MakeCFTypeSafe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BAE5C792E85FAB6001D2B88 /* MakeCFTypeSafe.swift */; };
-		2BB0303D2FA954760076F6BC /* NRMAMobileViewTracker.h in Headers */ = {isa = PBXBuildFile; fileRef = F4EEF97D517682AD73B31BED /* NRMAMobileViewTracker.h */; };
-		2BB0303E2FA9547A0076F6BC /* NRMAMobileViewTracker.m in Sources */ = {isa = PBXBuildFile; fileRef = 9E661A2BE0D13360A95C81A6 /* NRMAMobileViewTracker.m */; };
+		2BB0303E2FA9547A0076F6BC /* NRMAMobileViewTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E661A2BE0D13360A95C81A6 /* NRMAMobileViewTracker.swift */; };
 		2BBBE70E28BD528F003CADF3 /* NRMAStartTimerTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 2BBBE70D28BD528F003CADF3 /* NRMAStartTimerTests.m */; };
 		2BBC1A552DEDF61A00F5C584 /* SessionReplayTest.m in Sources */ = {isa = PBXBuildFile; fileRef = 2BBC1A532DEDF61A00F5C584 /* SessionReplayTest.m */; };
 		2BCA57B42B7E85AD00991C5E /* NRLoggerTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 2BCA57B32B7E85AD00991C5E /* NRLoggerTests.m */; };
@@ -1068,7 +1066,6 @@
 		2BF42C6D28B8106F006E9C27 /* NRMAStartTimer.m in Sources */ = {isa = PBXBuildFile; fileRef = 2BF42C6B28B8106F006E9C27 /* NRMAStartTimer.m */; };
 		2BFFB1EB28CA683F00392E3B /* NRMASupportMetricHelperTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 2BFFB1EA28CA683F00392E3B /* NRMASupportMetricHelperTests.m */; };
 		2BFFB1EC28CA683F00392E3B /* NRMASupportMetricHelperTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 2BFFB1EA28CA683F00392E3B /* NRMASupportMetricHelperTests.m */; };
-		2C1C322EA52555C01AE2CEF0 /* NRMAMobileViewTracker.h in Headers */ = {isa = PBXBuildFile; fileRef = F4EEF97D517682AD73B31BED /* NRMAMobileViewTracker.h */; };
 		2E09B50AB94FA05636CF3CE0 /* NRMAEventDuplicationStoreTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = F7B230ED67A6A98DA7DB0F8E /* NRMAEventDuplicationStoreTests.mm */; };
 		31DCA596434979943783A8BE /* NRMASessionFlowMonitor.h in Headers */ = {isa = PBXBuildFile; fileRef = 11E7A2323DE2A9248CB3ADAD /* NRMASessionFlowMonitor.h */; };
 		340A8CE42DAD8EAB00BC2B01 /* IncrementalDiffGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 340A8CE32DAD8EAB00BC2B01 /* IncrementalDiffGenerator.swift */; };
@@ -1606,58 +1603,52 @@
 		362F00E8716AEFCC0765371B /* NRMASessionFlowMonitor.m in Sources */ = {isa = PBXBuildFile; fileRef = 7DB71A7FE9942C11BD2FBF52 /* NRMASessionFlowMonitor.m */; };
 		37F1B0DF9A9C13558ED499A6 /* NRMAViewEvent.m in Sources */ = {isa = PBXBuildFile; fileRef = 8D330758817C970ED5E5ABA2 /* NRMAViewEvent.m */; };
 		3AB97ABFFC8D50D7E77776F1 /* NRMAViewEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 4787C96D62C2271D6F71F4F5 /* NRMAViewEvent.h */; };
-		3F946596E999D587B8313511 /* NRMAWebViewPresence.m in Sources */ = {isa = PBXBuildFile; fileRef = 34915D22AAE34C0D4C72B934 /* NRMAWebViewPresence.m */; };
 		43BFA1BF3F28926AB092BC8E /* NRMASessionFlowMonitor.h in Headers */ = {isa = PBXBuildFile; fileRef = 11E7A2323DE2A9248CB3ADAD /* NRMASessionFlowMonitor.h */; };
 		471C24AF2EAC11B89528A08D /* NRMAEventDuplicationStoreTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = F7B230ED67A6A98DA7DB0F8E /* NRMAEventDuplicationStoreTests.mm */; };
 		4F659B512A262627BE34D453 /* NRMASessionFlowMonitor.h in Headers */ = {isa = PBXBuildFile; fileRef = 11E7A2323DE2A9248CB3ADAD /* NRMASessionFlowMonitor.h */; };
 		4F6E8E726522F95F66F8058D /* NRMASessionFlowRenderer.m in Sources */ = {isa = PBXBuildFile; fileRef = 976AC896957D843E32AFD852 /* NRMASessionFlowRenderer.m */; };
-		507B2C259DD5885F94F7B3B7 /* NRMAViewContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 705CC98B0BFF164ECC441A86 /* NRMAViewContext.h */; };
+		3F946596E999D587B8313511 /* NRMAWebViewPresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34915D22AAE34C0D4C72B934 /* NRMAWebViewPresence.swift */; };
 		513AFF7D087E395D440DE57B /* NRMAViewEvent.m in Sources */ = {isa = PBXBuildFile; fileRef = 8D330758817C970ED5E5ABA2 /* NRMAViewEvent.m */; };
 		52D0A862B67448D459390F9A /* NRSessionFlowDiagramOptions.h in Headers */ = {isa = PBXBuildFile; fileRef = E8F7936C3C6EB7CABE29C924 /* NRSessionFlowDiagramOptions.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		5714AD89C591DAD07C83787B /* MobileViewEmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ED1CF759619790A1FAA361A /* MobileViewEmitter.swift */; };
-		59104F300408B0460C29B7DE /* NRMAViewTimingTests.m in Sources */ = {isa = PBXBuildFile; fileRef = B12958E8548110C3E741E0F1 /* NRMAViewTimingTests.m */; };
-		5C6398E600A21271C876FE55 /* NRMAWebViewPresence.h in Headers */ = {isa = PBXBuildFile; fileRef = 90746B786CCB542A2B486A75 /* NRMAWebViewPresence.h */; };
 		5DCF5CE8135909A7EC546192 /* IncrementalDiffGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 340A8CE32DAD8EAB00BC2B01 /* IncrementalDiffGenerator.swift */; };
 		5E1E6B26A418EF301EF45177 /* ReactNativeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E0507771D00107A52E925DA /* ReactNativeStyleTests.swift */; };
 		60049CCD83941A6928610F2E /* NRMASessionFlowRenderer.m in Sources */ = {isa = PBXBuildFile; fileRef = 976AC896957D843E32AFD852 /* NRMASessionFlowRenderer.m */; };
 		621D671ADD3ACEBC0B6266AF /* SessionReplayClippingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30A3D63511873CC0DE19997B /* SessionReplayClippingTests.swift */; };
 		6314362D37C9B07AAF2F5B54 /* NRMASessionFlowGraph.m in Sources */ = {isa = PBXBuildFile; fileRef = 4A3B1071D74790B557D7D570 /* NRMASessionFlowGraph.m */; };
-		6678BB36FD70D670CEBCB1D6 /* NRMAViewTiming.m in Sources */ = {isa = PBXBuildFile; fileRef = F85603AA0CBFCFD2072DDE84 /* NRMAViewTiming.m */; };
 		6EA7B6F7517900513F4578C4 /* SwiftUIScreenResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B291E1F14076B11F11A332 /* SwiftUIScreenResolver.swift */; };
 		72F78B8151FDF7CBB89F35E8 /* IncrementalDiffGeneratorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 871C12BAE9249E1084E7A385 /* IncrementalDiffGeneratorTests.swift */; };
-		7BF8824EC4BEBA77B5877FAA /* NRMAWebViewPresence.m in Sources */ = {isa = PBXBuildFile; fileRef = 34915D22AAE34C0D4C72B934 /* NRMAWebViewPresence.m */; };
-		818AFF06F0BFB7F95EB7FCE8 /* NRMAViewTiming.h in Headers */ = {isa = PBXBuildFile; fileRef = 5A93F4E393A973FA48E954AD /* NRMAViewTiming.h */; };
 		875B1EFCA7B10B1631E9A313 /* NRMASessionTimeline.m in Sources */ = {isa = PBXBuildFile; fileRef = A1C424AABADA1D5C1426C947 /* NRMASessionTimeline.m */; };
 		8A9065DC98DAF2AC2764233F /* NRSessionFlowDiagramOptions.h in Headers */ = {isa = PBXBuildFile; fileRef = E8F7936C3C6EB7CABE29C924 /* NRSessionFlowDiagramOptions.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		59104F300408B0460C29B7DE /* NRMAViewTimingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B12958E8548110C3E741E0F1 /* NRMAViewTimingTests.swift */; };
+		6678BB36FD70D670CEBCB1D6 /* NRMAViewTiming.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85603AA0CBFCFD2072DDE84 /* NRMAViewTiming.swift */; };
+		7BF8824EC4BEBA77B5877FAA /* NRMAWebViewPresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34915D22AAE34C0D4C72B934 /* NRMAWebViewPresence.swift */; };
 		8AB68B2F284863F47C53B319 /* SwiftUIScreenResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC8FEC8F250FE636526A9F3E /* SwiftUIScreenResolverTests.swift */; };
 		8B498242383AF7020CD36D72 /* NRMANetworkFacadeTraceHeaderTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = 578D57D9E9373167EBE8C0CF /* NRMANetworkFacadeTraceHeaderTests.mm */; };
 		8B4CFB839E1A518499B8D25D /* NRMASessionFlowGraph.m in Sources */ = {isa = PBXBuildFile; fileRef = 4A3B1071D74790B557D7D570 /* NRMASessionFlowGraph.m */; };
 		8B64C9BEA8C98CE53F6C21BA /* NRSessionFlowDiagramOptions.m in Sources */ = {isa = PBXBuildFile; fileRef = 31B3E72641879FA063F139C4 /* NRSessionFlowDiagramOptions.m */; };
 		8C672328F5A42BAB6B34BB8A /* NRMAMethodSwizzlingTest.m in Sources */ = {isa = PBXBuildFile; fileRef = A4DECDA19300C86CE55C9A25 /* NRMAMethodSwizzlingTest.m */; };
 		92CC4BD96007C466143870B1 /* NRMASessionFlowRenderer.h in Headers */ = {isa = PBXBuildFile; fileRef = B8E2A17E9DB93179A7A2C46E /* NRMASessionFlowRenderer.h */; };
-		93C8868778F013C21F19F5B8 /* NRMAViewTiming.h in Headers */ = {isa = PBXBuildFile; fileRef = 5A93F4E393A973FA48E954AD /* NRMAViewTiming.h */; };
-		94226864158079D0C54481B1 /* NRMAViewContextBackgroundCrashTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A3528351C083E5906DC57C2A /* NRMAViewContextBackgroundCrashTests.m */; };
 		9653014BC99284AE44B75148 /* NRMAViewEvent.h in Headers */ = {isa = PBXBuildFile; fileRef = 4787C96D62C2271D6F71F4F5 /* NRMAViewEvent.h */; };
 		9912A35880F798256AB0556C /* ReactNativeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7843D9099B79EB4F17F2C8B /* ReactNativeStyle.swift */; };
-		A05B32D10732915D2D8DCA3B /* NRMAMobileViewTracker.m in Sources */ = {isa = PBXBuildFile; fileRef = 9E661A2BE0D13360A95C81A6 /* NRMAMobileViewTracker.m */; };
 		A5F213A877CC5764887E43B2 /* NRMASessionTimeline.m in Sources */ = {isa = PBXBuildFile; fileRef = A1C424AABADA1D5C1426C947 /* NRMASessionTimeline.m */; };
 		A903DFFF8DD414A0CE83E72F /* NRMAViewEventTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = E82A412D801937F59940F53C /* NRMAViewEventTests.mm */; };
 		AAC1CADE5C33AE4FB1E9822F /* NRMASessionFlowGraph.h in Headers */ = {isa = PBXBuildFile; fileRef = 7AD20AB7033D082A6B250DDF /* NRMASessionFlowGraph.h */; };
 		ABEA60A78D7ABB820E870F74 /* NRMASessionFlowRenderer.h in Headers */ = {isa = PBXBuildFile; fileRef = B8E2A17E9DB93179A7A2C46E /* NRMASessionFlowRenderer.h */; };
-		AD5B1B2261682AEEAA17D236 /* NRMAViewContext.m in Sources */ = {isa = PBXBuildFile; fileRef = C9AF87A7CB68173909761538 /* NRMAViewContext.m */; };
 		AF6218D3D0CE4935842FFA84 /* NRMASessionFlowGraph.h in Headers */ = {isa = PBXBuildFile; fileRef = 7AD20AB7033D082A6B250DDF /* NRMASessionFlowGraph.h */; };
 		B00277ACE094C87620EEF67E /* NRMASessionFlowRenderer.h in Headers */ = {isa = PBXBuildFile; fileRef = B8E2A17E9DB93179A7A2C46E /* NRMASessionFlowRenderer.h */; };
+		94226864158079D0C54481B1 /* NRMAViewContextBackgroundCrashTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3528351C083E5906DC57C2A /* NRMAViewContextBackgroundCrashTests.swift */; };
+		A05B32D10732915D2D8DCA3B /* NRMAMobileViewTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E661A2BE0D13360A95C81A6 /* NRMAMobileViewTracker.swift */; };
+		AD5B1B2261682AEEAA17D236 /* NRMAViewContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9AF87A7CB68173909761538 /* NRMAViewContext.swift */; };
+		1AB58AB8DA8F528D90180071 /* NRMAMobileViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15D0B6B7202D45352CF26A6 /* NRMAMobileViews.swift */; };
 		B5D2E893CA6539BEEB38DB55 /* MobileViewCompositionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1724DA47C4868841689F1679 /* MobileViewCompositionTests.swift */; };
-		B8C98B3428B46926D9F3083F /* NRMAViewTiming.m in Sources */ = {isa = PBXBuildFile; fileRef = F85603AA0CBFCFD2072DDE84 /* NRMAViewTiming.m */; };
+		B8C98B3428B46926D9F3083F /* NRMAViewTiming.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85603AA0CBFCFD2072DDE84 /* NRMAViewTiming.swift */; };
 		B8F542B3E1456A52060FD802 /* ReactNativeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7843D9099B79EB4F17F2C8B /* ReactNativeStyle.swift */; };
-		BC162D229E9F050732557C38 /* NRMAMobileViewTrackerTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 37015588058D181AE69F7EA5 /* NRMAMobileViewTrackerTests.m */; };
-		BD7A59D0D9E8D99EE5107FF2 /* NRMAWebViewPresence.h in Headers */ = {isa = PBXBuildFile; fileRef = 90746B786CCB542A2B486A75 /* NRMAWebViewPresence.h */; };
 		BDFCA00DFD29D79B82D14978 /* NRMASessionFlowGraph.h in Headers */ = {isa = PBXBuildFile; fileRef = 7AD20AB7033D082A6B250DDF /* NRMASessionFlowGraph.h */; };
 		C1CCB3C4A44619CF9C0D5EB7 /* NRMASessionTimeline.h in Headers */ = {isa = PBXBuildFile; fileRef = 811FCBDC789EC5430A8BAB1D /* NRMASessionTimeline.h */; };
-		C29396C345FFB1967E5E69E4 /* NRMAViewTiming.m in Sources */ = {isa = PBXBuildFile; fileRef = F85603AA0CBFCFD2072DDE84 /* NRMAViewTiming.m */; };
-		C6EBCA8F96D37B1FE792B222 /* NRMAViewContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 705CC98B0BFF164ECC441A86 /* NRMAViewContext.h */; };
+		BC162D229E9F050732557C38 /* NRMAMobileViewTrackerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37015588058D181AE69F7EA5 /* NRMAMobileViewTrackerTests.swift */; };
+		C29396C345FFB1967E5E69E4 /* NRMAViewTiming.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85603AA0CBFCFD2072DDE84 /* NRMAViewTiming.swift */; };
 		C73D061AD79A3E9824817E16 /* NRMAEventDuplicationStoreTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = F7B230ED67A6A98DA7DB0F8E /* NRMAEventDuplicationStoreTests.mm */; };
-		C8E9F3E9FA5715DCF5E90668 /* NRMAViewContext.h in Headers */ = {isa = PBXBuildFile; fileRef = 705CC98B0BFF164ECC441A86 /* NRMAViewContext.h */; };
 		C8FE73466C5D36E87195B590 /* RRWebFullSnapshotEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341E851E2DA0503400968D7D /* RRWebFullSnapshotEvent.swift */; };
 		C94590EE289AC0EC0062A4DE /* SwiftTestHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0209ACA424E7393B00E45C90 /* SwiftTestHelper.swift */; };
 		C94590EF289AC0F00062A4DE /* NRMASwiftInstrumentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0209AC8324E7393200E45C90 /* NRMASwiftInstrumentationTests.swift */; };
@@ -1665,7 +1656,8 @@
 		C94F51A12857832B00E81E01 /* NRMAActivityNameGeneratorTest.m in Sources */ = {isa = PBXBuildFile; fileRef = C94F51A02857832B00E81E01 /* NRMAActivityNameGeneratorTest.m */; };
 		C9C28B9F284A6AF70097B433 /* NRMAKeyAttributesTest.m in Sources */ = {isa = PBXBuildFile; fileRef = C9C28B9E284A6AF70097B433 /* NRMAKeyAttributesTest.m */; };
 		CBB31D34BF59C1FD2E0C91E3 /* NRMASessionFlowGraph.m in Sources */ = {isa = PBXBuildFile; fileRef = 4A3B1071D74790B557D7D570 /* NRMASessionFlowGraph.m */; };
-		CD0107831FEAE274BBC9D009 /* NRMAViewContext.m in Sources */ = {isa = PBXBuildFile; fileRef = C9AF87A7CB68173909761538 /* NRMAViewContext.m */; };
+		CD0107831FEAE274BBC9D009 /* NRMAViewContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9AF87A7CB68173909761538 /* NRMAViewContext.swift */; };
+		57E36AF5EFF9C848ADBD66CD /* NRMAMobileViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15D0B6B7202D45352CF26A6 /* NRMAMobileViews.swift */; };
 		CD11FE0002000000000000A2 /* NRMAHarvesterConfigurationLifetimeTests.m in Sources */ = {isa = PBXBuildFile; fileRef = CD11FE0001000000000000A1 /* NRMAHarvesterConfigurationLifetimeTests.m */; };
 		CD11FE0003000000000000A3 /* NRMAHarvesterConfigurationLifetimeTests.m in Sources */ = {isa = PBXBuildFile; fileRef = CD11FE0001000000000000A1 /* NRMAHarvesterConfigurationLifetimeTests.m */; };
 		CD11FE0004000000000000A4 /* NRMAHarvesterConfigurationLifetimeTests.m in Sources */ = {isa = PBXBuildFile; fileRef = CD11FE0001000000000000A1 /* NRMAHarvesterConfigurationLifetimeTests.m */; };
@@ -1712,7 +1704,6 @@
 		F6E79D2B25A788AB006277FB /* TestW3CTraceState.mm in Sources */ = {isa = PBXBuildFile; fileRef = F6E79D2A25A788AB006277FB /* TestW3CTraceState.mm */; };
 		F6E79D3A25A78B42006277FB /* TestW3CTraceParent.mm in Sources */ = {isa = PBXBuildFile; fileRef = F6E79D1A25A78689006277FB /* TestW3CTraceParent.mm */; };
 		F6E79D4225A78B4A006277FB /* TestW3CTraceState.mm in Sources */ = {isa = PBXBuildFile; fileRef = F6E79D2A25A788AB006277FB /* TestW3CTraceState.mm */; };
-		F737248B2761F81BA09717C7 /* NRMAViewTiming.h in Headers */ = {isa = PBXBuildFile; fileRef = 5A93F4E393A973FA48E954AD /* NRMAViewTiming.h */; };
 		F806E4132D9C7D150003B9D6 /* SessionReplayReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F806E4122D9C7D150003B9D6 /* SessionReplayReporter.swift */; };
 		F806E4282D9C7E3F0003B9D6 /* SessionReplayManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F806E4272D9C7E3F0003B9D6 /* SessionReplayManager.swift */; };
 		F80C1D6A2DA07691007C0F52 /* ViewDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80C1D692DA07691007C0F52 /* ViewDetails.swift */; };
@@ -2596,7 +2587,8 @@
 		0ED1CF759619790A1FAA361A /* MobileViewEmitter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileViewEmitter.swift; sourceTree = "<group>"; };
 		11E7A2323DE2A9248CB3ADAD /* NRMASessionFlowMonitor.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NRMASessionFlowMonitor.h; sourceTree = "<group>"; };
 		1724DA47C4868841689F1679 /* MobileViewCompositionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileViewCompositionTests.swift; sourceTree = "<group>"; };
-		20D736AEDA503A49D6B601F7 /* NRMAViewContextChurnTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMAViewContextChurnTests.m; sourceTree = "<group>"; };
+		20D736AEDA503A49D6B601F7 /* NRMAViewContextChurnTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRMAViewContextChurnTests.swift; sourceTree = "<group>"; };
+		A3528351C083E5906DC57C2A /* NRMAViewContextBackgroundCrashTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRMAViewContextBackgroundCrashTests.swift; sourceTree = "<group>"; };
 		2B02DB85293E630B001A59D6 /* NRMAURLSessionAsyncTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NRMAURLSessionAsyncTests.swift; sourceTree = "<group>"; };
 		2B03404F2E87366600182A70 /* GetViewRendererByKeyPath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GetViewRendererByKeyPath.swift; sourceTree = "<group>"; };
 		2B0340672E874A9900182A70 /* ControllerTypeDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControllerTypeDetector.swift; sourceTree = "<group>"; };
@@ -2629,7 +2621,7 @@
 		2B81C3432E996300002F5593 /* MaskedContainerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaskedContainerView.swift; sourceTree = "<group>"; };
 		2B81C34E2E99800F002F5593 /* UIVIewAssociations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIVIewAssociations.swift; sourceTree = "<group>"; };
 		2B81E33928624B2700A4525A /* NRMAAnalyticsControllerCustomEventStressor.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NRMAAnalyticsControllerCustomEventStressor.m; sourceTree = "<group>"; };
-		2B8C3B25304B0C79000933F2 /* NRMAViewContextPersistenceTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMAViewContextPersistenceTests.m; sourceTree = "<group>"; };
+		2B8C3B25304B0C79000933F2 /* NRMAViewContextPersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NRMAViewContextPersistenceTests.swift; sourceTree = "<group>"; };
 		2B8FF6102EE2323900D86577 /* SessionReplayRecordingMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionReplayRecordingMode.swift; sourceTree = "<group>"; };
 		2BA9CA2F280DF87A00FDCD00 /* NRMAHarvesterConnection+GZip.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = "NRMAHarvesterConnection+GZip.h"; sourceTree = "<group>"; };
 		2BA9CA42280DF87A00FDCD00 /* NRMAHarvesterConnection+GZip.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "NRMAHarvesterConnection+GZip.m"; sourceTree = "<group>"; };
@@ -2701,7 +2693,7 @@
 		3478A8A726B36FA70056F3B3 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX11.3.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		3478A8A926B36FB10056F3B3 /* libc++.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = "libc++.tbd"; path = "Platforms/MacOSX.platform/Developer/SDKs/MacOSX11.3.sdk/usr/lib/libc++.tbd"; sourceTree = DEVELOPER_DIR; };
 		348232222BC5EEE60070FAC3 /* NewRelic.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = NewRelic.framework; sourceTree = BUILT_PRODUCTS_DIR; };
-		34915D22AAE34C0D4C72B934 /* NRMAWebViewPresence.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMAWebViewPresence.m; sourceTree = "<group>"; };
+		34915D22AAE34C0D4C72B934 /* NRMAWebViewPresence.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRMAWebViewPresence.swift; sourceTree = "<group>"; };
 		3493DEFD2D359F2500BF5BED /* SessionReplayTouchCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionReplayTouchCapture.swift; sourceTree = "<group>"; };
 		3493DEFF2D3844C400BF5BED /* SessionReplayCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionReplayCapture.swift; sourceTree = "<group>"; };
 		3493DF322D4C332500BF5BED /* NRMASessionReplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NRMASessionReplay.swift; sourceTree = "<group>"; };
@@ -2726,34 +2718,31 @@
 		34EA78C62A39221E0071CC95 /* NRMACustomEvent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NRMACustomEvent.h; sourceTree = "<group>"; };
 		34EA78C72A39221E0071CC95 /* NRMACustomEvent.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMACustomEvent.m; sourceTree = "<group>"; };
 		34EA78DF2A3924CC0071CC95 /* TestCustomEvents.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = TestCustomEvents.m; sourceTree = "<group>"; };
-		37015588058D181AE69F7EA5 /* NRMAMobileViewTrackerTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMAMobileViewTrackerTests.m; sourceTree = "<group>"; };
+		37015588058D181AE69F7EA5 /* NRMAMobileViewTrackerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRMAMobileViewTrackerTests.swift; sourceTree = "<group>"; };
 		4787C96D62C2271D6F71F4F5 /* NRMAViewEvent.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NRMAViewEvent.h; sourceTree = "<group>"; };
 		4A3B1071D74790B557D7D570 /* NRMASessionFlowGraph.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMASessionFlowGraph.m; sourceTree = "<group>"; };
 		4E0507771D00107A52E925DA /* ReactNativeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReactNativeStyleTests.swift; sourceTree = "<group>"; };
 		578D57D9E9373167EBE8C0CF /* NRMANetworkFacadeTraceHeaderTests.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = NRMANetworkFacadeTraceHeaderTests.mm; sourceTree = "<group>"; };
 		59AA4543706D6BB36459A6C5 /* NewRelicAgent.podspec.template */ = {isa = PBXFileReference; lastKnownFileType = file.podspec; name = NewRelicAgent.podspec.template; path = cocoapods/NewRelicAgent.podspec.template; sourceTree = "<group>"; };
 		59AA4F6AF53601FEA41A1303 /* dev_build_xcframework.sh */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.script.sh; path = dev_build_xcframework.sh; sourceTree = "<group>"; };
-		5A93F4E393A973FA48E954AD /* NRMAViewTiming.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NRMAViewTiming.h; sourceTree = "<group>"; };
-		705CC98B0BFF164ECC441A86 /* NRMAViewContext.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NRMAViewContext.h; sourceTree = "<group>"; };
 		77C2300971F0A0B87895043D /* MobileViewEmitterTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileViewEmitterTests.swift; sourceTree = "<group>"; };
 		7AD20AB7033D082A6B250DDF /* NRMASessionFlowGraph.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NRMASessionFlowGraph.h; sourceTree = "<group>"; };
 		7DB71A7FE9942C11BD2FBF52 /* NRMASessionFlowMonitor.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMASessionFlowMonitor.m; sourceTree = "<group>"; };
 		811FCBDC789EC5430A8BAB1D /* NRMASessionTimeline.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NRMASessionTimeline.h; sourceTree = "<group>"; };
 		871C12BAE9249E1084E7A385 /* IncrementalDiffGeneratorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncrementalDiffGeneratorTests.swift; sourceTree = "<group>"; };
 		8D330758817C970ED5E5ABA2 /* NRMAViewEvent.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMAViewEvent.m; sourceTree = "<group>"; };
-		90746B786CCB542A2B486A75 /* NRMAWebViewPresence.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NRMAWebViewPresence.h; sourceTree = "<group>"; };
 		976AC896957D843E32AFD852 /* NRMASessionFlowRenderer.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMASessionFlowRenderer.m; sourceTree = "<group>"; };
-		9E661A2BE0D13360A95C81A6 /* NRMAMobileViewTracker.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMAMobileViewTracker.m; sourceTree = "<group>"; };
+		9E661A2BE0D13360A95C81A6 /* NRMAMobileViewTracker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRMAMobileViewTracker.swift; sourceTree = "<group>"; };
 		A0B291E1F14076B11F11A332 /* SwiftUIScreenResolver.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SwiftUIScreenResolver.swift; sourceTree = "<group>"; };
 		A1C424AABADA1D5C1426C947 /* NRMASessionTimeline.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMASessionTimeline.m; sourceTree = "<group>"; };
-		A3528351C083E5906DC57C2A /* NRMAViewContextBackgroundCrashTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMAViewContextBackgroundCrashTests.m; sourceTree = "<group>"; };
 		A4DECDA19300C86CE55C9A25 /* NRMAMethodSwizzlingTest.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NRMAMethodSwizzlingTest.m; sourceTree = "<group>"; };
-		B12958E8548110C3E741E0F1 /* NRMAViewTimingTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMAViewTimingTests.m; sourceTree = "<group>"; };
 		B8E2A17E9DB93179A7A2C46E /* NRMASessionFlowRenderer.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NRMASessionFlowRenderer.h; sourceTree = "<group>"; };
+		B12958E8548110C3E741E0F1 /* NRMAViewTimingTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRMAViewTimingTests.swift; sourceTree = "<group>"; };
 		C15109B42FC49AA5B0AE1D31 /* SessionReplayHarvestEndToEndTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionReplayHarvestEndToEndTests.swift; sourceTree = "<group>"; };
 		C94F518C28577E0000E81E01 /* InstrumentationTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = InstrumentationTests.m; sourceTree = "<group>"; };
 		C94F51A02857832B00E81E01 /* NRMAActivityNameGeneratorTest.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMAActivityNameGeneratorTest.m; sourceTree = "<group>"; };
-		C9AF87A7CB68173909761538 /* NRMAViewContext.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMAViewContext.m; sourceTree = "<group>"; };
+		C9AF87A7CB68173909761538 /* NRMAViewContext.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRMAViewContext.swift; sourceTree = "<group>"; };
+		A15D0B6B7202D45352CF26A6 /* NRMAMobileViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRMAMobileViews.swift; sourceTree = "<group>"; };
 		C9C28B9E284A6AF70097B433 /* NRMAKeyAttributesTest.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMAKeyAttributesTest.m; sourceTree = "<group>"; };
 		CD11FE0001000000000000A1 /* NRMAHarvesterConfigurationLifetimeTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NRMAHarvesterConfigurationLifetimeTests.m; sourceTree = "<group>"; };
 		CD11FE0005000000000000B1 /* NRMASessionReplayCustomMaskingRulesTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NRMASessionReplayCustomMaskingRulesTests.m; sourceTree = "<group>"; };
@@ -2770,8 +2759,7 @@
 		D7A1E0012F00000000000004 /* NRMAAsyncURLSessionHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NRMAAsyncURLSessionHelper.swift; sourceTree = "<group>"; };
 		E82A412D801937F59940F53C /* NRMAViewEventTests.mm */ = {isa = PBXFileReference; includeInIndex = 1; path = NRMAViewEventTests.mm; sourceTree = "<group>"; };
 		E8F7936C3C6EB7CABE29C924 /* NRSessionFlowDiagramOptions.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NRSessionFlowDiagramOptions.h; sourceTree = "<group>"; };
-		ECBE91834C7A2E499D6EDC6D /* NRMAWebViewPresenceTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMAWebViewPresenceTests.m; sourceTree = "<group>"; };
-		F4EEF97D517682AD73B31BED /* NRMAMobileViewTracker.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NRMAMobileViewTracker.h; sourceTree = "<group>"; };
+		ECBE91834C7A2E499D6EDC6D /* NRMAWebViewPresenceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRMAWebViewPresenceTests.swift; sourceTree = "<group>"; };
 		F6E79C6D25A65346006277FB /* W3CTraceState.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = W3CTraceState.mm; sourceTree = "<group>"; };
 		F6E79C6E25A65346006277FB /* W3CTraceState.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = W3CTraceState.h; sourceTree = "<group>"; };
 		F6E79C7025A65346006277FB /* W3CTraceParent.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = W3CTraceParent.mm; sourceTree = "<group>"; };
@@ -2794,7 +2782,7 @@
 		F848CDBF2AA133EA0082052F /* NRMAInteractionEvent.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMAInteractionEvent.m; sourceTree = "<group>"; };
 		F848CDD52AA133FB0082052F /* NRMAInteractionEvent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NRMAInteractionEvent.h; sourceTree = "<group>"; };
 		F85558522DE7C4F6008B6EDD /* SessionReplayData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionReplayData.swift; sourceTree = "<group>"; };
-		F85603AA0CBFCFD2072DDE84 /* NRMAViewTiming.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = NRMAViewTiming.m; sourceTree = "<group>"; };
+		F85603AA0CBFCFD2072DDE84 /* NRMAViewTiming.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRMAViewTiming.swift; sourceTree = "<group>"; };
 		F858F35F2AE04B0C00CF9EB5 /* NRMAURLSessionHeaderTrackingTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = NRMAURLSessionHeaderTrackingTests.m; sourceTree = "<group>"; };
 		F85ABB482F1557150098A2CF /* UILabelThingyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UILabelThingyTests.swift; sourceTree = "<group>"; };
 		F85ABB4A2F15571500A0B1C1 /* MaskingResolutionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaskingResolutionTests.swift; sourceTree = "<group>"; };
@@ -4140,12 +4128,10 @@
 		10BA5FBBE9EB9701CF3DF426 /* MobileViews */ = {
 			isa = PBXGroup;
 			children = (
-				F4EEF97D517682AD73B31BED /* NRMAMobileViewTracker.h */,
-				9E661A2BE0D13360A95C81A6 /* NRMAMobileViewTracker.m */,
-				C9AF87A7CB68173909761538 /* NRMAViewContext.m */,
-				705CC98B0BFF164ECC441A86 /* NRMAViewContext.h */,
-				5A93F4E393A973FA48E954AD /* NRMAViewTiming.h */,
-				F85603AA0CBFCFD2072DDE84 /* NRMAViewTiming.m */,
+				9E661A2BE0D13360A95C81A6 /* NRMAMobileViewTracker.swift */,
+				C9AF87A7CB68173909761538 /* NRMAViewContext.swift */,
+				A15D0B6B7202D45352CF26A6 /* NRMAMobileViews.swift */,
+				F85603AA0CBFCFD2072DDE84 /* NRMAViewTiming.swift */,
 				0ED1CF759619790A1FAA361A /* MobileViewEmitter.swift */,
 				A0B291E1F14076B11F11A332 /* SwiftUIScreenResolver.swift */,
 				7AD20AB7033D082A6B250DDF /* NRMASessionFlowGraph.h */,
@@ -4156,8 +4142,7 @@
 				976AC896957D843E32AFD852 /* NRMASessionFlowRenderer.m */,
 				11E7A2323DE2A9248CB3ADAD /* NRMASessionFlowMonitor.h */,
 				7DB71A7FE9942C11BD2FBF52 /* NRMASessionFlowMonitor.m */,
-				90746B786CCB542A2B486A75 /* NRMAWebViewPresence.h */,
-				34915D22AAE34C0D4C72B934 /* NRMAWebViewPresence.m */,
+				34915D22AAE34C0D4C72B934 /* NRMAWebViewPresence.swift */,
 			);
 			path = MobileViews;
 			sourceTree = "<group>";
@@ -4397,16 +4382,16 @@
 		E5F8D5F1C2502826F3FD69AE /* MobileViews-Tests */ = {
 			isa = PBXGroup;
 			children = (
-				B12958E8548110C3E741E0F1 /* NRMAViewTimingTests.m */,
-				20D736AEDA503A49D6B601F7 /* NRMAViewContextChurnTests.m */,
-				2B8C3B25304B0C79000933F2 /* NRMAViewContextPersistenceTests.m */,
+				B12958E8548110C3E741E0F1 /* NRMAViewTimingTests.swift */,
+				20D736AEDA503A49D6B601F7 /* NRMAViewContextChurnTests.swift */,
+				2B8C3B25304B0C79000933F2 /* NRMAViewContextPersistenceTests.swift */,
 				E82A412D801937F59940F53C /* NRMAViewEventTests.mm */,
 				77C2300971F0A0B87895043D /* MobileViewEmitterTests.swift */,
 				FC8FEC8F250FE636526A9F3E /* SwiftUIScreenResolverTests.swift */,
-				37015588058D181AE69F7EA5 /* NRMAMobileViewTrackerTests.m */,
-				ECBE91834C7A2E499D6EDC6D /* NRMAWebViewPresenceTests.m */,
+				37015588058D181AE69F7EA5 /* NRMAMobileViewTrackerTests.swift */,
+				ECBE91834C7A2E499D6EDC6D /* NRMAWebViewPresenceTests.swift */,
 				1724DA47C4868841689F1679 /* MobileViewCompositionTests.swift */,
-				A3528351C083E5906DC57C2A /* NRMAViewContextBackgroundCrashTests.m */,
+				A3528351C083E5906DC57C2A /* NRMAViewContextBackgroundCrashTests.swift */,
 			);
 			path = "MobileViews-Tests";
 			sourceTree = "<group>";
@@ -4696,16 +4681,12 @@
 				02FF484C24DC614200115469 /* NRMAThreadLocalStore.h in Headers */,
 				02FF47FA24DB56B100115469 /* NRMAAgentVersion.h in Headers */,
 				02FF485B24DC615A00115469 /* NRMANetworkRequestData.h in Headers */,
-				2C1C322EA52555C01AE2CEF0 /* NRMAMobileViewTracker.h in Headers */,
-				C6EBCA8F96D37B1FE792B222 /* NRMAViewContext.h in Headers */,
-				818AFF06F0BFB7F95EB7FCE8 /* NRMAViewTiming.h in Headers */,
 				9653014BC99284AE44B75148 /* NRMAViewEvent.h in Headers */,
 				BDFCA00DFD29D79B82D14978 /* NRMASessionFlowGraph.h in Headers */,
 				FC133D6FF0F071CF1905B7F6 /* NRMASessionTimeline.h in Headers */,
 				ABEA60A78D7ABB820E870F74 /* NRMASessionFlowRenderer.h in Headers */,
 				43BFA1BF3F28926AB092BC8E /* NRMASessionFlowMonitor.h in Headers */,
 				52D0A862B67448D459390F9A /* NRSessionFlowDiagramOptions.h in Headers */,
-				02B8ADB88300CD25EDC3BAAB /* NRMAWebViewPresence.h in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4921,16 +4902,12 @@
 				02FF4BEB24E3201400115469 /* NRMAThreadLocalStore.h in Headers */,
 				02FF4BEC24E3201400115469 /* NRMAAgentVersion.h in Headers */,
 				02FF4BED24E3201400115469 /* NRMANetworkRequestData.h in Headers */,
-				27E29A70A9D13E487A66CD67 /* NRMAMobileViewTracker.h in Headers */,
-				C8E9F3E9FA5715DCF5E90668 /* NRMAViewContext.h in Headers */,
-				93C8868778F013C21F19F5B8 /* NRMAViewTiming.h in Headers */,
 				0BD6AE1D6CEE587F9E50A386 /* NRMAViewEvent.h in Headers */,
 				AF6218D3D0CE4935842FFA84 /* NRMASessionFlowGraph.h in Headers */,
 				C1CCB3C4A44619CF9C0D5EB7 /* NRMASessionTimeline.h in Headers */,
 				92CC4BD96007C466143870B1 /* NRMASessionFlowRenderer.h in Headers */,
 				31DCA596434979943783A8BE /* NRMASessionFlowMonitor.h in Headers */,
 				0A05E0EBB6CE78F3286B5E4D /* NRSessionFlowDiagramOptions.h in Headers */,
-				BD7A59D0D9E8D99EE5107FF2 /* NRMAWebViewPresence.h in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -5064,7 +5041,6 @@
 				348233432BC5F2500070FAC3 /* NRMAWKWebViewDelegateBase_Private.h in Headers */,
 				348233A52BC5F32B0070FAC3 /* NRMAExceptionHandlerStartupManager.h in Headers */,
 				348232B72BC5F1F60070FAC3 /* NRMAHarvesterConnection.h in Headers */,
-				2BB0303D2FA954760076F6BC /* NRMAMobileViewTracker.h in Headers */,
 				F8BF13CF2F2BB89100EF5628 /* NRMAUserActionEvent.h in Headers */,
 				348232D32BC5F2050070FAC3 /* NRMAConnectInformation.h in Headers */,
 				348232F62BC5F20B0070FAC3 /* NRMAHarvestResponse.h in Headers */,
@@ -5157,15 +5133,12 @@
 				3482329F2BC5F1DD0070FAC3 /* NRMAMeasurementProducer.h in Headers */,
 				348232A92BC5F1E30070FAC3 /* NRCustomMetrics+private.h in Headers */,
 				348232EC2BC5F2050070FAC3 /* NRMAHarvestableMetric.h in Headers */,
-				507B2C259DD5885F94F7B3B7 /* NRMAViewContext.h in Headers */,
-				F737248B2761F81BA09717C7 /* NRMAViewTiming.h in Headers */,
 				3AB97ABFFC8D50D7E77776F1 /* NRMAViewEvent.h in Headers */,
 				AAC1CADE5C33AE4FB1E9822F /* NRMASessionFlowGraph.h in Headers */,
 				1055B2B101EFF408B355A603 /* NRMASessionTimeline.h in Headers */,
 				B00277ACE094C87620EEF67E /* NRMASessionFlowRenderer.h in Headers */,
 				4F659B512A262627BE34D453 /* NRMASessionFlowMonitor.h in Headers */,
 				8A9065DC98DAF2AC2764233F /* NRSessionFlowDiagramOptions.h in Headers */,
-				5C6398E600A21271C876FE55 /* NRMAWebViewPresence.h in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -5804,7 +5777,7 @@
 				F8B30FC12EEB3D3A008E74FB /* UIImage+PngData.swift in Sources */,
 				0209AC0F24E7071500E45C90 /* NewRelicAPITest.m in Sources */,
 				C94590EF289AC0F00062A4DE /* NRMASwiftInstrumentationTests.swift in Sources */,
-				2B8C3B26304B0C79000933F2 /* NRMAViewContextPersistenceTests.m in Sources */,
+				2B8C3B26304B0C79000933F2 /* NRMAViewContextPersistenceTests.swift in Sources */,
 				F8BF15532F3A38F300EF5628 /* XrayConvertible.swift in Sources */,
 				0209AC0D24E7071500E45C90 /* NewRelicTests.m in Sources */,
 				0209ABF324E706FA00E45C90 /* NRTraceTest.m in Sources */,
@@ -5850,16 +5823,16 @@
 				0209ABF424E706FA00E45C90 /* NRThreadInfoTests.m in Sources */,
 				8B498242383AF7020CD36D72 /* NRMANetworkFacadeTraceHeaderTests.mm in Sources */,
 				00D3C8A763625C06E61485F0 /* NRMobileViewFeatureFlagGateTests.swift in Sources */,
-				59104F300408B0460C29B7DE /* NRMAViewTimingTests.m in Sources */,
-				15BE174BBE450E969F8E2DFB /* NRMAViewContextChurnTests.m in Sources */,
+				59104F300408B0460C29B7DE /* NRMAViewTimingTests.swift in Sources */,
+				15BE174BBE450E969F8E2DFB /* NRMAViewContextChurnTests.swift in Sources */,
 				A903DFFF8DD414A0CE83E72F /* NRMAViewEventTests.mm in Sources */,
 				D24CF0D18763D6FD19E9F0DD /* MobileViewEmitterTests.swift in Sources */,
 				8AB68B2F284863F47C53B319 /* SwiftUIScreenResolverTests.swift in Sources */,
-				BC162D229E9F050732557C38 /* NRMAMobileViewTrackerTests.m in Sources */,
+				BC162D229E9F050732557C38 /* NRMAMobileViewTrackerTests.swift in Sources */,
 				0217727F2B5E3B671F02DD7C /* SessionReplayReporterReferrerAttributesTests.swift in Sources */,
-				17B9E0B135C6B5FC38738923 /* NRMAWebViewPresenceTests.m in Sources */,
+				17B9E0B135C6B5FC38738923 /* NRMAWebViewPresenceTests.swift in Sources */,
 				B5D2E893CA6539BEEB38DB55 /* MobileViewCompositionTests.swift in Sources */,
-				94226864158079D0C54481B1 /* NRMAViewContextBackgroundCrashTests.m in Sources */,
+				94226864158079D0C54481B1 /* NRMAViewContextBackgroundCrashTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -6128,9 +6101,10 @@
 				02FF48BB24DC61F600115469 /* NRMAClassNode.m in Sources */,
 				F6E79C7925A65347006277FB /* W3CTraceParent.mm in Sources */,
 				2BDCA8AA2A8C41160005740D /* NRMASAM.mm in Sources */,
-				19EEB81DBA68AE0F78342CB5 /* NRMAMobileViewTracker.m in Sources */,
-				1183B75ADC60F29EB1127411 /* NRMAViewContext.m in Sources */,
-				C29396C345FFB1967E5E69E4 /* NRMAViewTiming.m in Sources */,
+				19EEB81DBA68AE0F78342CB5 /* NRMAMobileViewTracker.swift in Sources */,
+				1183B75ADC60F29EB1127411 /* NRMAViewContext.swift in Sources */,
+				C57CC3AE2C2726FC3FF36016 /* NRMAMobileViews.swift in Sources */,
+				C29396C345FFB1967E5E69E4 /* NRMAViewTiming.swift in Sources */,
 				513AFF7D087E395D440DE57B /* NRMAViewEvent.m in Sources */,
 				5714AD89C591DAD07C83787B /* MobileViewEmitter.swift in Sources */,
 				6EA7B6F7517900513F4578C4 /* SwiftUIScreenResolver.swift in Sources */,
@@ -6139,7 +6113,7 @@
 				17B24D7C04A4E77F283E4400 /* NRMASessionFlowRenderer.m in Sources */,
 				F8482C664F5AE64DDC76BB3F /* NRMASessionFlowMonitor.m in Sources */,
 				FAFEC3D178194AB48431B9A5 /* NRSessionFlowDiagramOptions.m in Sources */,
-				7BF8824EC4BEBA77B5877FAA /* NRMAWebViewPresence.m in Sources */,
+				7BF8824EC4BEBA77B5877FAA /* NRMAWebViewPresence.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -6528,9 +6502,10 @@
 				02FF4C9824E3201400115469 /* NRMATraceSegment.m in Sources */,
 				02FF4C9924E3201400115469 /* NRMAClassNode.m in Sources */,
 				F6E79C7A25A65347006277FB /* W3CTraceParent.mm in Sources */,
-				A05B32D10732915D2D8DCA3B /* NRMAMobileViewTracker.m in Sources */,
-				AD5B1B2261682AEEAA17D236 /* NRMAViewContext.m in Sources */,
-				6678BB36FD70D670CEBCB1D6 /* NRMAViewTiming.m in Sources */,
+				A05B32D10732915D2D8DCA3B /* NRMAMobileViewTracker.swift in Sources */,
+				AD5B1B2261682AEEAA17D236 /* NRMAViewContext.swift in Sources */,
+				1AB58AB8DA8F528D90180071 /* NRMAMobileViews.swift in Sources */,
+				6678BB36FD70D670CEBCB1D6 /* NRMAViewTiming.swift in Sources */,
 				1351CD874BF57B220BDFF22A /* NRMAViewEvent.m in Sources */,
 				E7FC7DABF0C5A9130C32CC67 /* MobileViewEmitter.swift in Sources */,
 				0CF2EC016F058FB21D70D62F /* SwiftUIScreenResolver.swift in Sources */,
@@ -6539,7 +6514,7 @@
 				60049CCD83941A6928610F2E /* NRMASessionFlowRenderer.m in Sources */,
 				362F00E8716AEFCC0765371B /* NRMASessionFlowMonitor.m in Sources */,
 				8B64C9BEA8C98CE53F6C21BA /* NRSessionFlowDiagramOptions.m in Sources */,
-				3F946596E999D587B8313511 /* NRMAWebViewPresence.m in Sources */,
+				3F946596E999D587B8313511 /* NRMAWebViewPresence.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -6738,7 +6713,7 @@
 				348232B52BC5F1F60070FAC3 /* NRMAHarvester.mm in Sources */,
 				348233152BC5F21B0070FAC3 /* NRMATimestampContainer.m in Sources */,
 				348232F12BC5F2050070FAC3 /* NRMAActivityTraces.m in Sources */,
-				2BB0303E2FA9547A0076F6BC /* NRMAMobileViewTracker.m in Sources */,
+				2BB0303E2FA9547A0076F6BC /* NRMAMobileViewTracker.swift in Sources */,
 				348233642BC5F2DD0070FAC3 /* NRMASessionEvent.m in Sources */,
 				3482325C2BC5F16E0070FAC3 /* NRMACPUVitals.m in Sources */,
 				348232502BC5F14D0070FAC3 /* NRMADEBUG_Reachability.m in Sources */,
@@ -6821,8 +6796,9 @@
 				3482327D2BC5F1AE0070FAC3 /* NRMAMeasurementConsumer.m in Sources */,
 				348232C02BC5F1FE0070FAC3 /* NRMAHarvestableArray.m in Sources */,
 				348233382BC5F2490070FAC3 /* NRMAMethodProfiler.m in Sources */,
-				CD0107831FEAE274BBC9D009 /* NRMAViewContext.m in Sources */,
-				B8C98B3428B46926D9F3083F /* NRMAViewTiming.m in Sources */,
+				CD0107831FEAE274BBC9D009 /* NRMAViewContext.swift in Sources */,
+				57E36AF5EFF9C848ADBD66CD /* NRMAMobileViews.swift in Sources */,
+				B8C98B3428B46926D9F3083F /* NRMAViewTiming.swift in Sources */,
 				37F1B0DF9A9C13558ED499A6 /* NRMAViewEvent.m in Sources */,
 				0CC6CA92F421F62B64BB231F /* MobileViewEmitter.swift in Sources */,
 				E4686C249705452CB8BEEB9E /* SwiftUIScreenResolver.swift in Sources */,
@@ -6831,7 +6807,7 @@
 				4F6E8E726522F95F66F8058D /* NRMASessionFlowRenderer.m in Sources */,
 				F58E1B2B164586B8C352CAE4 /* NRMASessionFlowMonitor.m in Sources */,
 				293271770D30A50DDAB840FB /* NRSessionFlowDiagramOptions.m in Sources */,
-				26DAE420EB40E8372552E11E /* NRMAWebViewPresence.m in Sources */,
+				26DAE420EB40E8372552E11E /* NRMAWebViewPresence.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

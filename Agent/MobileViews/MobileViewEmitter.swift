@@ -12,9 +12,8 @@ import Foundation
 
 /// Every attribute name the MobileView / MobileViewTiming schemas use, defined once.
 ///
-/// These used to live as `static NSString * const` blocks duplicated across
-/// NRMAViewContext.m, NRMAViewTiming.m and NRMAMobileViewTracker.m, with the SwiftUI
-/// producers using bare literals instead.
+/// These used to be duplicated across each producer, with the SwiftUI producers using bare
+/// literals instead.
 internal enum NRViewAttribute {
     static let viewClass                 = "viewClass"
     static let viewName                  = "viewName"
@@ -64,7 +63,7 @@ internal enum NRViewLoadOutcome {
         /// setCurrentView without beginLoad
         case noLoadStartDeclared
         /// No construction start was observed for this visit, or it was more than
-        /// kNRMAViewTimingMaxMilliseconds before the view appeared.
+        /// NRMAViewTiming.maxMilliseconds before the view appeared.
         case noConstructionObserved
         /// SwiftUI preserved this view's identity, so nothing was rebuilt and there is
         /// nothing to time.
@@ -82,6 +81,13 @@ internal enum NRViewReferrer {
     /// view *appears* and hands it over here, because by emit time -- the end of the visit --
     /// the context has already moved on to whatever came next.
     case explicit(name: String?, instanceId: String?)
+
+    /// A referrer captured at appear time: `.explicit` when it names a view, `.none` otherwise -- an
+    /// instance id with no view name is not a referrer.
+    static func captured(name: String?, instanceId: String?) -> NRViewReferrer {
+        guard let name = name, !name.isEmpty else { return .none }
+        return .explicit(name: name, instanceId: instanceId)
+    }
 }
 
 /// What the agent saw of one visit's view tree.
@@ -141,7 +147,7 @@ internal struct MobileViewRecord {
         case .none:
             break
         case .fromContext:
-            let previous = NRMAViewContext.sharedInstance().previousViewAttributes()
+            let previous = NRMAViewContext.shared.previousViewAttributes()
             attrs.merge(previous) { _, new in new }
         case .explicit(let name, let instanceId):
             if let name = name, !name.isEmpty {
@@ -176,7 +182,7 @@ internal struct MobileViewRecord {
         switch load {
         case .none:
             break
-        case .some(.measured(let ms)) where ms <= kNRMAViewTimingMaxMilliseconds:
+        case .some(.measured(let ms)) where ms <= NRMAViewTiming.maxMilliseconds:
             attrs[NRViewAttribute.loadTimeMs] = NSNumber(value: ms)
         case .some(.measured):
             // The construction start was not vouched for (NRMAViewContext), so this visit has no
@@ -269,6 +275,13 @@ internal enum NRMobileViewEmitter {
         }
     }
 
+    /// Emits attributes built by `ViewTimingRecord.attributes()`, after NRMAViewTiming admitted them.
+    /// Timing rows describe a view, so either producer being enabled is enough.
+    internal static func emitTiming(_ attributes: [String: Any]) -> Bool {
+        guard isViewTrackingEnabled else { return false }
+        return send(attributes, timing: true)
+    }
+
     /// Goes to NRMAAnalytics directly rather than through `+[NewRelic recordCustomEvent:]`,
     /// because MobileView and MobileViewTiming are reserved event types that the custom-event
     /// path refuses. The shutdown check that path performed has to be carried over here --
@@ -280,134 +293,5 @@ internal enum NRMobileViewEmitter {
         return timing
             ? analytics.addViewTimingEvent(attributes: attributes)
             : analytics.addMobileViewEvent(attributes: attributes)
-    }
-}
-
-// MARK: - Objective-C facade
-
-/// Fields for one MobileView event, as seen from Objective-C.
-///
-/// A settable payload rather than a wide selector: the Objective-C producers each fill in
-/// what they know and hand it over. It carries no logic -- `MobileViewRecord` remains the
-/// single owner of the schema, and this only maps onto it.
-@objcMembers
-public class NRMAMobileViewFields: NSObject {
-    public var viewName: String = ""
-    public var viewClass: String?
-    public var instanceId: String = ""
-    /// "UIKit", "SwiftUI" or "Manual". Anything else (including nil or empty) omits
-    /// `uiFramework` -- unless `manual` is set, when it is written verbatim and nil or empty
-    /// writes "Manual".
-    public var uiFramework: String?
-    /// Set by the manual setCurrentView: producer. The event is gated by the manual flag and
-    /// `uiFramework` is whatever its caller declared, not a toolkit the agent observed.
-    public var manual: Bool = false
-    /// Milliseconds. Setting this writes `loadTimeMs`; it wins over `loadTimeUnavailableReason`.
-    public var loadTimeMs: NSNumber?
-    /// One of "noLoadStartDeclared", "noConstructionObserved", "notRebuilt".
-    public var loadTimeUnavailableReason: String?
-    /// Milliseconds. Setting this writes `timeVisibleMs`.
-    public var timeVisibleMs: NSNumber?
-    /// Merge `previousView` / `previousViewInstanceId` out of the shared view context.
-    /// Ignored when `previousView` is set explicitly.
-    public var useContextReferrer: Bool = false
-    public var previousView: String?
-    public var previousViewInstanceId: String?
-    public var custom: [String: Any]?
-    internal private(set) var composition: NRViewComposition?
-
-    /// What the producer saw of the view tree. Unset omits all three attributes, which is right only
-    /// for a producer that never sees the screen.
-    @objc(setContainsWebView:isFullScreenWebView:isTopLevelView:)
-    public func setComposition(containsWebView: Bool, isFullScreenWebView: Bool, isTopLevelView: Bool) {
-        composition = NRViewComposition(containsWebView: containsWebView,
-                                        isFullScreenWebView: isFullScreenWebView,
-                                        isTopLevelView: isTopLevelView)
-    }
-
-    /// The attributes `NRMAMobileViewRecorder.record(_:)` would emit for these fields, without
-    /// emitting them. Empty when `viewName` is.
-    public func eventAttributes() -> [String: Any] {
-        record()?.attributes() ?? [:]
-    }
-
-    internal func record() -> MobileViewRecord? {
-        guard !viewName.isEmpty else { return nil }
-
-        let referrer: NRViewReferrer
-        if let previousView = previousView, !previousView.isEmpty {
-            referrer = .explicit(name: previousView, instanceId: previousViewInstanceId)
-        } else if useContextReferrer {
-            referrer = .fromContext
-        } else {
-            referrer = .none
-        }
-
-        let load: NRViewLoadOutcome?
-        if let loadTimeMs = loadTimeMs {
-            load = .measured(loadTimeMs.doubleValue)
-        } else if let reason = loadTimeUnavailableReason,
-                  let parsed = NRViewLoadOutcome.Reason(rawValue: reason) {
-            load = .unavailable(parsed)
-        } else if loadTimeUnavailableReason != nil {
-            load = .unavailable(.noConstructionObserved)
-        } else {
-            load = nil
-        }
-
-        return MobileViewRecord(
-            viewName: viewName,
-            viewClass: viewClass,
-            instanceId: instanceId,
-            framework: manual ? .manual : uiFramework.flatMap { NRViewFramework(rawValue: $0) },
-            declaredFramework: manual ? uiFramework : nil,
-            referrer: referrer,
-            load: load,
-            timeVisibleMs: timeVisibleMs?.doubleValue,
-            composition: composition,
-            custom: custom)
-    }
-}
-
-/// The Objective-C entry point to the shared emitter.
-@objcMembers
-public class NRMAMobileViewRecorder: NSObject {
-
-    /// Names Objective-C reads from, or completes, a MobileView event's attributes with.
-    public static let viewInstanceIdAttribute = NRViewAttribute.viewInstanceId
-    public static let timeVisibleMsAttribute  = NRViewAttribute.timeVisibleMs
-
-    /// Emits the single MobileView event for one completed visit.
-    public static func record(_ fields: NRMAMobileViewFields) {
-        fields.record()?.emit()
-    }
-
-    /*
-     * The MobileViewTiming schema.
-     *
-     * Split from emission because the two halves have different owners: NRMAViewTiming owns
-     * admission policy -- name and duration validation, and the per-view-instance cap, which
-     * needs its own lock and mutates bucket state -- while this owns the event's shape. Having
-     * NRMAViewTiming build its own dictionary too is what let `agentName` diverge between the
-     * two in the first place.
-     */
-    public static func timingAttributes(_ timingName: String,
-                                        milliseconds: Double,
-                                        viewName: String?,
-                                        viewInstanceId: String?,
-                                        previousView: String?) -> [String: Any] {
-        ViewTimingRecord(
-            timingName: timingName,
-            durationMs: milliseconds,
-            viewName: viewName,
-            viewInstanceId: viewInstanceId,
-            previousView: previousView).attributes()
-    }
-
-    /// Emits attributes built by `timingAttributes(...)`. Timing rows describe a view, so either
-    /// producer being enabled is enough -- matching what NRMAViewTiming enforced for itself.
-    public static func emitTiming(attributes: [String: Any]) -> Bool {
-        guard NRMobileViewEmitter.isViewTrackingEnabled else { return false }
-        return NRMobileViewEmitter.send(attributes, timing: true)
     }
 }

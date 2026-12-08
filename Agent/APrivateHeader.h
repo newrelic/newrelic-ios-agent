@@ -32,12 +32,9 @@
 #import "NRMAHarvesterConfiguration.h"
 #import "NRMAFlags.h"
 #import "NRMAOfflineStorage.h"
-#import "NRMAMobileViewTracker.h"
 #import "NRMASessionFlowGraph.h"
 #import "NRMASessionTimeline.h"
 #import "NRMASessionFlowRenderer.h"
 #import "NRMASessionFlowMonitor.h"
-#import "NRMAViewContext.h"
-#import "NRMAWebViewPresence.h"
-#import "NRMAViewTiming.h"
+
 #endif /* APrivateHeader_h */

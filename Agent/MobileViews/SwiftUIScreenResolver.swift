@@ -7,7 +7,7 @@
 //  producer and automatic SwiftUI MobileView collection -- `NRMAMobileViewTracker` already
 //  swizzles `viewDidLoad`/`viewDidAppear:`/`viewDidDisappear:` on every UIViewController,
 //  and hosting controllers *are* UIViewControllers, so their lifecycle is already observed.
-//  They were simply dropped by class-name prefix (see `NRMAExcludedViewClassPrefixes`).
+//  They were simply dropped by class-name prefix (see `NRMAMobileViewTracker.excludedViewClassPrefixes`).
 //
 //  Why a resolver is needed at all. A runtime probe of NRTestApp on iOS 27 found that every
 //  dynamically-presented SwiftUI host erases its content type in the class name:
@@ -44,7 +44,7 @@ internal struct SwiftUIScreenIdentity {
     /// Simple type name, e.g. "CheckoutScreen". Becomes `viewName`.
     let viewName: String
     /// Module-qualified type name, e.g. "MyApp.CheckoutScreen". Becomes `viewClass`, matching
-    /// what the UIKit producer reports via `NRMA_DemangledName(cls, YES)`.
+    /// what the UIKit producer reports via `NRMAMobileViewTracker.demangledName(of:fullName: true)`.
     let viewClass: String
 }
 
@@ -625,12 +625,12 @@ internal enum SwiftUIScreenResolver {
         return simpleName(from: qualified)
     }
 
-    // MARK: - Objective-C facade
+    // MARK: - Producer entry point
 
     /// Composed decision for a producer: a host is a screen only when it is navigation
     /// participating *and* its content type resolves. Kept here rather than in the tracker so the
     /// rule lives with the two halves it combines.
-    fileprivate static func automaticScreen(for controller: UIViewController) -> SwiftUIScreenIdentity? {
+    internal static func automaticScreen(for controller: UIViewController) -> SwiftUIScreenIdentity? {
         guard isSwiftUIHost(controller),
               isNavigationParticipating(controller),
               !isClaimedByModifier(controller) else { return nil }
@@ -679,7 +679,7 @@ internal enum SwiftUIScreenResolver {
 
     /// Strips the outermost module prefix, ignoring dots inside generic parameters.
     ///
-    /// The Swift counterpart of `NRMA_StripOuterModule` in NRMAMobileViewTracker.m; the two
+    /// The counterpart of `NRMAMobileViewTracker.stripOuterModule(_:)`; the two
     /// must agree or the same screen would be named differently depending on which producer
     /// saw it. Like that function it strips only the *outermost* component, so a nested type
     /// keeps its enclosing type in the name ("MyApp.Settings.Row" → "Settings.Row").
@@ -728,45 +728,6 @@ internal enum SwiftUIScreenResolver {
     private static func identity(forQualifiedName qualifiedName: String) -> SwiftUIScreenIdentity {
         SwiftUIScreenIdentity(viewName: simpleName(from: qualifiedName),
                               viewClass: stripCompilerContexts(from: qualifiedName))
-    }
-}
-
-/// One resolved SwiftUI screen, as seen from Objective-C.
-@objcMembers
-public class NRMASwiftUIScreen: NSObject {
-    public let viewName: String
-    public let viewClass: String
-
-    fileprivate init(_ identity: SwiftUIScreenIdentity) {
-        self.viewName = identity.viewName
-        self.viewClass = identity.viewClass
-        super.init()
-    }
-}
-
-/// The Objective-C entry point used by `NRMAMobileViewTracker`.
-///
-/// A thin facade on purpose: the decision logic stays in `SwiftUIScreenResolver`, which is
-/// `internal` and unit-tested directly, so the bridge carries no rules of its own.
-@objcMembers
-public class NRMASwiftUIScreenResolver: NSObject {
-
-    /// Cheap pre-check so the tracker can skip the reflection path for plain UIKit controllers
-    /// without paying an Objective-C → Swift call per screen.
-    public static func isSwiftUIHost(_ controller: UIViewController) -> Bool {
-        SwiftUIScreenResolver.isSwiftUIHost(controller)
-    }
-
-    /// A navigation or tab container, UIKit's or SwiftUI's private equivalent. Shared with the
-    /// tracker's isTopLevelView walk so the two agree on what a container is.
-    public static func isNavigationContainer(_ controller: UIViewController) -> Bool {
-        SwiftUIScreenResolver.isNavigationContainer(controller)
-    }
-
-    /// The screen this host represents, or `nil` when it must not be reported -- a decorative
-    /// sub-host, an unresolvable content type, or a view that already carries `.NRMobileView(...)`.
-    public static func screen(for controller: UIViewController) -> NRMASwiftUIScreen? {
-        SwiftUIScreenResolver.automaticScreen(for: controller).map(NRMASwiftUIScreen.init)
     }
 }
 

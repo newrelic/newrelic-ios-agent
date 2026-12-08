@@ -350,22 +350,31 @@ final class MobileViewEmitterTests: XCTestCase {
         XCTAssertEqual(attrs["timingName"] as? String, "custom")
     }
 
-    // MARK: - Objective-C facade
+    // MARK: - Producer paths
 
-    // The facade is the only surface that can drift from the record, so it gets its own
-    // coverage: it must map onto exactly the same schema.
-    func testObjCFacadeMapsOntoTheSameSchema() {
-        let fields = NRMAMobileViewFields()
-        fields.viewName = "CheckoutView"
-        fields.viewClass = "MyApp.CheckoutViewController"
-        fields.instanceId = "instance-1"
-        fields.uiFramework = "UIKit"
-        fields.loadTimeMs = NSNumber(value: 88)
-        fields.custom = ["tier": "gold"]
+    // What the Objective-C facade used to map onto the record, now built by each producer directly.
 
-        guard let record = fields.record() else {
-            return XCTFail("fields with a view name must produce a record")
-        }
+    private func manualRecord(uiFramework: String?,
+                              previousView: String? = nil,
+                              previousViewInstanceId: String? = nil) -> MobileViewRecord {
+        NRMAViewContext.manualRecord(name: "CartScreen",
+                                     viewClass: nil,
+                                     uiFramework: uiFramework,
+                                     instanceId: "instance-1",
+                                     previousView: previousView,
+                                     previousViewInstanceId: previousViewInstanceId,
+                                     customAttrs: nil)
+    }
+
+    // The UIKit producer (NRMAMobileViewTracker) builds the same record type the SwiftUI producers do,
+    // so it writes exactly the same schema.
+    func testAUIKitRecordMapsOntoTheSameSchema() {
+        let record = MobileViewRecord(viewName: "CheckoutView",
+                                      viewClass: "MyApp.CheckoutViewController",
+                                      instanceId: "instance-1",
+                                      framework: .uiKit,
+                                      load: .measured(88),
+                                      custom: ["tier": "gold"])
         let attrs = record.attributes()
 
         XCTAssertEqual(attrs["viewName"] as? String, "CheckoutView")
@@ -375,40 +384,33 @@ final class MobileViewEmitterTests: XCTestCase {
         XCTAssertEqual(attrs["tier"] as? String, "gold")
     }
 
-    func testObjCFacadeRejectsAnEmptyViewName() {
-        let fields = NRMAMobileViewFields()
-        fields.instanceId = "instance-1"
+    // The manual producer's entry point refuses an empty name, so no visit -- and no event -- is
+    // ever opened for it.
+    func testTheManualAPIRejectsAnEmptyViewName() {
+        NRMAViewContext.shared.resetForTesting()
+        defer { NRMAViewContext.shared.resetForTesting() }
+        NewRelic.enableFeatures(NRMAFeatureFlags.NRFeatureFlag_ManualMobileViews)
 
-        XCTAssertNil(fields.record(),
+        NRMAMobileViews.setCurrentView("", viewClass: nil, uiFramework: nil, attributes: nil)
+
+        XCTAssertNil(NRMAViewContext.shared.referrerAttributes()["currentView"],
                      "a view with no name must not produce an event")
     }
 
     // The manual producer passes on whatever framework its caller declared.
-    func testObjCFacadeWritesAManualViewsFrameworkVerbatim() {
-        let fields = NRMAMobileViewFields()
-        fields.viewName = "CartScreen"
-        fields.manual = true
-        fields.uiFramework = "ReactNative"
-
-        XCTAssertEqual(fields.record()?.attributes()["uiFramework"] as? String, "ReactNative")
+    func testAManualViewsFrameworkIsWrittenVerbatim() {
+        XCTAssertEqual(manualRecord(uiFramework: "ReactNative").attributes()["uiFramework"] as? String,
+                       "ReactNative")
     }
 
-    func testObjCFacadeWritesManualForAManualViewThatDeclaresNoFramework() {
-        let fields = NRMAMobileViewFields()
-        fields.viewName = "CartScreen"
-        fields.manual = true
-
-        XCTAssertEqual(fields.record()?.attributes()["uiFramework"] as? String, "Manual")
+    func testAManualViewThatDeclaresNoFrameworkWritesManual() {
+        XCTAssertEqual(manualRecord(uiFramework: nil).attributes()["uiFramework"] as? String, "Manual")
     }
 
     // The flag gates the producer, not the label: a manual view that declares UIKit must still be
     // dropped while only automatic tracking is on.
-    func testObjCFacadeGatesAManualViewByTheManualFlagWhateverItDeclares() {
-        let fields = NRMAMobileViewFields()
-        fields.viewName = "CartScreen"
-        fields.manual = true
-        fields.uiFramework = "UIKit"
-        let framework = fields.record()?.framework
+    func testAManualViewIsGatedByTheManualFlagWhateverItDeclares() {
+        let framework = manualRecord(uiFramework: "UIKit").framework
 
         NewRelic.enableFeatures(NRMAFeatureFlags.NRFeatureFlag_AutomaticMobileViews)
         XCTAssertFalse(NRMobileViewEmitter.isEnabled(for: framework))
@@ -417,35 +419,29 @@ final class MobileViewEmitterTests: XCTestCase {
         XCTAssertTrue(NRMobileViewEmitter.isEnabled(for: framework))
     }
 
-    // An unrecognized platform string omits uiFramework rather than writing it through.
-    func testObjCFacadeTreatsAnUnknownPlatformAsAbsent() {
-        let fields = NRMAMobileViewFields()
-        fields.viewName = "CheckoutView"
-        fields.uiFramework = ""
+    // Every producer hands over the referrer it captured at appear time; a captured one that names a
+    // view is written as given.
+    func testACapturedReferrerIsWritten() {
+        var record = visitRecord()
+        record.referrer = .captured(name: "CartView", instanceId: "instance-0")
 
-        XCTAssertNil(fields.record()?.attributes()["uiFramework"])
-    }
-
-    func testObjCFacadeLoadTimeWinsOverAReasonWhenBothAreSet() {
-        let fields = NRMAMobileViewFields()
-        fields.viewName = "CheckoutView"
-        fields.loadTimeMs = NSNumber(value: 5)
-        fields.loadTimeUnavailableReason = "notRebuilt"
-
-        let attrs = fields.record()!.attributes()
-        XCTAssertEqual(attrs["loadTimeMs"] as? NSNumber, NSNumber(value: 5))
-        XCTAssertNil(attrs["loadTimeUnavailableReason"])
-    }
-
-    func testObjCFacadePrefersAnExplicitReferrerOverTheContextOne() {
-        let fields = NRMAMobileViewFields()
-        fields.viewName = "CheckoutView"
-        fields.useContextReferrer = true
-        fields.previousView = "CartView"
-        fields.previousViewInstanceId = "instance-0"
-
-        let attrs = fields.record()!.attributes()
+        let attrs = record.attributes()
         XCTAssertEqual(attrs["previousView"] as? String, "CartView")
         XCTAssertEqual(attrs["previousViewInstanceId"] as? String, "instance-0")
+
+        let manual = manualRecord(uiFramework: nil, previousView: "CartView",
+                                  previousViewInstanceId: "instance-0").attributes()
+        XCTAssertEqual(manual["previousView"] as? String, "CartView")
+        XCTAssertEqual(manual["previousViewInstanceId"] as? String, "instance-0")
+    }
+
+    // An instance id with no view name is not a referrer.
+    func testACapturedReferrerWithNoNameWritesNeitherKey() {
+        var record = visitRecord()
+        record.referrer = .captured(name: nil, instanceId: "instance-0")
+
+        let attrs = record.attributes()
+        XCTAssertNil(attrs["previousView"])
+        XCTAssertNil(attrs["previousViewInstanceId"])
     }
 }

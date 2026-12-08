@@ -27,9 +27,6 @@
 #import "NRMATaskQueue.h"
 #import "NRMAExceptionHandler.h"
 #import "NRMAMethodProfiler.h"
-#import "NRMAMobileViewTracker.h"
-#import "NRMAViewContext.h"
-#import "NRMAViewTiming.h"
 #import "NRMACPUVitals.h"
 #import "NRMAExceptionHandlerManager.h"
 #import "NRMAExceptionMetaDataStore.h"
@@ -357,11 +354,7 @@ static NewRelicAgentInternal* _sharedInstance;
         [[NRMAMethodProfiler sharedInstance] startMethodReplacement];
     }
 
-    if ([NRMAFlags shouldEnableAutomaticMobileViews]) {
-#if !TARGET_OS_WATCH
-        [[NRMAMobileViewTracker sharedInstance] start];
-#endif
-    }
+    [NRMAMobileViews startAutomaticTracking];
 
     if ([NRMAFlags shouldEnableCrashReporting]) {
         [exceptionHandlerStartupManager startExceptionHandler:[[NRMACrashDataUploader alloc] initWithCrashCollectorURL:_agentConfiguration.crashCollectorHost
@@ -602,7 +595,7 @@ static NSString* kNRMAAnalyticsInitializationLock = @"AnalyticsInitializationLoc
     NRMA_setSessionStartTime([NSString stringWithFormat:@"%lld",
                               (long long)NRMAMillisecondTimestamp()].UTF8String);
 
-    [[NRMAViewTiming sharedInstance] resetUnattributedCapForNewSession];
+    [NRMAMobileViews sessionDidStart];
 
     NSString* backupStorePath = [NSString stringWithFormat:@"%@",[NewRelicInternalUtils getStorePath]];
     NSError* error = nil;
@@ -875,11 +868,7 @@ static const NSString *kNRMA_APPLICATION_WILL_TERMINATE =
     //
     // Runs on every foreground, including ones with nothing on screen to re-open (the first
     // foreground of a launch), where the on-screen list is empty and this is a no-op.
-    if ([NRMAFlags shouldEnableAutomaticMobileViews]) {
-#if !TARGET_OS_WATCH
-        [[NRMAMobileViewTracker sharedInstance] reopenOpenVisitsOnForeground];
-#endif
-    }
+    [NRMAMobileViews applicationWillEnterForeground];
 
 #if TARGET_OS_WATCH
     _currentApplicationState = WKApplicationStateActive;
@@ -1040,14 +1029,7 @@ static UIBackgroundTaskIdentifier background_task;
     // reported at all. A MobileView event describes a completed visit and nothing else marks this
     // moment as one: no view controller callback and no SwiftUI onDisappear fires when an app is
     // backgrounded. Both producers re-open these visits when the app comes back.
-    if ([NRMAFlags shouldEnableManualMobileViews]) {
-        [[NRMAViewContext sharedInstance] flushCurrentManualViewOnBackground];
-    }
-    if ([NRMAFlags shouldEnableAutomaticMobileViews]) {
-#if !TARGET_OS_WATCH
-        [[NRMAMobileViewTracker sharedInstance] flushOpenVisitsOnBackground];
-#endif
-    }
+    [NRMAMobileViews applicationDidEnterBackground];
 
 #if TARGET_OS_WATCH
     _currentApplicationState = WKApplicationStateBackground;

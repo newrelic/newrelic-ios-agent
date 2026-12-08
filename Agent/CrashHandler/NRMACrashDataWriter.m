@@ -16,7 +16,7 @@
 #import "NRMAExceptionhandlerConstants.h"
 #import "Constants.h"
 #import "NRMATimestampContainer.h"
-#import "NRMAViewContext.h"
+#import <NewRelic/NewRelic-Swift.h>
 
 #define kNRMASYSOS_iOS              @"iOS Device"
 #define kNRMASYSOS_OSX              @"OSX"
@@ -175,12 +175,12 @@
     // open, which end at the crash. The crashed process's view state survives only in the file every
     // transition writes through to. Crash time is whole seconds, so timeVisibleMs runs up to 1 s long.
     if (mutableAttributes != nil) {
-        NSDictionary *lastKnownView = [NRMAViewContext persistedReferrerAttributes];
+        NSDictionary *lastKnownView = [NRMAMobileViews persistedReferrerAttributes];
         if (lastKnownView.count > 0) {
             NRLOG_AGENT_DEBUG(@"Decorating crash with last known view");
             [mutableAttributes addEntriesFromDictionary:lastKnownView];
         }
-        NSArray *crashedVisits = [NRMAViewContext crashedVisitEventsEndingAt:[crashTime toSeconds] * 1000.0
+        NSArray *crashedVisits = [NRMAMobileViews crashedVisitEventsEndingAt:[crashTime toSeconds] * 1000.0
                                                               sessionStartMs:[sessionStartTime toSeconds] * 1000.0
                                                            excludingEventsIn:events];
         if (crashedVisits.count > 0) {
