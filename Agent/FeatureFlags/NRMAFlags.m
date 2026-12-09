@@ -175,10 +175,6 @@ static NSString* __deviceIdentifierReplacement = NULL;
 + (BOOL) shouldEnableLogReporting {
     return ([NRMAFlags featureFlags] & NRFeatureFlag_LogReporting) != 0;
 }
-+ (BOOL) shouldEnableNewEventSystem {
-    return ([NRMAFlags featureFlags] & NRFeatureFlag_NewEventSystem) != 0;
-}
-
 + (BOOL) shouldEnableBackgroundReporting {
     return ([NRMAFlags featureFlags] & NRFeatureFlag_BackgroundReporting) != 0;
 }
@@ -246,9 +242,6 @@ static NSString* __deviceIdentifierReplacement = NULL;
     }
     if ((flags & NRFeatureFlag_LogReporting) == NRFeatureFlag_LogReporting) {
         [retArray addObject:@"LogReporting"];
-    }
-    if ((flags & NRFeatureFlag_NewEventSystem) == NRFeatureFlag_NewEventSystem) {
-        [retArray addObject:@"NewEventSystem"];
     }
     if ((flags & NRFeatureFlag_BackgroundReporting) == NRFeatureFlag_BackgroundReporting) {
         [retArray addObject:@"BackgroundReporting"];

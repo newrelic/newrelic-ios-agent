@@ -68,7 +68,6 @@
 @implementation TestIntegratedEventManager
 
 - (void)setUp {
-
     [NRMAFlags enableFeatures:NRFeatureFlag_NewEventSystem];
 
     // Recovery applies the session's saved realAgentId to its events and holds them back

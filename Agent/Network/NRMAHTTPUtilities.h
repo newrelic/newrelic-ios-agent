@@ -7,12 +7,13 @@
 //
 
 #import <Foundation/Foundation.h>
-#import "NRMAPayloadContainer.h"
 #import "NRMANetworkRequestData.h"
 #import "NRMAPayload.h"
 
 #define W3C_DISTRIBUTED_TRACING_STATE_HEADER_KEY               @"tracestate"
 #define W3C_DISTRIBUTED_TRACING_PARENT_HEADER_KEY              @"traceparent"
+
+#define kNRMA_ASSOCIATED_PAYLOAD_KEY @"__nrma_associated_payload"
 
 NS_ASSUME_NONNULL_BEGIN
 @interface NRMAHTTPUtilities : NSObject
@@ -28,16 +29,12 @@ NS_ASSUME_NONNULL_BEGIN
 // through a notice* API's traceHeaders: parameter: it needs no parsing, unlike the W3C headers.
 // Mirrors the Android agent's TraceContext -asTraceAttributes.
 + (NSDictionary<NSString*, NSString*> *) traceAttributesWithNRMAPayload:(NRMAPayload*)payload;
-+ (NSDictionary<NSString*, NSString*> *) traceAttributesWithPayload:(NRMAPayloadContainer*)payloadContainer;
 + (void) attachNRMAPayload:(NRMAPayload*)payload to:(id)object;
++ (NRMAPayload* _Nullable) retrieveNRMAPayload:(id)object;
 + (NRMAPayload*) addConnectivityHeaderNRMAPayload:(NSMutableURLRequest*)request;
 
-+ (NRMAPayloadContainer *)generatePayload;
-+ (NSDictionary<NSString*, NSString*> *) generateConnectivityHeadersWithPayload:(NRMAPayloadContainer*)payloadContainer;
 + (NSArray*) trackedHeaderFields;
 + (void) addHTTPHeaderTrackingFor:(NSArray *)headers;
 + (void) addTrackedHeaders:(NSDictionary *)headers to:(NRMANetworkRequestData*)requestData;
-+ (void) attachPayload:(NRMAPayloadContainer*)payload to:(id)object;
-+ (NRMAPayloadContainer*) addConnectivityHeader:(NSMutableURLRequest*)request;
 @end
 NS_ASSUME_NONNULL_END

@@ -449,11 +449,7 @@
 }
 
 + (NSDictionary<NSString*,NSString*>*)generateDistributedTracingHeaders {
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        return [NRMAHTTPUtilities generateConnectivityHeadersWithNRMAPayload:[NRMAHTTPUtilities generateNRMAPayload]];
-    } else {
-        return [NRMAHTTPUtilities generateConnectivityHeadersWithPayload:[NRMAHTTPUtilities generatePayload]];
-    }
+    return [NRMAHTTPUtilities generateConnectivityHeadersWithNRMAPayload:[NRMAHTTPUtilities generateNRMAPayload]];
 }
 
 + (NSDictionary<NSString*,NSString*>*)generateDistributedTracingContext {
@@ -462,15 +458,9 @@
     // One trace, both representations: the W3C headers to put on the wire and the trace's identity
     // keyed by the attribute names the event records it under. Generating them from a single
     // payload is the point -- two separate calls would mint two unrelated traces.
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        NRMAPayload* payload = [NRMAHTTPUtilities generateNRMAPayload];
-        [context addEntriesFromDictionary:[NRMAHTTPUtilities generateConnectivityHeadersWithNRMAPayload:payload]];
-        [context addEntriesFromDictionary:[NRMAHTTPUtilities traceAttributesWithNRMAPayload:payload]];
-    } else {
-        NRMAPayloadContainer* payload = [NRMAHTTPUtilities generatePayload];
-        [context addEntriesFromDictionary:[NRMAHTTPUtilities generateConnectivityHeadersWithPayload:payload]];
-        [context addEntriesFromDictionary:[NRMAHTTPUtilities traceAttributesWithPayload:payload]];
-    }
+    NRMAPayload* payload = [NRMAHTTPUtilities generateNRMAPayload];
+    [context addEntriesFromDictionary:[NRMAHTTPUtilities generateConnectivityHeadersWithNRMAPayload:payload]];
+    [context addEntriesFromDictionary:[NRMAHTTPUtilities traceAttributesWithNRMAPayload:payload]];
 
     return context;
 }

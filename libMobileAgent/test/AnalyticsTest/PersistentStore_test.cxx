@@ -2,7 +2,6 @@
 // Created by Cameron Thomas on 4/24/15.
 //
 
-#include <Analytics/AnalyticsController.hpp>
 #include <Analytics/Attribute.hpp>
 #include <memory>
 #include <gmock/gmock.h>

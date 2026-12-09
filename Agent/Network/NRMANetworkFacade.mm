@@ -15,16 +15,12 @@
 #import "NRMAFlags.h"
 #import "NRMAHarvestController.h"
 #import "NRMAHarvesterConnection+GZip.h"
-#import <Connectivity/Payload.hpp>
-#include <Connectivity/Facade.hpp>
-#import "NRMAPayloadContainer+cppInterface.h"
 #import "Constants.h"
 #import "NRMAAnalytics.h"
+#import "NRMAHTTPUtilities.h"
 
-#import "NRMAAnalytics+cppInterface.h"
 
 #import "NewRelicAgentInternal.h"
-#import "NRMAHTTPUtilities+cppInterface.h"
 
 // Caller-supplied distributed-trace context, parsed out of the W3C trace headers that a
 // cross-platform agent (e.g. Flutter) hands to the notice* APIs. Every field is nil/0 when
@@ -125,30 +121,6 @@ static NSString* const kNRMAInvalidSpanId  = @"0000000000000000";
         payload.parentId = @"0";
         payload.id = traceParentComponents[2];
         payload.dtEnabled = true;
-    } else {
-        NRLOG_AGENT_WARNING(@"Invalid traceComponents. Skipping distributed tracing.");
-    }
-}
-
-+ (void) configureCppPayloadWithTraceHeaders:(std::unique_ptr<NewRelic::Connectivity::Payload>&)payload
-                                traceHeaders:(NSDictionary<NSString*,NSString*>*)traceHeaders {
-    if (!traceHeaders || !payload) {
-        return;
-    }
-
-    NSString *traceParent = traceHeaders[W3C_DISTRIBUTED_TRACING_PARENT_HEADER_KEY];
-    
-    if (!traceParent || ![traceParent isKindOfClass:[NSString class]]) {
-        return;
-    }  
-    
-    NSArray<NSString*> *traceParentComponents = [traceParent componentsSeparatedByString:@"-"];
-
-    if ([traceParentComponents count] > 2) {
-        payload->setTraceId(traceParentComponents[1].UTF8String);
-        payload->setParentId(@"0".UTF8String);
-        payload->setId(traceParentComponents[2].UTF8String);
-        payload->setDistributedTracing(true);
     } else {
         NRLOG_AGENT_WARNING(@"Invalid traceComponents. Skipping distributed tracing.");
     }
@@ -293,31 +265,6 @@ static NSString* const kNRMAInvalidSpanId  = @"0000000000000000";
     }
 }
 
-+ (void) applyCallerTraceContext:(NRMACallerTraceContext*)context
-                    toCppPayload:(std::unique_ptr<NewRelic::Connectivity::Payload>&)payload {
-    if (!context || !payload) {
-        return;
-    }
-
-    payload->setTraceId(context.traceId.UTF8String);
-    payload->setId(context.spanId.UTF8String);
-    payload->setParentId("0");
-    payload->setDistributedTracing(true);
-
-    if (context.accountId) {
-        payload->setAccountId(context.accountId.UTF8String);
-    }
-    if (context.appId) {
-        payload->setAppId(context.appId.UTF8String);
-    }
-    if (context.trustedAccountKey) {
-        payload->setTrustedAccountKey(context.trustedAccountKey.UTF8String);
-    }
-    if (context.timestampMillis > 0) {
-        payload->setTimestamp(context.timestampMillis);
-    }
-}
-
 + (void) noticeNetworkRequest:(NSURLRequest*)request
                      response:(NSURLResponse*)response
                     withTimer:(NRTimer*)timer
@@ -337,10 +284,7 @@ static NSString* const kNRMAInvalidSpanId  = @"0000000000000000";
         return;
     }
 
-    __block NRMAPayload* retrievedPayload;
-    if([NRMAFlags shouldEnableNewEventSystem]){
-        retrievedPayload = [NRMAHTTPUtilities retrieveNRMAPayload:request];
-    }
+    __block NRMAPayload* retrievedPayload = [NRMAHTTPUtilities retrieveNRMAPayload:request];
     __block NRMAThreadInfo* threadInfo = [NRMAThreadInfo new];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^() {
 
@@ -388,46 +332,23 @@ static NSString* const kNRMAInvalidSpanId  = @"0000000000000000";
         // leave the request's own payload alone instead of generating a native trace that
         // would match nothing on the wire.
         NRMACallerTraceContext* callerTrace = [NRMANetworkFacade callerTraceContextFromTraceHeaders:traceHeaders];
-        std::unique_ptr<NewRelic::Connectivity::Payload> retrievedCppPayload;
-        if([NRMAFlags shouldEnableNewEventSystem]){
-            if(callerTrace) {
-                if(retrievedPayload == nil) {
-                    retrievedPayload = [NRMAHTTPUtilities generateNRMAPayload];
-                }
-                [NRMANetworkFacade applyCallerTraceContext:callerTrace toNRMAPayload:retrievedPayload];
+        if(callerTrace) {
+            if(retrievedPayload == nil) {
+                retrievedPayload = [NRMAHTTPUtilities generateNRMAPayload];
             }
-        } else {
-            retrievedCppPayload = [NRMAHTTPUtilities retrievePayload:request];
-            if(callerTrace) {
-                if(retrievedCppPayload == nullptr) {
-                    retrievedCppPayload = NewRelic::Connectivity::Facade::getInstance().newPayload();
-                }
-                [NRMANetworkFacade applyCallerTraceContext:callerTrace toCppPayload:retrievedCppPayload];
-            }
+            [NRMANetworkFacade applyCallerTraceContext:callerTrace toNRMAPayload:retrievedPayload];
         }
 
         // Failure case
         if ([NRMANetworkFacade statusCode:response] >= NRMA_HTTP_STATUS_CODE_ERROR_THRESHOLD) {
-            if([NRMAFlags shouldEnableNewEventSystem]){
-                [[[NewRelicAgentInternal sharedInstance] analyticsController] addHTTPErrorEvent:networkRequestData
-                                                                                   withResponse:[[NRMANetworkResponseData alloc] initWithHttpError:[NRMANetworkFacade statusCode:response] bytesReceived:modifiedBytesReceived responseTime:[timer timeElapsedInSeconds] networkErrorMessage:nil encodedResponseBody:[NRMANetworkFacade responseBodyForEvents:responseData] appDataHeader:[NRMANetworkFacade getAppDataHeader:response]]
-                                                                                withNRMAPayload:retrievedPayload];
-            } else {
-                [[[NewRelicAgentInternal sharedInstance] analyticsController] addHTTPErrorEvent:networkRequestData
-                                                                                   withResponse:[[NRMANetworkResponseData alloc] initWithHttpError:[NRMANetworkFacade statusCode:response] bytesReceived:modifiedBytesReceived responseTime:[timer timeElapsedInSeconds] networkErrorMessage:nil encodedResponseBody:[NRMANetworkFacade responseBodyForEvents:responseData] appDataHeader:[NRMANetworkFacade getAppDataHeader:response]]
-                                                                                    withPayload:std::move(retrievedCppPayload)];
-            }
+            [[[NewRelicAgentInternal sharedInstance] analyticsController] addHTTPErrorEvent:networkRequestData
+                                                                               withResponse:[[NRMANetworkResponseData alloc] initWithHttpError:[NRMANetworkFacade statusCode:response] bytesReceived:modifiedBytesReceived responseTime:[timer timeElapsedInSeconds] networkErrorMessage:nil encodedResponseBody:[NRMANetworkFacade responseBodyForEvents:responseData] appDataHeader:[NRMANetworkFacade getAppDataHeader:response]]
+                                                                            withNRMAPayload:retrievedPayload];
         // Success case
         } else {
-            if([NRMAFlags shouldEnableNewEventSystem]){
-                [[[NewRelicAgentInternal sharedInstance] analyticsController] addNetworkRequestEvent:networkRequestData
-                                                                                        withResponse:[[NRMANetworkResponseData alloc] initWithSuccessfulResponse:[NRMANetworkFacade statusCode:response] bytesReceived:modifiedBytesReceived responseTime:[timer timeElapsedInSeconds]]
-                                                                                     withNRMAPayload: retrievedPayload];
-            } else {
-                [[[NewRelicAgentInternal sharedInstance] analyticsController] addNetworkRequestEvent:networkRequestData
-                                                                                        withResponse:[[NRMANetworkResponseData alloc] initWithSuccessfulResponse:[NRMANetworkFacade statusCode:response] bytesReceived:modifiedBytesReceived responseTime:[timer timeElapsedInSeconds]]
-                                                                                         withPayload:std::move(retrievedCppPayload)];
-            }
+            [[[NewRelicAgentInternal sharedInstance] analyticsController] addNetworkRequestEvent:networkRequestData
+                                                                                    withResponse:[[NRMANetworkResponseData alloc] initWithSuccessfulResponse:[NRMANetworkFacade statusCode:response] bytesReceived:modifiedBytesReceived responseTime:[timer timeElapsedInSeconds]]
+                                                                                 withNRMAPayload: retrievedPayload];
         }
 
         [NRMATaskQueue queue:[[NRMAHTTPTransaction alloc] initWithURL:replacedURL.absoluteString
@@ -497,53 +418,27 @@ static NSString* const kNRMAInvalidSpanId  = @"0000000000000000";
         NRMACallerTraceContext* callerTrace = [NRMANetworkFacade callerTraceContextFromTraceHeaders:traceHeaders];
         NSDictionary<NSString*,NSString*>* generatedHeaders;
 
-        if([NRMAFlags shouldEnableNewEventSystem]){
-            if(retrievedPayload == nil) {
-                retrievedPayload = [NRMAHTTPUtilities generateNRMAPayload];
-            }
-
-            if(callerTrace) {
-                [NRMANetworkFacade applyCallerTraceContext:callerTrace toNRMAPayload:retrievedPayload];
-            } else {
-                generatedHeaders = [NRMAHTTPUtilities generateConnectivityHeadersWithNRMAPayload:retrievedPayload];
-
-                if(generatedHeaders) {
-                    [NRMANetworkFacade configureNRMAPayloadWithTraceHeaders:retrievedPayload traceHeaders:generatedHeaders];
-                }
-            }
-
-            [[[NewRelicAgentInternal sharedInstance] analyticsController] addNetworkErrorEvent:networkRequestData
-                                                                                  withResponse:[[NRMANetworkResponseData alloc]
-                                                                                                initWithNetworkError:error.code
-                                                                                                bytesReceived:0
-                                                                                                responseTime:timer.timeElapsedInSeconds
-                                                                                                networkErrorMessage:error.localizedDescription]
-                                                                               withNRMAPayload:retrievedPayload];
+        if(retrievedPayload == nil) {
+            retrievedPayload = [NRMAHTTPUtilities generateNRMAPayload];
         }
-        else {
-            std::unique_ptr<NewRelic::Connectivity::Payload> retrievedCppPayload = [NRMAHTTPUtilities retrievePayload:request];
-            if(retrievedCppPayload == nullptr) {
-                retrievedCppPayload = NewRelic::Connectivity::Facade::getInstance().newPayload();
+
+        if(callerTrace) {
+            [NRMANetworkFacade applyCallerTraceContext:callerTrace toNRMAPayload:retrievedPayload];
+        } else {
+            generatedHeaders = [NRMAHTTPUtilities generateConnectivityHeadersWithNRMAPayload:retrievedPayload];
+
+            if(generatedHeaders) {
+                [NRMANetworkFacade configureNRMAPayloadWithTraceHeaders:retrievedPayload traceHeaders:generatedHeaders];
             }
-
-            if(callerTrace) {
-                [NRMANetworkFacade applyCallerTraceContext:callerTrace toCppPayload:retrievedCppPayload];
-            } else {
-                generatedHeaders = [NRMAHTTPUtilities generateConnectivityHeadersWithPayload:[NRMAHTTPUtilities generatePayload]];
-
-                if(generatedHeaders) {
-                    [NRMANetworkFacade configureCppPayloadWithTraceHeaders:retrievedCppPayload traceHeaders:generatedHeaders];
-                }
-            }
-
-            [[[NewRelicAgentInternal sharedInstance] analyticsController] addNetworkErrorEvent:networkRequestData
-                                                                                  withResponse:[[NRMANetworkResponseData alloc]
-                                                                                                initWithNetworkError:error.code
-                                                                                                bytesReceived:0
-                                                                                                responseTime:timer.timeElapsedInSeconds
-                                                                                                networkErrorMessage:error.localizedDescription]
-                                                                                   withPayload:std::move(retrievedCppPayload)];
         }
+
+        [[[NewRelicAgentInternal sharedInstance] analyticsController] addNetworkErrorEvent:networkRequestData
+                                                                              withResponse:[[NRMANetworkResponseData alloc]
+                                                                                            initWithNetworkError:error.code
+                                                                                            bytesReceived:0
+                                                                                            responseTime:timer.timeElapsedInSeconds
+                                                                                            networkErrorMessage:error.localizedDescription]
+                                                                           withNRMAPayload:retrievedPayload];
 
          // getCurrentWanType shouldn't be called on the main thread because it calls a blocking method to get connection flags
         [NRMATaskQueue queue:[[NRMAHTTPTransaction alloc] initWithURL:replacedURL.absoluteString

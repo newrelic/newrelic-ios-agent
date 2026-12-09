@@ -163,15 +163,9 @@ void NRMAOverride__urlSessionTask_SetState(NSURLSessionTask* task, SEL _cmd, NSU
                         // trace. Only the task's own mutable request reaches the wire: headers added to
                         // a copy would be dropped, and a payload attached for them would match nothing.
                         NSMutableURLRequest* mutableRequest = [NRMAHTTPUtilities addCrossProcessIdentifier:currentRequest];
-                        if([NRMAFlags shouldEnableNewEventSystem]){
-                            NRMAPayload* payload = [NRMAHTTPUtilities addConnectivityHeaderNRMAPayload:mutableRequest];
-                            [NRMAHTTPUtilities attachNRMAPayload:payload
-                                                          to:task.originalRequest];
-                        } else {
-                            NRMAPayloadContainer* payload = [NRMAHTTPUtilities addConnectivityHeader:mutableRequest];
-                            [NRMAHTTPUtilities attachPayload:payload
-                                                          to:task.originalRequest];
-                        }
+                        NRMAPayload* payload = [NRMAHTTPUtilities addConnectivityHeaderNRMAPayload:mutableRequest];
+                        [NRMAHTTPUtilities attachNRMAPayload:payload
+                                                      to:task.originalRequest];
                     }
                 }
             }

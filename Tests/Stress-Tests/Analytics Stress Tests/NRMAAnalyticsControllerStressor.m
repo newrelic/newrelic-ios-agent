@@ -27,7 +27,6 @@
 
 - (void)setUp {
     [super setUp];
-    [NRMAFlags enableFeatures: NRFeatureFlag_NewEventSystem];
     kSessionAttributeNames = @[@"1234", @"Hello", @"Pew",@"Test",@"Red",@"Yellow",@"Blue"];
     self.analytics = [[NRMAAnalytics alloc] initWithSessionStartTimeMS:0];
     NSUInteger procCount = [[NSProcessInfo processInfo] processorCount];

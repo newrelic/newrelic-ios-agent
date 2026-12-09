@@ -4,7 +4,6 @@
 //
 
 #import <Foundation/Foundation.h>
-#import "NRMAPayloadContainer.h"
 
 @class NRTimer;
 
