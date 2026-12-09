@@ -2,10 +2,8 @@
 //  NRMAViewContextPersistenceTests.swift
 //  NewRelicAgent
 //
-//  Covers the referrer state that survives a crash: currentViewInstanceId in referrerAttributes
-//  (needed so a decorated crash/request/handled-exception event can join back to the exact view
-//  instance, not just its name), and the disk-backed snapshot a crash report is decorated from on
-//  next launch, since NRMAViewContext's in-memory state does not survive the crash itself.
+//  Referrer state a crash needs: currentViewInstanceId (joins decorated events to the exact visit),
+//  and the on-disk snapshot the next launch decorates the crash from (memory does not survive it).
 //
 //  Copyright © 2026 New Relic. All rights reserved.
 //
@@ -82,8 +80,53 @@ final class NRMAViewContextPersistenceTests: XCTestCase {
         XCTAssertEqual(persisted?["currentView"], "Cart")
     }
 
-    // MARK: - mergeReferrerAttributes(into:) (shared by breadcrumbs, MobileRequest,
-    // MARK:   MobileRequestError, and Handled Exceptions per IDD §5.5/§11 Q7)
+    // MARK: - previous launch's state (crash processing races this launch's first view)
+
+    private func writePreviousLaunchFile(currentView: String, openVisitId: String) throws {
+        let documents = try XCTUnwrap(NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true).first)
+        let path = (documents as NSString).appendingPathComponent("NRMALastKnownView.plist")
+        let state: NSDictionary = [
+            "currentView": currentView,
+            "currentViewInstanceId": openVisitId,
+            "openVisits": [["event": [NRViewAttribute.viewName: currentView, NRViewAttribute.viewInstanceId: openVisitId],
+                            "appearEpochMs": NSNumber(value: 1_000)]]
+        ]
+        XCTAssertTrue(state.write(toFile: path, atomically: true))
+        NRMAViewContext.resetPreviousLaunchCaptureForTesting()
+    }
+
+    func testCrashReadsPreviousLaunchEvenAfterThisLaunchsFirstTransition() throws {
+        try writePreviousLaunchFile(currentView: "OldScreen", openVisitId: "ID-OLD")
+
+        context.transition(toView: "NewScreen", instanceId: "ID-NEW", appearTime: CFAbsoluteTimeGetCurrent())
+
+        XCTAssertEqual(NRMAViewContext.previousLaunchReferrerAttributes()?["currentView"], "OldScreen")
+        XCTAssertEqual(NRMAViewContext.persistedReferrerAttributes()?["currentView"], "NewScreen")
+        let crashed = NRMAViewContext.crashedVisitEvents(endingAt: 5_000, sessionStartMs: 0, excludingEventsIn: nil,
+                                                         fromPreviousLaunch: true)
+        XCTAssertEqual(crashed.compactMap { $0[NRViewAttribute.viewInstanceId] as? String }, ["ID-OLD"])
+    }
+
+    func testDiscardPreviousLaunchStateKeepsThisLaunchsFile() throws {
+        try writePreviousLaunchFile(currentView: "OldScreen", openVisitId: "ID-OLD")
+        context.transition(toView: "NewScreen", instanceId: "ID-NEW", appearTime: CFAbsoluteTimeGetCurrent())
+
+        NRMAViewContext.discardPreviousLaunchState()
+
+        XCTAssertNil(NRMAViewContext.previousLaunchReferrerAttributes())
+        XCTAssertEqual(NRMAViewContext.persistedReferrerAttributes()?["currentView"], "NewScreen")
+    }
+
+    func testDiscardWithNoViewThisLaunchDeletesPreviousLaunchFile() throws {
+        try writePreviousLaunchFile(currentView: "OldScreen", openVisitId: "ID-OLD")
+
+        NRMAViewContext.discardPreviousLaunchState()
+
+        XCTAssertNil(NRMAViewContext.persistedReferrerAttributes())
+        XCTAssertNil(NRMAViewContext.previousLaunchReferrerAttributes())
+    }
+
+    // MARK: - mergeReferrerAttributes(into:): breadcrumbs, requests, request errors, handled exceptions (IDD §5.5, §11 Q7)
 
     func testMergeReferrerAttributesReturnsAttributesUnchangedWhenNoMobileViewsFlagEnabled() throws {
         NewRelic.disableFeatures(NRMAFeatureFlags.NRFeatureFlag_AutomaticMobileViews)

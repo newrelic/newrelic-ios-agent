@@ -782,8 +782,7 @@
         return false;
     }
 
-    // Stamp the referrer (currentView / previousView) so navigation paths can be reconstructed
-    // from breadcrumbs. Active whenever automatic or manual view tracking is enabled.
+    // Referrer attributes, so navigation paths can be rebuilt from breadcrumbs.
     NSDictionary *breadcrumbAttributes = [NRMAMobileViews mergeReferrerAttributesInto:attributes];
 
     return [[NewRelicAgentInternal sharedInstance].analyticsController addBreadcrumb:name
@@ -800,8 +799,6 @@
         return;
     }
 
-    // SPA / route-change model: close out the previous manual view (emitting its timeVisibleMs) and
-    // make `name` current. The ManualViews flag and the empty-name check are applied there.
     [NRMAMobileViews setCurrentView:name
                           viewClass:viewClass
                         uiFramework:uiFramework
@@ -815,8 +812,6 @@
         return;
     }
 
-    // The ManualViews flag gate lives alongside the state this writes, so a begin recorded while the
-    // feature is off cannot be consumed by a later setCurrentView:.
     [NRMAMobileViews beginViewLoad];
 }
 
@@ -827,8 +822,6 @@
         return NO;
     }
 
-    // Validation, capping, and the flag gate all live in NRMAViewTiming so they are testable
-    // without a running agent.
     return [NRMAMobileViews markViewTiming:name];
 }
 

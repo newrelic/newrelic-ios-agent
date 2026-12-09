@@ -48,10 +48,7 @@ static NSString* __deviceIdentifierReplacement = NULL;
                               NRFeatureFlag_RequestErrorEvents |
                               NRFeatureFlag_DistributedTracing |
                               NRFeatureFlag_AppStartMetrics |
-                              NRFeatureFlag_JSErrorEvents ;
-                              // NRFeatureFlag_AutomaticMobileViews and NRFeatureFlag_ManualMobileViews
-                              // are disabled by default; opt in via enableFeatures:.
-
+                              NRFeatureFlag_JSErrorEvents;
                   });
     return __flags;
 }
@@ -198,8 +195,7 @@ static NSString* __deviceIdentifierReplacement = NULL;
 }
 
 + (BOOL) shouldEnableAutomaticSwiftUIViews {
-    // Gated on AutomaticMobileViews as well: this flag adds a SwiftUI producer to automatic view
-    // collection, so it cannot be meaningfully on while automatic collection is off.
+    // Adds a producer to automatic collection, so also requires AutomaticMobileViews.
     return ([NRMAFlags featureFlags] & NRFeatureFlag_AutomaticSwiftUIViews) != 0
         && [NRMAFlags shouldEnableAutomaticMobileViews];
 }

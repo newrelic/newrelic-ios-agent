@@ -29,14 +29,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 #endif
 
         NewRelic.addHTTPHeaderTracking(for: ["Test"])
-        
-        // FEATURE FLAG ENABLEMENT
         NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_SwiftAsyncURLSessionSupport,
                                  NRMAFeatureFlags.NRFeatureFlag_NewEventSystem,
                                  NRMAFeatureFlags.NRFeatureFlag_OfflineStorage])
         // Note: Disabled by default. Enable or disable (default) flag to enable background reporting.
         // NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_BackgroundReporting])
-        
         
         NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_AutomaticMobileViews,
                                  NRMAFeatureFlags.NRFeatureFlag_AutomaticSwiftUIViews])

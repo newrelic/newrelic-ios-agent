@@ -141,10 +141,8 @@ static const NSString* NRMAManagerAccessorLock = @"managerLock";
             }
         }
 
-        // Always start this session with no leftover view state, whether or not it was just
-        // consumed above -- a stale file from a session that exited cleanly must never be
-        // attributed to a crash several sessions later.
-        [NRMAMobileViews clearPersistedReferrerAttributes];
+        // Even with no crash above, so the previous launch's view state never reaches a later crash.
+        [NRMAMobileViews discardPreviousLaunchState];
 
         self.handler = [[NRMAUncaughtExceptionHandler alloc] initWithCrashReporter:_crashReporter];
 #endif

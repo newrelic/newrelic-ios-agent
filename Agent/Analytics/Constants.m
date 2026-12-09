@@ -105,10 +105,8 @@ NSString * const kNRMA_SessionReplayFrames_folder = @"SessionReplayFrames";
 // Its presence at next launch (with no crash) indicates the previous session left a stale
 // error-mode buffer that should be cleared.
 NSString * const kNRMA_SessionReplayErrorMode_marker = @".errorMode";
-// Holds the current/previous view referrer attributes as of the last view transition, so a crash
-// report processed on next launch can be decorated with the view the crashed session was last on --
-// the in-memory NRMAViewContext state does not survive the crash. Written on every transition,
-// read once at next-launch crash processing, then cleared unconditionally.
+// The last known view referrer and open visits, written on every view transition and visit close so
+// next-launch crash processing can attribute the crash. Cleared at startup.
 NSString * const kNRMA_LastKnownView_fileName = @"NRMALastKnownView.plist";
 
 NSString * const kNRMA_Collector_connect_url   = @"/mobile/v5/connect";

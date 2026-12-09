@@ -30,12 +30,8 @@
          withAttributes:(NSDictionary*)attributes;
 
 /*
- * The built-in view events. These exist because MobileView and MobileViewTiming are
- * reserved event types: the old event system's newCustomEvent refuses them outright, so
- * -addCustomEvent: cannot be used to emit them.
- *
- * Call these through NRMobileViewEmitter (MobileViewEmitter.swift) rather than directly --
- * it owns the schema.
+ * MobileView and MobileViewTiming are reserved event types, which -addCustomEvent: refuses.
+ * Call through NRMobileViewEmitter (MobileViewEmitter.swift), which owns the schema.
  */
 - (BOOL) addMobileViewEventWithAttributes:(NSDictionary*)attributes;
 - (BOOL) addViewTimingEventWithAttributes:(NSDictionary*)attributes;

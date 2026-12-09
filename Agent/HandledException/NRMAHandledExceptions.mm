@@ -309,8 +309,6 @@ const NSString* kHexBackupStoreFolder = @"hexbkup/";
         
         NRMAExceptionReportAdaptor* contextAdapter = [[[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:_attributeValidator] autorelease];
 
-        // §5.5's referrer plumbing, so a handled error can be joined back to the screen it
-        // happened on.
         NSDictionary *mergedAttributes = [NRMAMobileViews mergeReferrerAttributesInto:attributes];
         if (mergedAttributes != nil) {
             [contextAdapter addAttributesNewValidation:mergedAttributes];
@@ -383,8 +381,6 @@ const NSString* kHexBackupStoreFolder = @"hexbkup/";
 
         NRMAExceptionReportAdaptor* contextAdapter = [[[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:_attributeValidator] autorelease];
 
-        // §5.5's referrer plumbing, so a handled exception can be joined back to the screen it
-        // happened on.
         NSDictionary *mergedAttributes = [NRMAMobileViews mergeReferrerAttributesInto:attributes];
         if (mergedAttributes != nil) {
             [contextAdapter addAttributesNewValidation:mergedAttributes];
@@ -506,8 +502,6 @@ static const int kNRMARecordErrorAgentFrames = 2;
 
         NRMAExceptionReportAdaptor* contextAdapter = [[[NRMAExceptionReportAdaptor alloc] initWithReport:report attributeValidator:_attributeValidator] autorelease];
 
-        // §5.5's referrer plumbing, so a handled exception can be joined back to the screen it
-        // happened on.
         NSDictionary *mergedAttributes = [NRMAMobileViews mergeReferrerAttributesInto:exceptionDictionary];
         if (mergedAttributes != nil) {
             [contextAdapter addAttributesNewValidation:mergedAttributes];

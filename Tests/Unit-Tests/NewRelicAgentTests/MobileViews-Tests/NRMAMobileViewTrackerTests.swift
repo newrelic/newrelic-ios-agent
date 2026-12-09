@@ -2,14 +2,11 @@
 //  NRMAMobileViewTrackerTests.swift
 //  NewRelicAgent
 //
-//  The two questions the UIKit producer asks before it opens a visit for a controller: is this a
-//  class that is never a screen, and is the controller's view actually on screen.
-//
-//  The second exists because UIKit's viewDidAppear: does not mean "the user can see this". A child
-//  controller parked off-screen -- ExpensesTracker's side-menu drawer, constrained to leading =
-//  -width until it is opened -- receives viewDidAppear: along with its parent. It was reported as
-//  one 66-second visit per Home visit while the user saw it for about a second, and as the most
-//  recent appearance it became the referrer of the next tab switch.
+//  Before opening a visit the UIKit producer asks: is this class never a screen, and is the view
+//  actually on screen? The latter because viewDidAppear: is not "visible": ExpensesTracker's
+//  off-screen side-menu drawer (leading = -width until opened) got viewDidAppear: with its parent,
+//  was reported as a 66s visit per Home visit, and became the next tab switch's referrer.
+//  Also isTopLevelView placement.
 //
 //  Copyright © 2026 New Relic. All rights reserved.
 //
@@ -21,7 +18,7 @@ import UIKit
 // A customer's own container: a plain UIViewController that embeds children.
 @objc(NRMATestDashboardContainer) final class NRMATestDashboardContainer: UIViewController {}
 
-// A customer's navigation controller subclass -- the norm in real apps, not the exception.
+// A customer's navigation subclass (the norm in real apps).
 @objc(NRMATestAppNavigationController) final class NRMATestAppNavigationController: UINavigationController {}
 
 final class NRMAMobileViewTrackerTests: XCTestCase {
@@ -32,8 +29,7 @@ final class NRMAMobileViewTrackerTests: XCTestCase {
     override func setUp() {
         super.setUp()
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
-        // A window is hidden until shown, and a hidden window hides everything in it -- which would make
-        // every "not on screen" case below pass for the wrong reason.
+        // Otherwise the hidden window makes every "not on screen" case pass for the wrong reason.
         window.isHidden = false
         root = UIViewController()
         root.view.frame = window.bounds
@@ -47,13 +43,18 @@ final class NRMAMobileViewTrackerTests: XCTestCase {
         super.tearDown()
     }
 
-    /// A child whose view sits at `frame` in the root's coordinate space.
+    /// A child of `root` at `frame` in root's coordinates.
     private func child(at frame: CGRect) -> UIViewController {
         let child = UIViewController()
-        root.addChild(child)
         child.view.frame = frame
-        root.view.addSubview(child.view)
-        child.didMove(toParent: root)
+        return embed(child, in: root)
+    }
+
+    @discardableResult
+    private func embed(_ child: UIViewController, in parent: UIViewController) -> UIViewController {
+        parent.addChild(child)
+        parent.view.addSubview(child.view)
+        child.didMove(toParent: parent)
         return child
     }
 
@@ -67,12 +68,12 @@ final class NRMAMobileViewTrackerTests: XCTestCase {
         XCTAssertTrue(NRMAMobileViewTracker.isControllerViewOnScreen(child(at: CGRect(x: 0, y: 400, width: 400, height: 400))))
     }
 
-    // The drawer: parked entirely to the left of the window.
+    // The drawer, parked left of the window.
     func testAChildParkedOffScreenIsNotOnScreen() {
         XCTAssertFalse(NRMAMobileViewTracker.isControllerViewOnScreen(child(at: CGRect(x: -280, y: 0, width: 280, height: 800))))
     }
 
-    // Half-open drawer, or a card peeking in: any visible area counts.
+    // Any visible area counts (half-open drawer, peeking card).
     func testAChildPartlyInsideTheWindowIsOnScreen() {
         XCTAssertTrue(NRMAMobileViewTracker.isControllerViewOnScreen(child(at: CGRect(x: -140, y: 0, width: 280, height: 800))))
     }
@@ -97,15 +98,13 @@ final class NRMAMobileViewTrackerTests: XCTestCase {
 
     // MARK: - Classes that are never screens
 
-    // The logout confirmation in ExpensesTracker was reported as a 10-second visit named
-    // "UIAlertController". An alert interrupts a screen; it is not one.
+    // ExpensesTracker's logout alert was reported as a 10s "UIAlertController" visit.
     func testAlertControllerIsNotAScreen() {
         XCTAssertTrue(NRMAMobileViewTracker.shouldSkipViewName("UIAlertController"))
     }
 
-    // WebKit attaches Screen Time's controllers inside every WKWebView. Observed in NRTestApp: each visit
-    // to its web view screen was followed by an "STWebpageController" visit that became the next screen's
-    // previousView.
+    // WebKit attaches Screen Time controllers inside every WKWebView; in NRTestApp an
+    // "STWebpageController" visit followed each web view visit and became the next previousView.
     func testScreenTimeWebControllersAreNotScreens() {
         XCTAssertTrue(NRMAMobileViewTracker.shouldSkipViewName("STWebpageController"))
         XCTAssertTrue(NRMAMobileViewTracker.shouldSkipViewName("STWebRemoteViewController"))
@@ -116,14 +115,6 @@ final class NRMAMobileViewTrackerTests: XCTestCase {
     }
 
     // MARK: - isTopLevelView
-
-    @discardableResult
-    private func embed(_ child: UIViewController, in parent: UIViewController) -> UIViewController {
-        parent.addChild(child)
-        parent.view.addSubview(child.view)
-        child.didMove(toParent: parent)
-        return child
-    }
 
     func testAPushedScreenIsTopLevel() {
         let root = UIViewController()
@@ -155,7 +146,7 @@ final class NRMAMobileViewTrackerTests: XCTestCase {
         XCTAssertTrue(NRMAMobileViewTracker.isTopLevelController(secondary))
     }
 
-    // A presented controller has no parent; a presented navigation stack's root has only the stack.
+    // No parent, or only a presented navigation stack.
     func testAModalRootIsTopLevel() {
         XCTAssertTrue(NRMAMobileViewTracker.isTopLevelController(UIViewController()))
 
@@ -195,8 +186,8 @@ final class NRMAMobileViewTrackerTests: XCTestCase {
         XCTAssertTrue(NRMAMobileViewTracker.isTopLevelController(root))
     }
 
-    // ExpensesTracker's Home: a screen that embeds a UITabBarController and a side-menu drawer. The tabs
-    // are screens -- they sit in a tab container's slots -- while the drawer is part of Home.
+    // ExpensesTracker's Home embeds a UITabBarController and a drawer: tabs fill container slots
+    // (screens); the drawer is part of Home.
     func testATabInsideAScreensEmbeddedTabBarIsTopLevelButItsDrawerIsNot() {
         let home = NRMATestDashboardContainer()
         _ = NRMATestAppNavigationController(rootViewController: home)

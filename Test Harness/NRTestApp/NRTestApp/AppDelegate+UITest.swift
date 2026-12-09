@@ -138,31 +138,30 @@ extension AppDelegate {
         }
     }
 
-    // Headless driver for NR-638111: what currentView / previousView background events and a crash in
-    // the background are decorated with. No Pepper, because Pepper's own signal handler replaces
-    // PLCrashReporter's and the crash would never reach New Relic:
+    // NR-638111 headless driver (scripts/mobileview_background_crash_experiment.sh): the currentView /
+    // previousView on background events and background crashes. No Pepper: its signal handler replaces
+    // PLCrashReporter's, so the crash would never reach New Relic.
     //
     //   xcrun simctl launch <sim> com.newrelic.NRApp.bitcode -MobileViewBackgroundScenario pageSheet
     //
-    //   pageSheet: push a screen, then present a .pageSheet over it -- two screens open at once (iOS only).
-    //   manual:    setCurrentView("Cart"), then setCurrentView("Checkout").
+    //   pageSheet: push a screen, present a .pageSheet over it (two screens open; iOS only).
+    //   manual:    setCurrentView("Cart"), then "Checkout".
     //
-    // Either way, a GET to https://api.nasa.gov/planetary/bg-probe is made when the app enters the background,
-    // so a MobileRequest recorded in the background can be checked too. Driven by the experiment in
-    // NR-638111; logs "MVBG ready" once the scenario is on screen.
+    // On entering background, GETs https://api.nasa.gov/planetary/bg-probe, which fails and is recorded
+    // as MobileRequestError. Logs "MVBG ready" once the scenario is on screen.
     func runMobileViewBackgroundScenarioIfRequested() {
         let args = ProcessInfo.processInfo.arguments
         guard let i = args.firstIndex(of: "-MobileViewBackgroundScenario"), i + 1 < args.count else { return }
         let scenario = args[i + 1]
 
-        // -MobileViewBackgroundReporting (read in AppDelegate, before NewRelic.start) turns on
-        // BackgroundReporting; without it the agent shuts down on background and records nothing there.
+        // Background events need BackgroundReporting, or the agent shuts down on background. The script
+        // passes -MobileViewBackgroundReporting, but nothing reads it: enable the flag in AppDelegate.
 
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification,
                                                object: nil, queue: .main) { _ in
             var task = UIBackgroundTaskIdentifier.invalid
             task = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(task) }
-            // After the agent's own didEnterBackground handler, which closes the open visits.
+            // After the agent's didEnterBackground handler closes the open visits.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 URLSession.shared.dataTask(with: URL(string: "https://api.nasa.gov/planetary/bg-probe")!) { _, _, _ in
                     NSLog("[NRTestApp] MVBG background request done")
@@ -203,8 +202,7 @@ extension AppDelegate {
 }
 
 #if os(iOS)
-// The two screens of the pageSheet scenario: a pushed screen, and a .pageSheet presented over it.
-// Not private, so the agent names each visit after its class.
+// The pageSheet scenario's screens. Not private, so the agent names each visit after its class.
 class MobileViewBackgroundPresenterViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()

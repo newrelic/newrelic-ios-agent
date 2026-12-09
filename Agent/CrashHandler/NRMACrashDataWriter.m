@@ -171,11 +171,11 @@
         mutableAttributes[kNRMA_RA_sessionDuration] = @([crashTime toSeconds] - [sessionStartTime toSeconds]);
     }
 
-    // Mobile Views, only for the session that crashed: the view it was on, and the visits it left
-    // open, which end at the crash. The crashed process's view state survives only in the file every
-    // transition writes through to. Crash time is whole seconds, so timeVisibleMs runs up to 1 s long.
+    // Mobile Views: the crashed session's last view, and its open visits ended at the crash, from the
+    // state it persisted (never this launch's). Crash time is whole seconds, so timeVisibleMs can run
+    // up to 1 s long.
     if (mutableAttributes != nil) {
-        NSDictionary *lastKnownView = [NRMAMobileViews persistedReferrerAttributes];
+        NSDictionary *lastKnownView = [NRMAMobileViews previousLaunchReferrerAttributes];
         if (lastKnownView.count > 0) {
             NRLOG_AGENT_DEBUG(@"Decorating crash with last known view");
             [mutableAttributes addEntriesFromDictionary:lastKnownView];

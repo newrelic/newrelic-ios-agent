@@ -80,11 +80,7 @@ namespace NewRelic {
         return event;
     }
 
-    /*
-     * Reconstitutes a ViewEvent rather than letting MobileView / MobileViewTiming fall
-     * through to deserializeCustomEvent, so an offline-stored view event comes back as the
-     * same class a live one is emitted as.
-     */
+    // A stored view event comes back as a ViewEvent, the class it was emitted as.
     std::shared_ptr<AnalyticEvent> EventDeserializer::deserializeViewEvent(const char* eventType, std::istream &is) {
         AttributeValidator validator{[](const char*){return true;},[](const char*){return true;},[](const char*){return true;}};
 
@@ -102,9 +98,8 @@ namespace NewRelic {
                                                 session_elapsed_time_sec,
                                                 validator);
 
-        // See deserializeUserActionEvent for the failbit-vs-eofbit explanation. The
-        // unguarded `while (auto attribute = ...)` form used by deserializeCustomEvent
-        // spins forever here.
+        // fail() check: see deserializeUserActionEvent. deserializeCustomEvent's unguarded
+        // loop spins forever here.
         while (!is.eof() && !is.fail()) {
             auto attribute = AttributeDeserializer::deserializeAttributes(is);
             if(attribute == nullptr) continue;

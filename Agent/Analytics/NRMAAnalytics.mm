@@ -373,8 +373,7 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
             }
         }
 
-        // §5.5's referrer plumbing (currentView/currentViewInstanceId/previousView/
-        // previousViewInstanceId), so a request can be joined back to the screen it happened on.
+        // Referrer attributes, joining the request to its screen.
         NSDictionary<NSString *, id> *referrerAttrs = [NRMAMobileViews mergeReferrerAttributesInto:nil];
         for (NSString *key in referrerAttrs) {
             [event addAttribute:key value:referrerAttrs[key]];
@@ -516,9 +515,7 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
             }
         }
 
-        // §5.5's referrer plumbing, so a request error can be joined back to the screen it
-        // happened on. Shared by addNetworkErrorEvent and addHTTPErrorEvent (both call through
-        // here), so this covers MobileRequestError regardless of which error type it was.
+        // Referrer attributes; covers both network and HTTP MobileRequestErrors.
         NSDictionary<NSString *, id> *referrerAttrs = [NRMAMobileViews mergeReferrerAttributesInto:nil];
         for (NSString *key in referrerAttrs) {
             [event addAttribute:key value:referrerAttrs[key]];
@@ -530,6 +527,21 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
     }
 }
 
+// Old-event-system counterpart of the referrer loop in the new-system request builders above.
++ (std::map<std::string, std::string>) referrerAttributesForLegacyEvent {
+    std::map<std::string, std::string> attributes;
+    NSDictionary<NSString *, id> *referrer = [NRMAMobileViews mergeReferrerAttributesInto:nil];
+    for (NSString *key in referrer) {
+        id value = referrer[key];
+        const char *k = key.UTF8String;
+        const char *v = [value isKindOfClass:[NSString class]] ? ((NSString *)value).UTF8String : NULL;
+        if (k != NULL && v != NULL) {
+            attributes[k] = v;
+        }
+    }
+    return attributes;
+}
+
 // Old Event System
 - (BOOL)addNetworkRequestEvent:(NRMANetworkRequestData *)requestData
                   withResponse:(NRMANetworkResponseData *)responseData
@@ -537,7 +549,7 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
     if ([NRMAFlags shouldEnableNetworkRequestEvents]) {
         NewRelic::NetworkRequestData* networkRequestData = [requestData getNetworkRequestData];
         NewRelic::NetworkResponseData* networkResponseData = [responseData getNetworkResponseData];
-        return _analyticsController->addRequestEvent(*networkRequestData, *networkResponseData, std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus]);
+        return _analyticsController->addRequestEvent(*networkRequestData, *networkResponseData, std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus], [NRMAAnalytics referrerAttributesForLegacyEvent]);
     }
     return NO;
 }
@@ -550,7 +562,7 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
         NewRelic::NetworkRequestData* networkRequestData = [requestData getNetworkRequestData];
         NewRelic::NetworkResponseData* networkResponseData = [responseData getNetworkResponseData];
 
-        return _analyticsController->addNetworkErrorEvent(*networkRequestData, *networkResponseData,std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus]);
+        return _analyticsController->addNetworkErrorEvent(*networkRequestData, *networkResponseData,std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus], [NRMAAnalytics referrerAttributesForLegacyEvent]);
     }
 
     return NO;
@@ -564,7 +576,7 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
         NewRelic::NetworkRequestData* networkRequestData = [requestData getNetworkRequestData];
         NewRelic::NetworkResponseData* networkResponseData = [responseData getNetworkResponseData];
 
-        return _analyticsController->addHTTPErrorEvent(*networkRequestData, *networkResponseData, std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus]);
+        return _analyticsController->addHTTPErrorEvent(*networkRequestData, *networkResponseData, std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus], [NRMAAnalytics referrerAttributesForLegacyEvent]);
     }
     return NO;
 }
@@ -879,13 +891,7 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
     return [self addViewEventOfType:kNRMA_RET_mobileViewTiming withAttributes:attributes];
 }
 
-/*
- * Shared body for both built-in view event types. Structured like
- * -addBreadcrumb:withAttributes:, and deliberately symmetric across the two event systems:
- * the whole reason this method exists is that MobileView used to reach -addCustomEvent:,
- * where the old system's reserved-eventType validator threw and dropped every event while
- * the new system accepted them.
- */
+// Both view event types, on both event systems. Mirrors -addBreadcrumb:withAttributes:.
 - (BOOL) addViewEventOfType:(NSString*)eventType withAttributes:(NSDictionary*)attributes {
     if (eventType.length == 0) {
         NRLOG_AGENT_ERROR(@"View event must have an event type.");
@@ -904,8 +910,7 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
             return NO;
         }
 
-        // Offline and background stamps are applied by NRMAMobileEvent's initializer on this
-        // path; the legacy path below has to do it by hand.
+        // NRMAMobileEvent's initializer stamps offline/background; the legacy path does it by hand.
         [attributes enumerateKeysAndObjectsUsingBlock:^(id  _Nonnull key, id  _Nonnull obj, BOOL * _Nonnull stop) {
             [event addAttribute:key value:obj];
         }];

@@ -13,8 +13,8 @@ namespace NewRelic {
                         session_elapsed_time_sec,
                         attributeValidator) {}
 
-    // The serialized form is identical to a CustomEvent's -- eventType first, then
-    // operator<< writes the timestamp, session duration and attributes.
+    // Serialized like a CustomEvent: eventType here, then operator<< writes the timestamp,
+    // session duration and attributes.
     void ViewEvent::put(std::ostream& os) const {
         os << this->getEventType() << AnalyticEvent::_delimiter;
     }

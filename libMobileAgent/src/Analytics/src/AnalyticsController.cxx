@@ -351,7 +351,8 @@ namespace NewRelic {
                                               const NewRelic::NetworkResponseData& responseData,
                                               std::unique_ptr<const Connectivity::Payload> payload,
                                               bool isOffline,
-                                              bool isBackground) {
+                                              bool isBackground,
+                                              const std::map<std::string, std::string>& extraAttributes) {
 
         try {
 
@@ -434,6 +435,7 @@ namespace NewRelic {
                 if(trackedHeaders.size() != 0) {
                     addTrackedHeaders(trackedHeaders, event);
                 }
+                addTrackedHeaders(extraAttributes, event);
                 
                 if(isOffline){
                     event->addAttribute(__kNRMA_Attrib_offline, true);
@@ -456,7 +458,8 @@ namespace NewRelic {
                                                 const NewRelic::NetworkResponseData& responseData,
                                                 std::unique_ptr<const Connectivity::Payload> payload,
                                                 bool isOffline,
-                                                bool isBackground) {
+                                                bool isBackground,
+                                                const std::map<std::string, std::string>& extraAttributes) {
         try {
             auto event = createRequestErrorEvent(requestData, responseData, std::move(payload));
 
@@ -468,6 +471,7 @@ namespace NewRelic {
                     event->addAttribute(__kNRMA_Attrib_background, true);
                 }
                 event->addAttribute(__kNRMA_Attrib_errorType, __kNRMA_Val_errorType_HTTP);
+                addTrackedHeaders(extraAttributes, event);
                 return _eventManager.addEvent(event);
             }
         } catch (const std::exception &ex) {
@@ -483,7 +487,8 @@ namespace NewRelic {
                                                    const NewRelic::NetworkResponseData& responseData,
                                                    std::unique_ptr<const Connectivity::Payload> payload,
                                                    bool isOffline,
-                                                   bool isBackground) {
+                                                   bool isBackground,
+                                                   const std::map<std::string, std::string>& extraAttributes) {
         try {
             auto event = createRequestErrorEvent(requestData, responseData, std::move(payload));
 
@@ -495,6 +500,7 @@ namespace NewRelic {
                     event->addAttribute(__kNRMA_Attrib_background, true);
                 }
                 event->addAttribute(__kNRMA_Attrib_errorType, __kNRMA_Val_errorType_Network);
+                addTrackedHeaders(extraAttributes, event);
                 return _eventManager.addEvent(event);
             }
 
