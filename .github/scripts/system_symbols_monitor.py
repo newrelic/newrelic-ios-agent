@@ -126,9 +126,9 @@ def how_to_get(release):
     if release.factory_only:
         text = "factory-installed only: sync a device"
         return text, text
-    command = "ipsw download ota --platform %s --device %s --build %s" % (
-        release.platform.lower(), release.newest_device(), release.build)
-    return "OTA: `%s`" % command, "OTA: `%s`" % command
+    text = "OTA: run System Symbols OTA Extract with device `%s`, build `%s`" % (
+        release.newest_device(), release.build)
+    return text, text
 
 
 def summary_markdown(new, days):
