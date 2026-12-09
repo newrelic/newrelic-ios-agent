@@ -10,10 +10,7 @@ import Foundation
 
 // MARK: - Schema
 
-/// Every attribute name the MobileView / MobileViewTiming schemas use, defined once.
-///
-/// These used to be duplicated across each producer, with the SwiftUI producers using bare
-/// literals instead.
+/// Every attribute name the MobileView / MobileViewTiming schemas use.
 internal enum NRViewAttribute {
     static let viewClass                 = "viewClass"
     static let viewName                  = "viewName"
@@ -30,8 +27,8 @@ internal enum NRViewAttribute {
     static let timingName                = "timingName"
     static let durationMs                = "durationMs"
 
-    /// The MobileView schema (IDD §5.3). Customer-supplied attributes can never set these, whether
-    /// or not a given event writes the key itself.
+    /// The MobileView schema (IDD §5.3). Customer attributes can never set these, even on an event
+    /// that does not write the key.
     static let reservedForMobileView: Set<String> = [
         viewClass, viewName, viewInstanceId, previousView, previousViewInstanceId,
         uiFramework, loadTimeMs, loadTimeUnavailableReason, timeVisibleMs,
@@ -39,22 +36,17 @@ internal enum NRViewAttribute {
     ]
 }
 
-/// The UI toolkit that observed the view. Absent when a producer genuinely does not know,
-/// which is why the record holds this as an optional rather than defaulting it.
-///
-/// Also what picks the gating flag, so a manual view stays `.manual` whatever toolkit its
-/// caller declared -- that declaration is `MobileViewRecord.declaredFramework`.
+/// The UI toolkit that observed the view; nil on the record when the producer does not know.
+/// Also picks the gating flag, so a manual view stays `.manual` whatever toolkit its caller
+/// declared (that goes in `MobileViewRecord.declaredFramework`).
 internal enum NRViewFramework: String {
     case uiKit   = "UIKit"
     case swiftUI = "SwiftUI"
     case manual  = "Manual"
 }
 
-/// Whether a view's construction-to-visible interval could be trusted.
-///
-/// The point of modelling this as a sum type is that `loadTimeMs` and `loadTimeUnavailableReason`
-/// are mutually exclusive and exactly one must be written. Every producer used to enforce
-/// that with its own if/else chain, and they did not agree.
+/// Whether a view's construction-to-visible interval could be trusted. A sum type because exactly
+/// one of `loadTimeMs` / `loadTimeUnavailableReason` is written.
 internal enum NRViewLoadOutcome {
     case measured(Double)                 // milliseconds
     case unavailable(Reason)
@@ -62,82 +54,61 @@ internal enum NRViewLoadOutcome {
     internal enum Reason: String {
         /// setCurrentView without beginLoad
         case noLoadStartDeclared
-        /// No construction start was observed for this visit, or it was more than
-        /// NRMAViewTiming.maxMilliseconds before the view appeared.
+        /// No construction start observed, or it was over NRMAViewTiming.maxMilliseconds before appear.
         case noConstructionObserved
-        /// SwiftUI preserved this view's identity, so nothing was rebuilt and there is
-        /// nothing to time.
+        /// SwiftUI preserved the view's identity: nothing was rebuilt to time.
         case notRebuilt
     }
 }
 
 /// Where `previousView` / `previousViewInstanceId` come from.
 internal enum NRViewReferrer {
-    /// No referrer on this event.
     case none
-    /// Read the current referrer out of the shared view context.
-    case fromContext
-    /// The producer knows the referrer itself. Every producer captures the referrer when the
-    /// view *appears* and hands it over here, because by emit time -- the end of the visit --
-    /// the context has already moved on to whatever came next.
+    /// Captured by the producer at appear time: by emit (end of visit) the view context has moved on.
     case explicit(name: String?, instanceId: String?)
 
-    /// A referrer captured at appear time: `.explicit` when it names a view, `.none` otherwise -- an
-    /// instance id with no view name is not a referrer.
+    /// `.none` unless `name` is non-empty: an instance id without a view name is not a referrer.
     static func captured(name: String?, instanceId: String?) -> NRViewReferrer {
         guard let name = name, !name.isEmpty else { return .none }
         return .explicit(name: name, instanceId: instanceId)
     }
 }
 
-/// What the agent saw of one visit's view tree.
-///
-/// Every automatic producer supplies one, so its three attributes are always present on those events
-/// and `WHERE containsWebView IS false` matches every native screen rather than missing the ones that
-/// left the attribute out. A manual view has none: the agent never sees the customer's screen, and
-/// writing `false` would claim it had looked.
+/// What the agent saw of one visit's view tree. Every automatic producer supplies one, so
+/// `WHERE containsWebView IS false` matches every native screen. Manual views have none: the agent
+/// never sees the customer's screen, so `false` would be a claim it cannot make.
 internal struct NRViewComposition {
     /// A visible web view was in the tree at some point during the visit.
     var containsWebView: Bool
-    /// One web view covered the content area (NRMAWebViewPresence) at some point during the visit.
+    /// One web view covered the content area (see NRMAWebViewPresence) at some point during the visit.
     var isFullScreenWebView: Bool
-    /// A screen in its own right rather than a child embedded in another tracked screen.
+    /// Not a child embedded in another tracked screen.
     var isTopLevelView: Bool
 }
 
 // MARK: - Records
 
-/// One MobileView event, as facts rather than as a dictionary.
-///
-/// One event per visit, emitted when the view goes away: a visit is only fully describable
-/// once it has ended, since `timeVisibleMs` is not knowable before then. Producers used to emit
-/// a second event on appear as well, which doubled the MobileView volume to carry `loadTimeMs`
-/// and the referrer -- both of which are captured at appear time and held by the producer
-/// until this event is built.
-///
-/// The producer owns *when* things happened -- it holds the timestamps, the associated
-/// objects and the locks. This type owns *what the event looks like*.
+/// One MobileView event: one per visit, emitted when the view goes away, since `timeVisibleMs` is
+/// unknown before then. The producer captures load and referrer at appear, and owns all timing
+/// state (timestamps, associated objects, locks); this type owns the event's shape.
 internal struct MobileViewRecord {
     var viewName: String
     var viewClass: String?
     var instanceId: String
     var framework: NRViewFramework?
-    /// The toolkit a manual view's caller passed to setCurrentView: ("ReactNative", "Flutter",
-    /// ...), written as `uiFramework` in place of "Manual". Ignored unless `framework` is
-    /// `.manual`.
+    /// The toolkit passed to setCurrentView: ("ReactNative", ...), written as `uiFramework` instead
+    /// of "Manual". Ignored unless `framework` is `.manual`.
     var declaredFramework: String?
     var referrer: NRViewReferrer = .none
-    /// Measured at appear time and carried until the visit ends. `nil` omits both loadTimeMs
-    /// and loadTimeUnavailableReason.
+    /// nil omits both loadTimeMs and loadTimeUnavailableReason.
     var load: NRViewLoadOutcome?
-    /// Milliseconds the view was on screen.
+    /// Milliseconds on screen, reported however short; filtering brief visits is left to queries.
     var timeVisibleMs: Double?
-    /// `nil` omits containsWebView, isFullScreenWebView and isTopLevelView.
+    /// nil omits containsWebView, isFullScreenWebView and isTopLevelView.
     var composition: NRViewComposition?
     var custom: [String: Any]?
 
-    /// Reserved keys are dropped from customer-supplied attributes, so the schema is stable no
-    /// matter what an app returns from `nrMobileViewAttributes` or passes to setCurrentView:.
+    /// Reserved keys are dropped from `custom` (from `nrMobileViewAttributes` or setCurrentView:).
     internal func attributes() -> [String: Any] {
         var attrs: [String: Any] = (custom ?? [:]).filter {
             !NRViewAttribute.reservedForMobileView.contains($0.key)
@@ -146,9 +117,6 @@ internal struct MobileViewRecord {
         switch referrer {
         case .none:
             break
-        case .fromContext:
-            let previous = NRMAViewContext.shared.previousViewAttributes()
-            attrs.merge(previous) { _, new in new }
         case .explicit(let name, let instanceId):
             if let name = name, !name.isEmpty {
                 attrs[NRViewAttribute.previousView] = name
@@ -164,9 +132,7 @@ internal struct MobileViewRecord {
         if let viewClass = viewClass, !viewClass.isEmpty {
             attrs[NRViewAttribute.viewClass] = viewClass
         }
-        // Omitted rather than defaulted: an absent uiFramework must read as absent, so a
-        // producer that genuinely does not know which toolkit it saw cannot be mistaken for
-        // one that reported an empty string.
+        // Omitted when unknown, never defaulted.
         if let framework = framework {
             if framework == .manual, let declared = declaredFramework, !declared.isEmpty {
                 attrs[NRViewAttribute.uiFramework] = declared
@@ -175,35 +141,27 @@ internal struct MobileViewRecord {
             }
         }
 
-        // loadTimeMs and loadTimeUnavailableReason are mutually exclusive by construction. loadTimeMs
-        // is omitted rather than zeroed when it cannot be trusted, so a placeholder does not
-        // drag load-time percentiles toward zero; the reason is recorded so the omission is
-        // diagnosable in NRDB rather than looking unimplemented.
+        // An untrusted loadTimeMs is omitted, not zeroed, so it cannot drag percentiles down; the
+        // reason makes the omission diagnosable in NRDB.
         switch load {
         case .none:
             break
         case .some(.measured(let ms)) where ms <= NRMAViewTiming.maxMilliseconds:
             attrs[NRViewAttribute.loadTimeMs] = NSNumber(value: ms)
         case .some(.measured):
-            // The construction start was not vouched for (NRMAViewContext), so this visit has no
-            // baseline timing; loadTimeMs must not report the interval the baseline refused.
+            // Over the limit, NRMAViewContext does not vouch for the start, so there is no baseline.
             attrs[NRViewAttribute.loadTimeUnavailableReason] =
                 NRViewLoadOutcome.Reason.noConstructionObserved.rawValue
         case .some(.unavailable(let reason)):
             attrs[NRViewAttribute.loadTimeUnavailableReason] = reason.rawValue
         }
 
-        // Reported verbatim however short it is. A minimum-dwell threshold used to label
-        // brief visits `churn` so screen-view counts could exclude them; that classification
-        // is gone, and consumers that want to filter brief visits do it from `timeVisibleMs`
-        // itself rather than from a decision the agent baked in.
         if let timeVisibleMs = timeVisibleMs {
             attrs[NRViewAttribute.timeVisibleMs] = NSNumber(value: timeVisibleMs)
         }
 
         if let composition = composition {
-            // A full-screen web view is a web view: enforced here rather than trusted from each
-            // producer, so no event can say the screen is a web page that contains no web view.
+            // Enforced here for every producer: a full-screen web view implies containsWebView.
             let isFullScreen = composition.isFullScreenWebView
             attrs[NRViewAttribute.containsWebView] = NSNumber(value: composition.containsWebView || isFullScreen)
             attrs[NRViewAttribute.isFullScreenWebView] = NSNumber(value: isFullScreen)
@@ -220,9 +178,8 @@ internal struct MobileViewRecord {
     }
 }
 
-/// One MobileViewTiming event. A different event type, so a separate record: `viewName`
-/// and `viewInstanceId` mean the same thing, but `timingName` / `durationMs` are this
-/// schema's own and the two are free to diverge.
+/// One MobileViewTiming event. Shares `viewName` / `viewInstanceId` meaning with MobileView; the
+/// schemas are otherwise free to diverge.
 internal struct ViewTimingRecord {
     var timingName: String
     var durationMs: Double
@@ -235,8 +192,7 @@ internal struct ViewTimingRecord {
             NRViewAttribute.timingName:  timingName,
             NRViewAttribute.durationMs: NSNumber(value: durationMs),
         ]
-        // Only keys with values are set; an absent view must read as absent, not as an
-        // empty string.
+        // Absent, never empty-string.
         if let viewName = viewName, !viewName.isEmpty {
             attrs[NRViewAttribute.viewName] = viewName
         }
@@ -248,7 +204,6 @@ internal struct ViewTimingRecord {
         }
         return attrs
     }
-
 }
 
 // MARK: - Transport
@@ -260,32 +215,22 @@ internal enum NRMobileViewEmitter {
         NRMAFlags.shouldEnableAutomaticMobileViews() || NRMAFlags.shouldEnableManualMobileViews()
     }
 
-    /// The manual API and the automatic producers are gated by different flags, so a
-    /// customer can enable one without the other.
+    /// Manual views are gated by the manual flag, everything else by the automatic flag (a nil
+    /// framework only comes from an automatic producer).
     internal static func isEnabled(for framework: NRViewFramework?) -> Bool {
-        switch framework {
-        case .some(.manual):
-            return NRMAFlags.shouldEnableManualMobileViews()
-        case .some(.uiKit), .some(.swiftUI):
-            return NRMAFlags.shouldEnableAutomaticMobileViews()
-        case .none:
-            // No platform recorded. Only an automatic producer can get here, so the automatic
-            // flag is the one that decides.
-            return NRMAFlags.shouldEnableAutomaticMobileViews()
-        }
+        framework == .manual
+            ? NRMAFlags.shouldEnableManualMobileViews()
+            : NRMAFlags.shouldEnableAutomaticMobileViews()
     }
 
-    /// Emits attributes built by `ViewTimingRecord.attributes()`, after NRMAViewTiming admitted them.
-    /// Timing rows describe a view, so either producer being enabled is enough.
+    /// Emits `ViewTimingRecord.attributes()` that NRMAViewTiming admitted. Either flag suffices.
     internal static func emitTiming(_ attributes: [String: Any]) -> Bool {
         guard isViewTrackingEnabled else { return false }
         return send(attributes, timing: true)
     }
 
-    /// Goes to NRMAAnalytics directly rather than through `+[NewRelic recordCustomEvent:]`,
-    /// because MobileView and MobileViewTiming are reserved event types that the custom-event
-    /// path refuses. The shutdown check that path performed has to be carried over here --
-    /// without it a shut-down agent would keep emitting view events.
+    /// Calls NRMAAnalytics directly: `+[NewRelic recordCustomEvent:]` refuses these reserved event
+    /// types. So the shutdown check that path does is repeated here.
     internal static func send(_ attributes: [String: Any], timing: Bool) -> Bool {
         guard let agent = NewRelicAgentInternal.sharedInstance(), !agent.isShutdown,
               let analytics = agent.analyticsController else { return false }

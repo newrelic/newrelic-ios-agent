@@ -2,13 +2,9 @@
 //  NRMAWebViewPresence.swift
 //  NewRelicAgent
 //
-//  MobileViews: whether a screen shows web content, for the containsWebView / isFullScreenWebView
-//  attributes on its MobileView event.
-//
-//  A screen's loadTimeMs and timeVisibleMs mean something different when its content is a web page: the
-//  page loads after viewDidAppear:, so a "fast" native load can be a blank frame. These attributes let
-//  a query separate native screens, native screens that embed some web content, and web pages in a
-//  native frame.
+//  containsWebView / isFullScreenWebView for MobileView events. A web page loads after
+//  viewDidAppear:, so a "fast" loadTimeMs can be a blank frame; these let queries separate native
+//  screens, native screens embedding web content, and web pages in a native frame.
 //
 //  Copyright © 2026 New Relic. All rights reserved.
 //
@@ -22,57 +18,44 @@ import ObjectiveC
 
 /// One look at a controller's view tree.
 internal struct NRMAWebViewMeasurement: Equatable {
-    /// A visible WKWebView is somewhere in the tree, including inside embedded child controllers.
+    /// Includes web views inside embedded child controllers.
     var containsWebView = false
-    /// The largest share, 0...1, of the controller's content area that any *one* of those web views
-    /// covers. 0 when there is none.
+    /// Largest share (0...1) of the content area covered by any *one* web view.
     var largestCoverage: CGFloat = 0
 }
 
 /**
- * What one visit's view tree showed of web content, accumulated across the visit.
+ * Web content seen across one visit: each attribute is true if any sample during the visit had it,
+ * so a web view added or expanded after appear still counts. Samples, all on the main thread, at:
  *
- * A MobileView event is written when the visit ends, so the answer does not have to be decided at
- * appear time: a web view added later (lazy loading, a SwiftUI state change) or expanded later still
- * counts. Each attribute is true when it was true at any sample taken during the visit. Samples are
- * taken only at these moments, all on the main thread:
- *
- *   - the visit opening (viewDidAppear:, or a foreground re-open),
- *   - viewWillDisappear: -- by viewDidDisappear: the view has usually left the window,
- *   - the visit closing, if the view is still in a window (a background flush),
+ *   - visit open (viewDidAppear:, or a foreground re-open),
+ *   - viewWillDisappear: (by viewDidDisappear: the view has usually left the window),
+ *   - visit close, if the view is still in a window (a background flush),
  *   - a WKWebView moving into or out of a window under the controller's view.
  *
- * There is no sampling on layout. A web view that expands to full screen and shrinks back between two
- * of those moments is reported by the size it had at them.
- *
- * Nothing here holds a strong reference to a web view or a controller: the accumulator is an
- * associated object on the controller, and a sample keeps only numbers.
+ * Not on layout: a web view that grows and shrinks between samples is reported at its sampled sizes.
+ * No strong references: the accumulator is an associated object on the controller and keeps numbers.
  */
 internal final class NRMAWebViewPresence {
 
-    /// Share of a controller's content area one web view must cover for the screen to count as a web
-    /// page in a native frame. Applies to a single web view: several small ones never add up to a full
-    /// screen.
+    /// Content-area share one web view must cover to count as full screen. Web views do not add up.
     static let fullScreenCoverage: CGFloat = 0.8
 
-    // UIKit's own threshold: a view at or below this alpha does not receive touches, and is treated
-    // here as not shown. A web view fading in is picked up by a later sample.
+    // UIKit's no-touch alpha threshold; treated as not shown. A fading-in web view is caught later.
     private static let minimumVisibleAlpha: CGFloat = 0.01
 
     private static let associationKey = UnsafeRawPointer(UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1))
 
-    // Accumulators alive. Lets the window-move observer return immediately while nothing is being
-    // tracked. Counted by the accumulator's own lifetime rather than by begin/end, so a controller that
-    // is deallocated mid-visit -- no viewDidDisappear: ever comes -- does not leave the count raised
-    // forever. Locked because that last release can happen off the main thread; everything else here
-    // is main-only.
+    // Live accumulators, so the window-move observer can return at once when nothing is tracked.
+    // Counted by accumulator lifetime so a controller deallocated mid-visit cannot leave it raised.
+    // Locked because that release can be off-main; everything else here is main-only.
     private static let liveLock = NRMAUnfairLock()
     private static var liveAccumulators = 0
 
     private(set) var containsWebView = false
     private(set) var largestCoverage: CGFloat = 0
     private var openCount = 0
-    /// Attached to a controller, as opposed to a snapshot handed back by `endVisit(for:)`.
+    /// Attached to a controller, not a snapshot copy.
     private var counted = false
 
     /// Implies containsWebView.
@@ -106,9 +89,8 @@ internal final class NRMAWebViewPresence {
 
     // MARK: - Visits
 
-    /// Starts accumulating for a visit of `controller` and takes the first sample. Calls nest: two
-    /// producers reporting the same controller share one accumulator, and it is dropped by the last
-    /// `endVisit(for:)`.
+    /// Starts a visit and takes the first sample. Nests: producers sharing a controller share one
+    /// accumulator, dropped by the last `endVisit(for:)`.
     static func beginVisit(for controller: UIViewController) {
         let presence: NRMAWebViewPresence
         if let existing = Self.presence(on: controller) {
@@ -123,22 +105,19 @@ internal final class NRMAWebViewPresence {
         presence.add(measureWebViews(in: controller))
     }
 
-    /// Adds a sample for a controller with a visit in progress; a no-op otherwise.
+    /// Samples a controller with a visit in progress. Called from every viewWillDisappear:, so
+    /// untracked controllers return before any traversal.
     static func sample(_ controller: UIViewController) {
-        // Called from every controller's viewWillDisappear:. The early return is what keeps that cheap:
-        // no traversal for a controller nothing is tracking.
         guard let presence = Self.presence(on: controller) else { return }
         presence.add(measureWebViews(in: controller))
     }
 
-    /// What the visit in progress for `controller` has shown so far, without sampling or ending it. A
-    /// controller with no visit in progress -- or nil -- reports no web content.
+    /// The visit so far, without sampling or ending it. No visit (or nil) reports no web content.
     static func presenceSoFar(for controller: UIViewController?) -> NRMAWebViewPresence {
         Self.presence(on: controller)?.snapshot() ?? NRMAWebViewPresence()
     }
 
-    /// Takes a last sample if the view is still in a window and returns what the visit showed. A
-    /// controller with no visit in progress -- or nil -- reports no web content.
+    /// Takes a last sample (if still in a window) and returns the visit. No visit (or nil) reports none.
     static func endVisit(for controller: UIViewController?) -> NRMAWebViewPresence {
         guard let controller = controller, let presence = Self.presence(on: controller) else {
             return NRMAWebViewPresence()
@@ -148,7 +127,7 @@ internal final class NRMAWebViewPresence {
 
         presence.openCount -= 1
         if presence.openCount > 0 {
-            // Another producer's visit of this controller is still open: report a copy, keep accumulating.
+            // Another producer's visit is still open.
             return presence.snapshot()
         }
         objc_setAssociatedObject(controller, associationKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
@@ -157,20 +136,16 @@ internal final class NRMAWebViewPresence {
 
     // MARK: - Measuring
 
-    /// Looked up rather than linked: the agent does not link WebKit, and on tvOS there is no WKWebView.
+    /// Looked up at runtime: the agent does not link WebKit, and tvOS has no WKWebView.
     static let webViewClass: AnyClass? = NSClassFromString("WKWebView")
 
     private static func area(_ rect: CGRect) -> CGFloat {
         (rect.isNull || rect.isEmpty) ? 0 : rect.width * rect.height
     }
 
-    /// The part of `view` a user can see, in window coordinates, or nil when there is none: it or a
-    /// view above it is hidden or transparent, it is not in a window, or every pixel of it is clipped
-    /// away -- by an ancestor that clips to bounds (a scroll view scrolled past it), or by the window
-    /// edge.
-    ///
-    /// Walks up rather than being carried down the traversal, because web views are rare and the walk
-    /// is only paid for each one found.
+    /// The visible part of `view` in window coordinates; nil if it or an ancestor is hidden or
+    /// transparent, it is not in a window, or it is fully clipped by a clipping ancestor or the window.
+    /// Walks up per web view found, since web views are rare.
     private static func visibleRectInWindow(_ view: UIView) -> CGRect? {
         guard let window = view.window else { return nil }
 
@@ -188,11 +163,9 @@ internal final class NRMAWebViewPresence {
         return area(visible) > 0 ? visible : nil
     }
 
-    /// The part of `controller`'s view a user can read content in, in window coordinates: its visible
-    /// bounds minus its safe area. The safe area is what removes navigation, tab and tool bars a
-    /// container lays over the view, along with the status bar and home indicator, which is why coverage
-    /// measured against it holds on iPhone, on iPad and in landscape alike. Nil when the view is not in a
-    /// window.
+    /// `controller`'s view bounds minus safe area, in window coordinates; nil when not in a window.
+    /// The safe area excludes overlaid nav/tab/tool bars, status bar and home indicator, so coverage
+    /// holds on iPhone, iPad and landscape alike.
     static func contentAreaInWindow(_ controller: UIViewController) -> CGRect? {
         guard let view = controller.viewIfLoaded, let window = view.window else { return nil }
 
@@ -202,7 +175,7 @@ internal final class NRMAWebViewPresence {
         return area(content) > 0 ? content : nil
     }
 
-    /// Share of `content` that `visible` covers, 0...1.
+    /// 0...1.
     private static func coverage(of visible: CGRect, in content: CGRect?) -> CGFloat {
         guard let content = content else { return 0 }
         let contentArea = area(content)
@@ -210,9 +183,8 @@ internal final class NRMAWebViewPresence {
         return min(1.0, area(visible.intersection(content)) / contentArea)
     }
 
-    /// Depth-first over `view`'s subtree. A hidden or transparent subtree is skipped whole, and a web
-    /// view is not descended into: its own scroll and tile views are thousands of nodes deep and none of
-    /// them can be another web view the user would recognise as separate content.
+    /// Depth-first; skips hidden or transparent subtrees. Does not descend into a web view: its
+    /// internals are thousands of nodes and hold no separate web content.
     private static func collectWebViews(in view: UIView, webViewClass: AnyClass, content: CGRect?,
                                         into measurement: inout NRMAWebViewMeasurement) {
         if view.isHidden || view.alpha <= minimumVisibleAlpha { return }
@@ -229,13 +201,9 @@ internal final class NRMAWebViewPresence {
         }
     }
 
-    /// Measures `controller`'s view tree now. Nothing is found for a controller whose view is not in a
-    /// window.
-    ///
-    /// Only an in-process WKWebView (or subclass) counts. A web view is ignored when it, or any view
-    /// above it, is hidden or effectively transparent, or when nothing of it is visible in the window
-    /// after clipping. Out-of-process web content -- SFSafariViewController, ASWebAuthenticationSession
-    /// -- has no WKWebView in the app's view tree, and the deprecated UIWebView is not a WKWebView.
+    /// Measures `controller`'s view tree now; empty when not in a window. Only visible WKWebViews (and
+    /// subclasses) count: SFSafariViewController and ASWebAuthenticationSession have none in the app's
+    /// tree, and UIWebView is not one.
     static func measureWebViews(in controller: UIViewController) -> NRMAWebViewMeasurement {
         var measurement = NRMAWebViewMeasurement()
         guard let webViewClass = webViewClass, let root = controller.viewIfLoaded, root.window != nil else {
@@ -257,11 +225,10 @@ internal final class NRMAWebViewPresence {
     private static let installObservers: Void = {
         guard let webViewClass = webViewClass else { return }
 
-        // Replaced on WKWebView itself, so the observer never runs for any other view. Where WKWebView
-        // does not override a selector, the stored original is UIView's and is called the same way.
+        // Replaced on WKWebView only. Where it does not override a selector, the original is UIView's.
         let willMoveSelector = #selector(UIView.willMove(toWindow:))
         let willMove: @convention(block) (UIView, UIWindow?) -> Void = { webView, newWindow in
-            // Sampled before the move, while the web view is still where the user saw it.
+            // Before the move, while still where the user saw it.
             if newWindow == nil && webView.window != nil { NRMAWebViewPresence.noteWebView(webView) }
             if let original = NRMAWebViewPresence.originalWillMoveToWindow {
                 unsafeBitCast(original, to: WillMoveToWindowIMP.self)(webView, willMoveSelector, newWindow)
@@ -281,11 +248,9 @@ internal final class NRMAWebViewPresence {
                                                             imp_implementationWithBlock(didMove))
     }()
 
-    /// Installs the WKWebView window-move observers. Idempotent, and a no-op where WebKit is not loaded
-    /// (tvOS, or an app that does not link it).
-    ///
-    /// Independent of NRFeatureFlag_WebViewInstrumentation: this adds no navigation delegate, network
-    /// or supportability instrumentation, and installing it does not enable any.
+    /// Idempotent; a no-op where WebKit is not loaded. Independent of
+    /// NRFeatureFlag_WebViewInstrumentation: adds no navigation delegate, network or supportability
+    /// instrumentation.
     static func installWindowObservers() {
         _ = installObservers
     }
@@ -296,8 +261,8 @@ internal final class NRMAWebViewPresence {
         return controller
     }
 
-    /// Credits one web view to every controller above it with a visit in progress -- an embedded child
-    /// and the screen that embeds it alike -- each measured against its own content area.
+    /// Credits a web view to every ancestor controller with a visit in progress (embedded child and
+    /// embedding screen alike), each against its own content area.
     private static func noteWebView(_ webView: UIView) {
         guard liveLock.withLock({ liveAccumulators }) > 0, Thread.isMainThread else { return }
         guard let visible = visibleRectInWindow(webView) else { return }
@@ -305,9 +270,8 @@ internal final class NRMAWebViewPresence {
         var node: UIView? = webView
         while let current = node {
             if let owner = controllerOwning(current), let presence = presence(on: owner) {
-                presence.containsWebView = true
-                presence.largestCoverage = max(presence.largestCoverage,
-                                               coverage(of: visible, in: contentAreaInWindow(owner)))
+                presence.add(NRMAWebViewMeasurement(
+                    containsWebView: true, largestCoverage: coverage(of: visible, in: contentAreaInWindow(owner))))
             }
             node = current.superview
         }

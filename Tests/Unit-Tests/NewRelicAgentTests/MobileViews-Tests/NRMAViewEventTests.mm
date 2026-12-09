@@ -2,13 +2,9 @@
 //  NRMAViewEventTests.mm
 //  NewRelicAgent
 //
-//  Covers the built-in view event in BOTH event systems.
-//
-//  MobileView and MobileViewTiming are reserved event types. In the old (C++) event system
-//  AnalyticsController::newCustomEvent throws on a reserved type, so while these events were
-//  emitted through -recordCustomEvent: every one of them was dropped on the default
-//  configuration -- NRFeatureFlag_NewEventSystem is not on by default. These tests pin the
-//  built-in path that replaced it.
+//  The built-in view event in both event systems. MobileView/MobileViewTiming are reserved types:
+//  the old (C++) system's AnalyticsController::newCustomEvent rejects them, so -recordCustomEvent:
+//  dropped every one under the default config (NRFeatureFlag_NewEventSystem is off by default).
 //
 //  Copyright © 2026 New Relic. All rights reserved.
 //
@@ -24,6 +20,10 @@
 
 @interface NRMAViewEventTests : XCTestCase
 @end
+
+static NewRelic::AttributeValidator AcceptAllValidator() {
+    return {[](const char*){return true;}, [](const char*){return true;}, [](const char*){return true;}};
+}
 
 @implementation NRMAViewEventTests
 
@@ -59,8 +59,8 @@
     XCTAssertEqualObjects(json[kNRMA_RA_timestamp], @(1788909568307));
 }
 
-// Offline storage archives events with NSSecureCoding. If NRMAViewEvent is not in
-// +[PersistentEventStore classList], decoding fails outright.
+// Offline storage uses NSSecureCoding; decoding fails unless NRMAViewEvent is in
+// +[PersistentEventStore classList].
 - (void)testSecureCodingRoundTripPreservesEventType {
     NRMAViewEvent *event = [self eventOfType:kNRMA_RET_mobileViewTiming];
     [event addAttribute:@"timingName" value:@"timeToInitialDisplay"];
@@ -83,9 +83,7 @@
 #pragma mark - Old event system: C++ ViewEvent
 
 - (void)testCppViewEventGeneratesItsEventType {
-    NewRelic::AttributeValidator validator{[](const char*){return true;},
-                                           [](const char*){return true;},
-                                           [](const char*){return true;}};
+    NewRelic::AttributeValidator validator = AcceptAllValidator();
     auto event = NewRelic::EventManager::newViewEvent(__kNRMA_RET_mobileView,
                                                      1788909568307,
                                                      5.25,
@@ -100,12 +98,9 @@
     XCTAssertTrue(out.find("\"MobileView\"") != std::string::npos, "event type must be on the wire");
 }
 
-// The failure this guards against: without a deserializer branch, MobileView falls through to
-// deserializeCustomEvent and comes back as a plain CustomEvent rather than a ViewEvent.
+// Without a deserializer branch MobileView falls through to deserializeCustomEvent and returns a CustomEvent.
 - (void)testCppViewEventSurvivesSerializationRoundTrip {
-    NewRelic::AttributeValidator validator{[](const char*){return true;},
-                                           [](const char*){return true;},
-                                           [](const char*){return true;}};
+    NewRelic::AttributeValidator validator = AcceptAllValidator();
 
     for (const char *eventType : {__kNRMA_RET_mobileView, __kNRMA_RET_mobileViewTiming}) {
         auto event = NewRelic::EventManager::newViewEvent(eventType,

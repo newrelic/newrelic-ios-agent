@@ -9,6 +9,8 @@
 #include <Analytics/NetworkRequestData.hpp>
 #include <Analytics/NetworkResponseData.hpp>
 #include  <JSON/json.hh>
+#include <map>
+#include <string>
 #include <vector>
 #include <memory>
 #include <Analytics/BreadcrumbEvent.hpp>
@@ -128,11 +130,8 @@ namespace NewRelic {
 
         std::shared_ptr <BreadcrumbEvent> newBreadcrumbEvent();
 
-        /*
-         * The built-in view events. Like newBreadcrumbEvent these deliberately bypass the
-         * eventType validator, because MobileView and MobileViewTiming are reserved types
-         * and newCustomEvent would (correctly) refuse them.
-         */
+        // Like newBreadcrumbEvent, these bypass the eventType validator: newCustomEvent
+        // refuses these reserved types.
         std::shared_ptr <ViewEvent> newMobileViewEvent();
 
         std::shared_ptr <ViewEvent> newViewTimingEvent();
@@ -147,23 +146,27 @@ namespace NewRelic {
 
         unsigned int getEventsEvictedCount() const;
 
+        // extraAttributes: added as-is, e.g. Mobile Views referrer (currentView, previousView, ...).
         bool addRequestEvent(const NewRelic::NetworkRequestData& requestData,
                              const NewRelic::NetworkResponseData& responseData,
                              std::unique_ptr<const Connectivity::Payload> payload,
                              bool isOffline,
-                             bool isBackground);
+                             bool isBackground,
+                             const std::map<std::string, std::string>& extraAttributes = {});
 
         bool addHTTPErrorEvent(const NewRelic::NetworkRequestData& requestData,
                                const NewRelic::NetworkResponseData& responseData,
                                std::unique_ptr<const Connectivity::Payload> payload,
                                bool isOffline,
-                               bool isBackground);
+                               bool isBackground,
+                               const std::map<std::string, std::string>& extraAttributes = {});
 
         bool addNetworkErrorEvent(const NewRelic::NetworkRequestData& requestData,
                                   const NewRelic::NetworkResponseData& responseData,
                                   std::unique_ptr<const Connectivity::Payload> payload,
                                   bool isOffline,
-                                  bool isBackground);
+                                  bool isBackground,
+                                  const std::map<std::string, std::string>& extraAttributes = {});
 
         bool addUserActionEvent(const char *functionName,
                                 const char *targetObject,

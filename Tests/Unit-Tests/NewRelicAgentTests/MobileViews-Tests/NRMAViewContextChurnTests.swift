@@ -2,26 +2,15 @@
 //  NRMAViewContextChurnTests.swift
 //  NewRelicAgent
 //
-//  How NRMAViewContext behaves under the rapid appear/disappear pattern SwiftUI produces on a
-//  TabView switch: onAppear for the incoming tab, onDisappear for that same view 8-16ms later, then
-//  onAppear again with a new identity.
+//  SwiftUI TabView churn: the incoming tab appears, disappears 8-16ms later, then appears again with
+//  a new identity. Synthesis of the uncovered view is no longer gated on a 100ms minimum dwell, so
+//  each tab switch yields an extra `reappeared` row, deliberately; these tests keep a threshold out.
 //
-//  The context used to suppress re-appearance synthesis when the departing view had been visible for
-//  less than a 100ms minimum dwell, on the grounds that such a pair was construction churn and
-//  synthesizing from it manufactured a back-navigation the user never performed. That threshold has
-//  been removed: the agent no longer decides which appearances were real, so a disappearance
-//  synthesizes from whatever it uncovered however briefly the departing view was on screen. The
-//  consequence is an extra `reappeared` row per tab switch, which is deliberate -- these tests pin it
-//  so it cannot be reintroduced as a threshold by accident.
+//  Also pins the stack leak: synthesis used to replace the uncovered entry's instanceId (the key
+//  removeVisibleViewLocked matches, known only to the producer) with a fresh UUID, stranding it to be
+//  resurrected later and steal the next screen's referrer (ChartsView, 3.3s after the tab bar left).
 //
-//  Also covers the stack-leak bug found alongside it: synthesizing a re-appearance overwrote the
-//  uncovered entry's instanceId with a fresh UUID, but that id is the key removeVisibleViewLocked
-//  matches on and only the producer knows it. The entry became unremovable, so a screen the user had
-//  left could be "uncovered" and resurrected minutes later, stealing the referrer of whatever
-//  appeared next. Observed: ChartsView resurrected 3.3s after the tab bar was dismissed, twice.
-//
-//  Each test drives its own NRMAViewContext instance rather than the singleton, so a leaked stack
-//  entry cannot cross from one case into the next -- which is the very failure mode under test.
+//  Each test uses its own NRMAViewContext so a leaked entry cannot cross into the next case.
 //
 //  Copyright © 2026 New Relic. All rights reserved.
 //
@@ -29,8 +18,7 @@
 import XCTest
 @testable import NewRelic
 
-// Overrides the context's own reporting hook for a completed manual visit, so a test can capture what
-// it reports rather than it going to an analytics controller that tests do not have.
+// Captures completed manual visits (tests have no analytics controller).
 private final class NRMARecordingViewContext: NRMAViewContext {
     var recorded: [[String: String]] = []
 
@@ -68,8 +56,7 @@ final class NRMAViewContextChurnTests: XCTestCase {
 
     // MARK: - Helpers
 
-    // appearTime comes from monotonicNow() because that is the clock the context documents for every
-    // view timestamp; a wall-clock value has an unrelated epoch and is not interchangeable with it.
+    // monotonicNow() is the context's view clock; wall-clock time has a different epoch.
     private func appear(_ name: String, instance instanceId: String) {
         context.transition(toView: name,
                            instanceId: instanceId,
@@ -93,22 +80,17 @@ final class NRMAViewContextChurnTests: XCTestCase {
 
     // MARK: - The stack must not leak resurrected entries
 
-    // After a screen is resurrected by synthesis, its own later disappearance must still remove it.
     func testResurrectedViewIsStillRemovableByItsOriginalInstanceId() {
         appear("Dashboard", instance: "ID-DASH")
         appear("Charts", instance: "ID-CHARTS")
 
-        // Charts going away uncovers Dashboard, which synthesizes a re-appearance.
         context.viewDidDisappearNamed("Charts", instanceId: "ID-CHARTS")
         XCTAssertEqual(currentView(), "Dashboard",
                        "the uncovered screen must become current -- this is the synthesis working")
 
-        // Dashboard now really goes away, reporting the id it was pushed with. If synthesis replaced
-        // that key, this removal silently does nothing and the entry is stranded.
+        // Removal by the original id; a replaced key would strand Dashboard, to resurface below.
         context.viewDidDisappearNamed("Dashboard", instanceId: "ID-DASH")
 
-        // Nothing should remain to uncover. A stranded Dashboard would resurface here instead of
-        // Profile staying current.
         appear("Profile", instance: "ID-PROF")
         context.viewDidDisappearNamed("Profile", instanceId: "ID-PROF")
 
@@ -118,13 +100,10 @@ final class NRMAViewContextChurnTests: XCTestCase {
 
     // MARK: - Synthesis is not gated on how long the view was visible
 
-    // The observed TabView pattern: the incoming tab appears and vanishes within milliseconds. With no
-    // minimum dwell, that disappearance synthesizes from what it uncovered like any other.
     func testDisappearanceImmediatelyAfterAppearingStillSynthesizes() {
         appear("Dashboard", instance: "ID-DASH")
 
         appear("Form", instance: "ID-FORM-1")
-        // No delay: Form is gone within milliseconds, exactly as SwiftUI reports it.
         context.viewDidDisappearNamed("Form", instanceId: "ID-FORM-1")
 
         XCTAssertEqual(currentView(), "Dashboard",
@@ -133,8 +112,7 @@ final class NRMAViewContextChurnTests: XCTestCase {
                        "and the screen just left is its referrer")
     }
 
-    // The same for a view that was on screen long enough that no threshold would ever have applied, so
-    // a reintroduced guard cannot pass this suite by making both cases behave alike.
+    // Past the old 100ms dwell, so a reintroduced guard cannot pass by treating both cases alike.
     func testDisappearanceAfterDwellingStillSynthesizes() {
         appear("Dashboard", instance: "ID-DASH")
         appear("Form", instance: "ID-FORM")
@@ -150,9 +128,8 @@ final class NRMAViewContextChurnTests: XCTestCase {
 
     // MARK: - A resurfaced screen keeps its visit's instance id
 
-    // The uncovered entry is a visit that is still open: its producer will report it, under the id it
-    // was pushed with. Making it current under a fresh UUID gave the next screen a
-    // previousViewInstanceId that no event carries -- observed on 10 of 20 NRTestApp visits.
+    // The uncovered visit is still open and its producer reports it under its original id; a fresh
+    // UUID gave the next screen a previousViewInstanceId no event carries (10 of 20 NRTestApp visits).
     func testResurfacedScreenIsCurrentUnderItsOwnInstanceId() {
         appear("Dashboard", instance: "ID-DASH")
         appear("Charts", instance: "ID-CHARTS")
@@ -164,13 +141,11 @@ final class NRMAViewContextChurnTests: XCTestCase {
 
     // MARK: - Controller departures: covered vs leaving
     //
-    // A view controller reports viewDidDisappear: *before* the next screen's viewDidAppear:, the reverse
-    // of SwiftUI's onAppear/onDisappear. So "the top disappeared" says nothing about what is visible
-    // next. Inside a SwiftUI NavigationView the outer host stays on the stack underneath, and both a
-    // push and a pop "uncovered" it -- AutoPushedDetailScreen reported SwiftUIContentView as its
-    // referrer instead of the screen it was pushed from, and so did every return to that screen.
+    // UIKit sends viewDidDisappear: before the next viewDidAppear: (the reverse of SwiftUI), so a top
+    // disappearing says nothing about what is visible next. Inside a SwiftUI NavigationView both push
+    // and pop used to "uncover" the outer host (AutoPushedDetailScreen's referrer: SwiftUIContentView).
 
-    // Push: the departing screen is only covered, so it is still the referrer for what appears next.
+    // Push: the covered screen stays the referrer for what appears next.
     func testCoveredDepartureDoesNotResurfaceWhatIsBeneath() {
         appear("List", instance: "ID-LIST")
         appear("Demo", instance: "ID-DEMO")
@@ -182,8 +157,8 @@ final class NRMAViewContextChurnTests: XCTestCase {
         XCTAssertEqual(context.referrerAttributes()["previousViewInstanceId"] as? String, "ID-DEMO")
     }
 
-    // Pop: the uncovered controller's own viewDidAppear: follows in the same main-queue turn, and it
-    // must see the screen just left as its referrer, not whatever the stack held further down.
+    // Pop: the uncovered controller's viewDidAppear: follows in the same turn and must see the screen
+    // just left as referrer, not something further down the stack.
     func testLeavingDepartureYieldsToARealAppearance() {
         appear("List", instance: "ID-LIST")
         appear("Detail", instance: "ID-DETAIL")
@@ -196,8 +171,8 @@ final class NRMAViewContextChurnTests: XCTestCase {
         XCTAssertEqual(previousView(), "Detail")
     }
 
-    // Pop to something that will not re-announce itself (an untracked NavigationView root, a presenter
-    // under a dismissed sheet): the screen beneath does become current, once nothing else has.
+    // Pop to something that will not re-announce itself (untracked NavigationView root, presenter of a
+    // dismissed sheet): the screen beneath resurfaces once nothing else appeared.
     func testLeavingDepartureResurfacesWhenNothingAppears() {
         appear("List", instance: "ID-LIST")
         appear("Detail", instance: "ID-DETAIL")
@@ -212,11 +187,8 @@ final class NRMAViewContextChurnTests: XCTestCase {
 
     // MARK: - A manual view replaced by an automatic screen is reported
 
-    // A manual view's event is emitted when its visit ends. That used to happen only when another
-    // setCurrentView: replaced it (or a background flush found it still current) -- an automatic screen
-    // appearing overwrote it silently, so the visit was never reported, and yet the new screen still
-    // named it as previousView under an id no event carried. Seen as NRTestApp's "Checkout" and
-    // ExpensesTracker's "Side Menu".
+    // A manual view's event is emitted when its visit ends; an automatic screen replacing it used to
+    // drop the event while still naming it as previousView (NRTestApp "Checkout", ExpensesTracker "Side Menu").
     func testManualViewReplacedByAnAutomaticScreenIsReported() {
         let context = NRMARecordingViewContext()
         context.transition(toView: "Dashboard", instanceId: "ID-DASH",
@@ -231,12 +203,10 @@ final class NRMAViewContextChurnTests: XCTestCase {
         XCTAssertEqual(context.recorded.first?["viewName"], "Side Menu")
         XCTAssertEqual(context.recorded.first?["viewInstanceId"], manualId)
         XCTAssertEqual(context.recorded.first?["previousView"], "Dashboard")
-        // And the screen that replaced it names that very visit as its referrer.
         XCTAssertEqual(context.referrerAttributes()["previousView"] as? String, "Side Menu")
         XCTAssertEqual(context.referrerAttributes()["previousViewInstanceId"] as? String, manualId)
     }
 
-    // Once closed out by the automatic screen, the manual visit is over: nothing reports it again.
     func testManualViewClosedByAnAutomaticScreenIsNotReportedTwice() {
         let context = NRMARecordingViewContext()
         context.setCurrentManualView("Checkout", viewClass: nil, uiFramework: nil, attributes: nil)
@@ -249,7 +219,7 @@ final class NRMAViewContextChurnTests: XCTestCase {
         XCTAssertEqual(context.recorded.count, 1, "one visit, one event: \(context.recorded)")
     }
 
-    // An automatic screen replacing an automatic screen is the tracker's business, not the context's.
+    // Automatic-to-automatic is reported by the tracker, not the context.
     func testAutomaticTransitionsRecordNothingThemselves() {
         let context = NRMARecordingViewContext()
         context.transition(toView: "A", instanceId: "ID-A", appearTime: NRMAViewContext.monotonicNow(), platform: "UIKit")
@@ -260,8 +230,7 @@ final class NRMAViewContextChurnTests: XCTestCase {
 
     // MARK: - A manual view reports the class and framework it was set with
 
-    // The event for a manual view is emitted by whatever ends its visit, after the next screen is
-    // already current. It must still describe the manual view, not the screen that replaced it.
+    // Emitted after the next screen is current, the event must still describe the manual view.
     func testManualViewReplacedByAnAutomaticScreenReportsItsOwnClassAndFramework() {
         let context = NRMARecordingViewContext()
         context.setCurrentManualView("Cart", viewClass: "CartScreen", uiFramework: "ReactNative", attributes: nil)
@@ -297,8 +266,7 @@ final class NRMAViewContextChurnTests: XCTestCase {
         XCTAssertEqual(context.recorded.first?["uiFramework"], "ReactNative")
     }
 
-    // A manual view with no class of its own is identified by its name. No framework is passed on as
-    // none; the emitter reports that as "Manual".
+    // No class: reported as its name. No framework: passed on as none (the emitter writes "Manual").
     func testManualViewWithNoClassReportsItsName() {
         let context = NRMARecordingViewContext()
         context.setCurrentManualView("Cart", viewClass: "", uiFramework: nil, attributes: nil)
@@ -311,8 +279,7 @@ final class NRMAViewContextChurnTests: XCTestCase {
 
     // MARK: - A view replacing itself keeps its referrer
 
-    // The second half of the TabView pattern: Form appears again with a new identity. It must not
-    // become its own previousView, which would draw a navigation from a screen to itself.
+    // TabView's re-appearance under a new identity must not make Form its own previousView.
     func testViewReplacingItselfKeepsItsReferrer() {
         appear("Dashboard", instance: "ID-DASH")
         appear("Form", instance: "ID-FORM-1")

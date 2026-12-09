@@ -861,13 +861,8 @@ static const NSString *kNRMA_APPLICATION_WILL_TERMINATE =
         return;
     }
 
-    // Re-open the visits -applicationDidEnterBackground closed. Done here, before the work below is
-    // dispatched onto a global queue, for two reasons: this runs on the main thread where the view
-    // producers live, and it must not be inside kNRMA_BGFG_MUTEX, which the dispatched block holds
-    // while doing session-start work.
-    //
-    // Runs on every foreground, including ones with nothing on screen to re-open (the first
-    // foreground of a launch), where the on-screen list is empty and this is a no-op.
+    // Before the dispatch below: needs the main thread, and must be outside kNRMA_BGFG_MUTEX, which
+    // the dispatched session-start work holds.
     [NRMAMobileViews applicationWillEnterForeground];
 
 #if TARGET_OS_WATCH
@@ -1025,10 +1020,6 @@ static UIBackgroundTaskIdentifier background_task;
     didFireEnterForeground = NO;
     didFireEnterBackground = YES;
 
-    // Close out every view that is still on screen, so the screen the user left the app on is
-    // reported at all. A MobileView event describes a completed visit and nothing else marks this
-    // moment as one: no view controller callback and no SwiftUI onDisappear fires when an app is
-    // backgrounded. Both producers re-open these visits when the app comes back.
     [NRMAMobileViews applicationDidEnterBackground];
 
 #if TARGET_OS_WATCH

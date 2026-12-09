@@ -2,9 +2,8 @@
 //  NRMAWebViewPresenceTests.swift
 //  NewRelicAgent
 //
-//  containsWebView / isFullScreenWebView on MobileView events: what counts as a visible web view, the
-//  content area its coverage is measured against, and the accumulation across a visit that lets a web
-//  view added or expanded after viewDidAppear: still count.
+//  containsWebView / isFullScreenWebView: what counts as a visible web view, the content area coverage
+//  is measured against, and per-visit accumulation (a web view added or expanded after appear counts).
 //
 //  Copyright © 2026 New Relic. All rights reserved.
 //
@@ -25,8 +24,7 @@ final class NRMAWebViewPresenceTests: XCTestCase {
         NRMAWebViewPresence.installWindowObservers()
 
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
-        // A hidden window hides everything in it, which would make every "not visible" case pass for the
-        // wrong reason.
+        // A hidden window would make every "not visible" case pass for the wrong reason.
         window.isHidden = false
         screen = UIViewController()
         window.rootViewController = screen
@@ -35,7 +33,7 @@ final class NRMAWebViewPresenceTests: XCTestCase {
     }
 
     override func tearDown() {
-        // Any visit a failed test left open would keep the observer's fast path off for the rest.
+        // A visit left open by a failed test would keep the observer's fast path off for later tests.
         _ = NRMAWebViewPresence.endVisit(for: screen)
         window.rootViewController = nil
         window.isHidden = true
@@ -51,9 +49,8 @@ final class NRMAWebViewPresenceTests: XCTestCase {
         return webView
     }
 
-    /// The screen's content area in its own view's coordinates. The bundle runs hosted, so a window's
-    /// root controller gets the device's real status-bar inset; geometry is laid out from this rather than
-    /// assumed.
+    /// The screen's content area in its view's coordinates. The bundle runs hosted, so the root controller
+    /// gets the device's real status-bar inset; lay out from this rather than assume it.
     private func contentRect() -> CGRect {
         screen.view.bounds.inset(by: screen.view.safeAreaInsets)
     }
@@ -105,9 +102,7 @@ final class NRMAWebViewPresenceTests: XCTestCase {
         XCTAssertTrue(presence.isFullScreenWebView)
     }
 
-    // The web view starts below a 200 pt bar: under 80% of the view, but all of the content area.
-    // Measured against the view it would miss the threshold; against the content area it is the whole
-    // screen.
+    // Below a 200 pt bar: under 80% of the view, but all of the content area, which is the denominator.
     func testAWebViewBelowABarIsMeasuredAgainstTheContentArea() {
         screen.additionalSafeAreaInsets = UIEdgeInsets(top: 200, left: 0, bottom: 0, right: 0)
         screen.view.layoutIfNeeded()
@@ -117,14 +112,13 @@ final class NRMAWebViewPresenceTests: XCTestCase {
 
         webView(at: content, in: screen.view)
 
-        // A nil content area reads as zero height, as CGRectNull's did.
+        // A nil content area reads as zero height.
         XCTAssertEqual(NRMAWebViewPresence.contentAreaInWindow(screen)?.size.height ?? 0, content.size.height,
                        accuracy: 0.5)
         XCTAssertTrue(visit(of: screen).isFullScreenWebView)
     }
 
-    // NRTestApp's WebViewController shape, inside a real navigation controller, on an iPad-sized
-    // landscape window.
+    // NRTestApp's WebViewController shape: real navigation controller, landscape iPad-sized window.
     func testAWebViewUnderARealNavigationBarIsFullScreenInLandscapeIPad() {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1366, height: 1024))
         window.isHidden = false
@@ -154,7 +148,7 @@ final class NRMAWebViewPresenceTests: XCTestCase {
         XCTAssertFalse(presence.isFullScreenWebView)
     }
 
-    // Four quarter-screen web views cover the whole screen between them, but the threshold applies to one.
+    // Coverage is per web view; four quarters do not add up.
     func testSeveralSmallWebViewsDoNotAddUpToFullScreen() {
         let content = contentRect()
         let quarter = content.size.height / 4
@@ -198,8 +192,7 @@ final class NRMAWebViewPresenceTests: XCTestCase {
         XCTAssertFalse(NRMAMobileViewTracker.isTopLevelController(child))
     }
 
-    // The parent shows web content, but only through a half-height child. The child's own event is
-    // measured against the child, which the web view fills.
+    // The web view fills a half-height child: full screen for the child, not for the parent.
     func testEachControllerIsMeasuredAgainstItsOwnContentArea() {
         let child = self.child(at: CGRect(x: 0, y: 400, width: 400, height: 400), of: screen)
         webView(at: child.view.bounds, in: child.view)
@@ -214,13 +207,12 @@ final class NRMAWebViewPresenceTests: XCTestCase {
 
     // MARK: - Changes during the visit
 
-    // Added after the visit opened: the window-move observer credits it, with no further sample taken.
+    // The window-move observer credits a web view added (and removed) mid-visit, with no other sample.
     func testAWebViewAddedDuringTheVisitIsCounted() {
         NRMAWebViewPresence.beginVisit(for: screen)
         XCTAssertFalse(NRMAWebViewPresence.measureWebViews(in: screen).containsWebView, "precondition: none at appear")
 
         let webView = self.webView(at: CGRect(x: 0, y: 0, width: 400, height: 800), in: screen.view)
-        // Gone again before the visit ends; it was still on screen during it.
         webView.removeFromSuperview()
 
         let presence = NRMAWebViewPresence.endVisit(for: screen)
@@ -258,8 +250,8 @@ final class NRMAWebViewPresenceTests: XCTestCase {
         XCTAssertFalse(NRMAWebViewPresence.endVisit(for: screen).containsWebView)
     }
 
-    // Two producers reporting one controller -- two .NRMobileView modifiers in one host -- share the
-    // accumulator; the first to end must not take it away from the second.
+    // Two producers on one controller (two .NRMobileView modifiers in one host) share the accumulator;
+    // the first to end must not take it from the second.
     func testNestedVisitsShareOneAccumulator() {
         NRMAWebViewPresence.beginVisit(for: screen)
         NRMAWebViewPresence.beginVisit(for: screen)
@@ -297,7 +289,7 @@ final class NRMAWebViewPresenceTests: XCTestCase {
         XCTAssertFalse(visit(of: screen).containsWebView)
     }
 
-    // Scrolled out of a clipping scroll view: inside the window's bounds geometrically, but not visible.
+    // Scrolled out of a clipping scroll view: inside the window geometrically, but not visible.
     func testAWebViewClippedAwayByItsScrollViewIsIgnored() {
         let scroll = UIScrollView(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
         scroll.contentSize = CGSize(width: 400, height: 2000)
@@ -350,8 +342,7 @@ final class NRMAWebViewPresenceTests: XCTestCase {
         XCTAssertNil(weakController)
     }
 
-    // Detection is Mobile Views' own: with web view instrumentation off it still works, and installing it
-    // does not install that instrumentation's WKWebView initializer.
+    // Works with web view instrumentation off, and does not install that instrumentation's WKWebView init.
     func testDetectionIsIndependentOfWebViewInstrumentation() {
         NewRelic.disableFeatures(NRMAFeatureFlags.NRFeatureFlag_WebViewInstrumentation)
         guard let initMethod = class_getInstanceMethod(WKWebView.self,
@@ -367,7 +358,7 @@ final class NRMAWebViewPresenceTests: XCTestCase {
         XCTAssertEqual(method_getImplementation(initMethod), before)
     }
 
-    // A deep native hierarchy: what a visit's appear or disappear sample costs.
+    // Cost of one appear/disappear sample over a deep native hierarchy.
     func testMeasuringADeepHierarchyIsCheap() {
         let root: UIView = screen.view
         var parent = root
@@ -386,7 +377,7 @@ final class NRMAWebViewPresenceTests: XCTestCase {
         }
         let perSampleMs = (CACurrentMediaTime() - start) * 1000.0 / Double(iterations)
         NSLog("NRMAWebViewPresence.measureWebViews, 1000-view hierarchy: %.3f ms per sample", perSampleMs)
-        // Loose: an unoptimized simulator build on a shared CI host. The budget on device is 1 ms a visit.
+        // Loose for unoptimized simulator builds on shared CI; the on-device budget is 1 ms a visit.
         XCTAssertLessThan(perSampleMs, 5.0)
     }
 }

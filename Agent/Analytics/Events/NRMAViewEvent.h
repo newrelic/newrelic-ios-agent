@@ -13,11 +13,8 @@
 NS_ASSUME_NONNULL_BEGIN
 
 /*
- * The built-in event behind view-lifecycle (MobileView) and view-timing
- * (MobileViewTiming) data.
- *
- * The event type is an initializer parameter rather than being hard-coded: one class
- * serves both event types, which differ only in that name.
+ * MobileView and MobileViewTiming events: one class, differing only in `eventType`
+ * (empty defaults to MobileView).
  */
 @interface NRMAViewEvent : NRMAMobileEvent
 

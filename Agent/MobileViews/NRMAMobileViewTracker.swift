@@ -2,11 +2,9 @@
 //  NRMAMobileViewTracker.swift
 //  NewRelicAgent
 //
-//  MobileViews: automatic UIViewController lifecycle tracking. Reports view lifecycle facts to
-//  MobileViewRecord, which owns the MobileView schema, and updates NRMAViewContext so breadcrumbs and
-//  MobileView events carry a consistent currentView / previousView referrer.
-//
-//  Objective-C reaches this through NRMAMobileViews.
+//  MobileViews: automatic UIViewController lifecycle tracking. Feeds MobileViewRecord, which owns the
+//  MobileView schema, and NRMAViewContext, the shared referrer. Objective-C reaches this through
+//  NRMAMobileViews.
 //
 //  Copyright © 2024 New Relic. All rights reserved.
 //
@@ -20,62 +18,45 @@ import ObjectiveC
 #endif
 
 /**
- * NRMAMobileViewTracker swizzles UIViewController lifecycle methods to automatically record
- * MobileView events.
+ * Swizzles UIViewController lifecycle methods to record MobileView events automatically.
  *
- * Attributes emitted on each MobileView event:
- *   viewClass       (String) — Fully-qualified demangled class name, e.g. "MyApp.ProductViewController"
- *   viewName        (String) — Simple display name, e.g. "ProductViewController"; customisable (see below)
- *   viewInstanceId  (String) — UUID unique to this single visible lifetime of the view
- *   loadTimeMs      (Double, milliseconds) — viewDidLoad → viewDidAppear
- *   timeVisibleMs   (Double, milliseconds) — viewDidAppear → viewDidDisappear
- *   containsWebView     (Bool) — a visible WKWebView was in the view tree at some point in the visit
- *   isFullScreenWebView (Bool) — one such web view covered ≥ 80% of the content area (see
- *                                NRMAWebViewPresence); implies containsWebView
- *   isTopLevelView      (Bool) — a screen in its own right, not a child embedded in another tracked
- *                                screen (see `isTopLevelController(_:)`)
+ * Attributes on each event:
+ *   viewClass           (String) — demangled, module-qualified, e.g. "MyApp.ProductViewController"
+ *   viewName            (String) — simple name, e.g. "ProductViewController"; customisable (below)
+ *   viewInstanceId      (String) — UUID for this one visible lifetime
+ *   loadTimeMs          (Double) — viewDidLoad → viewDidAppear
+ *   timeVisibleMs       (Double) — viewDidAppear → viewDidDisappear
+ *   containsWebView     (Bool)   — a visible WKWebView was in the view tree at some point in the visit
+ *   isFullScreenWebView (Bool)   — one covered ≥ 80% of the content area (NRMAWebViewPresence);
+ *                                  implies containsWebView
+ *   isTopLevelView      (Bool)   — not embedded in another tracked screen (`isTopLevelController(_:)`)
  *
- * The three booleans are always written, so `WHERE containsWebView IS false` matches every native
- * screen. They are not written on manual (setCurrentView:) events: the agent never sees those screens.
+ * The booleans are always written, so `WHERE containsWebView IS false` matches every native screen.
+ * Manual (setCurrentView:) events never carry them: the agent cannot see those screens.
  *
  * ─── Customising viewName ────────────────────────────────────────────────────
  *
- * No protocol adoption or header import required. Just implement nrMobileViewName on any
- * UIViewController subclass and it will be picked up automatically.
+ * Implement nrMobileViewName on any UIViewController subclass; no protocol or import needed. A nil or
+ * empty return falls back to the demangled class name: the hook renames a view, it cannot suppress
+ * one. Whether views are collected is decided only by NRFeatureFlag_AutomaticMobileViews.
  *
- * Objective-C:
- *   - (nullable NSString *)nrMobileViewName { return @"Product Detail"; }
- *
- * Swift (no 'override' — there is no base implementation to override):
- *   @objc func nrMobileViewName() -> String? { "Product Detail" }
- *
- * Return values:
- *   - non-empty string → used as viewName.
- *   - empty string ""  → falls back to the demangled class name.
- *   - nil              → falls back to the demangled class name.
- *
- * The hook renames a view; it cannot suppress one. Returning nil used to mean "ignore this view
- * entirely", which made the natural Swift shape -- compute a name, return nil when there is nothing
- * better -- silently drop the screen. Whether views are collected at all is decided by the
- * NRFeatureFlag_AutomaticMobileViews flag.
+ *   Objective-C:  - (nullable NSString *)nrMobileViewName { return @"Product Detail"; }
+ *   Swift (no `override`, there is no base implementation):
+ *                 @objc func nrMobileViewName() -> String? { "Product Detail" }
  *
  * ─── Custom attributes ───────────────────────────────────────────────────────
  *
- * Optionally implement nrMobileViewAttributes to attach extra attributes to every MobileView event
- * emitted for the view. Reserved keys (viewClass, viewName, viewInstanceId, previousView,
- * previousViewInstanceId, uiFramework, loadTimeMs, loadTimeUnavailableReason, timeVisibleMs,
- * containsWebView, isFullScreenWebView, isTopLevelView) are dropped.
+ * Implement nrMobileViewAttributes to add attributes to every event for the view. Reserved keys
+ * (viewClass, viewName, viewInstanceId, previousView, previousViewInstanceId, uiFramework,
+ * loadTimeMs, loadTimeUnavailableReason, timeVisibleMs, containsWebView, isFullScreenWebView,
+ * isTopLevelView) are dropped.
  *
- * Objective-C:
- *   - (nullable NSDictionary<NSString *, id> *)nrMobileViewAttributes {
- *       return @{ @"productId": @42, @"section": @"detail" };
- *   }
- *
- * Swift:
- *   @objc func nrMobileViewAttributes() -> [String: Any]? {
- *       ["productId": 42, "section": "detail"]
- *   }
- * ─────────────────────────────────────────────────────────────────────────────
+ *   Objective-C:  - (nullable NSDictionary<NSString *, id> *)nrMobileViewAttributes {
+ *                     return @{ @"productId": @42, @"section": @"detail" };
+ *                 }
+ *   Swift:        @objc func nrMobileViewAttributes() -> [String: Any]? {
+ *                     ["productId": 42, "section": "detail"]
+ *                 }
  */
 internal final class NRMAMobileViewTracker {
 
@@ -92,16 +73,8 @@ internal final class NRMAMobileViewTracker {
         "UIInputWindowController",
         "UITrackingElementWindowController",
         "UIKitTabBarController",
-        // Plain UITabBarController was missing while UIKitTabBarController (the SwiftUI-backed
-        // container on newer OSes) and UINavigationController were both here -- an omission, not a
-        // decision. It is a container, not a screen: a tab switch is reported by the child view
-        // controllers' own viewDidAppear:/viewDidDisappear:, so tracking the container adds no
-        // signal. It did add harm. Because UIKit fires the outgoing tab's viewDidDisappear:
-        // *before* the incoming tab's viewDidAppear:, the container sat underneath on the visible
-        // stack and was "uncovered" on every switch -- synthesizing a re-appearance of the tab bar
-        // itself, and making it the previousView of the incoming tab instead of the tab left
-        // behind. A user's own UITabBarController subclass has its own class name and is
-        // unaffected.
+        // A container: its tabs' own appear/disappear report a switch. Tracked, it became the incoming
+        // tab's previousView instead of the tab left behind. App subclasses have their own class names.
         "UITabBarController",
         "TabHostingController",
         "UIHostingController",
@@ -114,14 +87,12 @@ internal final class NRMAMobileViewTracker {
         "UISystemInputAssistantViewController",
         "UIKitNavigationController",
         "_UICursorAccessoryViewController",
-        // An alert or action sheet interrupts a screen; it is not one. Reported, a logout
-        // confirmation became a visit of its own and the referrer of the screen after it.
+        // Interrupts a screen; reported, a confirmation alert became a visit and the next screen's referrer.
         "UIAlertController",
         "NotifyingMulticolumnSplitViewController",
         "_UIContextMenu",
-        // Screen Time's controllers, which WebKit attaches inside every WKWebView. Reported, each
-        // web screen was followed by an STWebpageController "visit" with no parent of its own,
-        // which then became the previousView of whatever screen the user went to next.
+        // Screen Time controllers WebKit attaches inside every WKWebView. Reported, each became a
+        // parentless visit and the previousView of the next screen.
         "STWebpageController",
         "STWebRemoteViewController",
     ]
@@ -137,14 +108,12 @@ internal final class NRMAMobileViewTracker {
 
     // MARK: - Swift name demangling
 
-    /// Strips the outermost module prefix from a (possibly generic) type name.
-    ///
-    /// Scans for the first '.' at angle-bracket depth 0, which is the module separator. This avoids
-    /// the "trailing >" bug caused by finding a '.' inside generic params.
+    /// Strips the outermost module prefix: up to the first '.' outside angle brackets, so a '.' in
+    /// generic parameters is not taken for it.
     ///
     ///   "NRTestApp.ProductViewController"            → "ProductViewController"
     ///   "SwiftUI.UIHostingController<NRTestApp.Foo>" → "UIHostingController<NRTestApp.Foo>"
-    ///   "UIViewController"                           → "UIViewController"  (no dot → unchanged)
+    ///   "UIViewController"                           → "UIViewController"
     static func stripOuterModule(_ name: String) -> String {
         var depth = 0
         for (offset, character) in name.utf16.enumerated() {
@@ -168,16 +137,9 @@ internal final class NRMAMobileViewTracker {
         return unsafeBitCast(symbol, to: SwiftDemangle.self)
     }()
 
-    /// Returns the demangled type name for `cls`.
-    ///
-    /// - fullName true  → "ModuleName.ClassName"  (viewClass attribute)
-    /// - fullName false → "ClassName"             (viewName attribute)
-    ///
-    /// Handles three cases:
-    ///   1. Mangled Swift names (_Tt…): demangled via swift_demangle, then module-stripped if needed.
-    ///   2. Already-demangled module-qualified names (e.g. "NRTestApp.Foo" returned directly by newer
-    ///      Swift runtimes): module-stripped without demangling step.
-    ///   3. Plain ObjC names ("UIViewController"): returned as-is.
+    /// `cls`'s demangled name: module-qualified when `fullName` (viewClass), else module-stripped
+    /// (viewName). Handles mangled Swift names (`_Tt…`, via swift_demangle), names newer runtimes
+    /// already return demangled ("NRTestApp.Foo"), and plain ObjC names (unchanged).
     static func demangledName(of cls: AnyClass, fullName: Bool) -> String {
         let rawName = NSStringFromClass(cls)
         var qualified = rawName
@@ -191,8 +153,6 @@ internal final class NRMAMobileViewTracker {
             }
         }
 
-        // Strip outermost module prefix for the simple viewName. Works on both swift_demangle output
-        // and names already returned demangled by the runtime (e.g. "NRTestApp.TextMaskingViewController").
         return fullName ? qualified : stripOuterModule(qualified)
     }
 
@@ -202,24 +162,21 @@ internal final class NRMAMobileViewTracker {
 
     /// What the tracker knows about one controller, held as an associated object on it.
     private final class VisitState {
-        /// Set at viewDidLoad; the construction start loadTimeMs is measured from. Cleared when the
-        /// visit closes, so a screen the user returns to -- not rebuilt -- has nothing to time.
+        /// viewDidLoad time, where loadTimeMs starts. Cleared when the visit closes: a screen the user
+        /// returns to was not rebuilt and has nothing to time.
         var loadTimestamp: CFAbsoluteTime?
-        /// Set when a visit opens and cleared when it closes; its presence is what "a visit is open" means.
+        /// Non-nil exactly while a visit is open.
         var appearTimestamp: CFAbsoluteTime?
         /// Fresh UUID for each visible lifetime.
         var instanceId: String?
-        /// The referrer as of this appearance (previousView / previousViewInstanceId). Captured at
-        /// viewDidAppear: and held until the single event is emitted at viewDidDisappear:, because by
-        /// then the shared context's "previous view" is this screen itself and whatever replaced it is
-        /// current -- reading the referrer at emit time would name the wrong screen.
+        /// previousView / previousViewInstanceId as of this appearance; see
+        /// `NRMAViewContext.previousViewAttributes()` for why it is captured then.
         var referrer: [String: Any]?
-        /// The resolved SwiftUI screen for a hosting controller. Cached rather than re-resolved so the
-        /// emitted event cannot report a different viewName than the appearance it describes -- and so
-        /// the mirror walk in the resolver runs once per screen instead of once per appearance.
+        /// Cached so the event names the screen as it appeared, and the resolver's mirror walk runs
+        /// once per screen rather than per appearance.
         var swiftUIScreen: SwiftUIScreenIdentity?
-        /// Whether this visit is a top-level screen, decided at viewDidAppear: and held for the visit
-        /// (and across a background flush and re-open) so the event and the context bookkeeping agree.
+        /// Decided at viewDidAppear: and kept for the visit, across a background flush and re-open, so
+        /// the event and the context bookkeeping agree.
         var isTopLevel: Bool?
     }
 
@@ -238,24 +195,10 @@ internal final class NRMAMobileViewTracker {
 
     // MARK: - On-screen controllers
 
-    /*
-     * Controllers believed to be on screen: appeared and not yet disappeared.
-     *
-     * The per-visit facts live as associated objects on the controllers themselves, which is enough for
-     * viewDidAppear:/viewDidDisappear: -- each call already has the controller in hand. Backgrounding
-     * does not: the app is going away with views still on screen, and there is no lifecycle callback
-     * per controller to hang the close-out on (neither viewDidDisappear: nor viewWillDisappear: fires
-     * when an app is backgrounded). So the set has to be enumerable, which is what this is for.
-     *
-     * Held weakly and in appear order. Weakly because a controller must not be kept alive by the agent
-     * observing it; in order because the foreground path re-pushes these onto the shared view context's
-     * visible stack, and the stack is meaningful only bottom-up -- pushing them in a different order
-     * would make the wrong screen current.
-     *
-     * Mutated from viewDidAppear:/viewDidDisappear: and read by the background/foreground handlers. All
-     * of those are main-thread in practice; the lock is here because "in practice" is not a guarantee
-     * worth a corrupted array, and it is never held while an event is recorded.
-     */
+    // Controllers appeared and not yet disappeared, so backgrounding can enumerate open visits
+    // (`flushOpenVisitsOnBackground()`). Weak, so the agent keeps no controller alive; in appear order,
+    // because foregrounding re-pushes them onto the context's visible stack, which is meaningful only
+    // bottom-up. Main-thread in practice, locked anyway; never locked while an event is recorded.
     private struct WeakController {
         weak var controller: UIViewController?
     }
@@ -265,8 +208,7 @@ internal final class NRMAMobileViewTracker {
 
     private static func markOnScreen(_ controller: UIViewController) {
         onScreenLock.withLock {
-            // Drop any existing entry first, so a repeated appearance moves the controller to the top
-            // rather than leaving a stale duplicate lower down. Deallocated entries are swept on the way.
+            // A repeated appearance moves the controller to the top; deallocated entries are swept.
             onScreen.removeAll { $0.controller == nil || $0.controller === controller }
             onScreen.append(WeakController(controller: controller))
         }
@@ -278,26 +220,17 @@ internal final class NRMAMobileViewTracker {
         }
     }
 
-    /// Snapshot of the on-screen controllers, oldest first. Strong references for the duration of the
-    /// caller's loop, so a controller cannot be deallocated halfway through being reported.
+    /// The on-screen controllers, oldest first, held strongly so none deallocates mid-loop.
     private static func onScreenControllers() -> [UIViewController] {
         onScreenLock.withLock { onScreen.compactMap { $0.controller } }
     }
 
     // MARK: - Helpers
 
-    /*
-     * True when some part of the controller's view is actually visible: it is in a window, neither it
-     * nor any ancestor is hidden, and it overlaps the window's bounds.
-     *
-     * viewDidAppear: alone does not say that. UIKit delivers it to every child of an appearing parent,
-     * including one parked off-screen until the user reveals it -- a side-menu drawer constrained to
-     * leading = -width. Treated as appeared, such a drawer was reported as visible for as long as its
-     * parent was, and as the most recent appearance it became the referrer of whatever appeared next.
-     *
-     * Alpha is deliberately not consulted: a screen that fades its content in from alpha 0 in
-     * viewDidAppear: is being shown, not hidden, and would be dropped.
-     */
+    /// True when part of the view is visible: in a window, no hidden ancestor, overlapping the window.
+    /// viewDidAppear: alone does not mean that: UIKit sends it to every child of an appearing parent,
+    /// including a side-menu drawer parked off-screen, which would otherwise count as visible and
+    /// become the next screen's referrer. Alpha is ignored: a screen fading in from 0 is being shown.
     static func isControllerViewOnScreen(_ controller: UIViewController) -> Bool {
         guard let view = controller.viewIfLoaded, let window = view.window else { return false }
 
@@ -311,16 +244,7 @@ internal final class NRMAMobileViewTracker {
         return !visible.isNull && visible.width > 0 && visible.height > 0
     }
 
-    /**
-     * Resolves the display name for a view controller, honoring the optional nrMobileViewName hook.
-     *
-     * Always names the view. A nil or empty return from the hook falls back to the demangled class
-     * name; there is no return value that opts a view out. Nil used to mean "ignore this view", so a
-     * hook that computes its name and returns nil when it has nothing better -- the natural shape for
-     * an optional-returning Swift method -- silently dropped the screen instead of naming it after its
-     * class. Screens are reported or not by the AutomaticMobileViews flag, which is one decision the
-     * customer makes once, rather than per view controller in code the agent cannot see.
-     */
+    /// The nrMobileViewName hook's non-empty result, else the demangled simple class name.
     private static func viewName(for controller: UIViewController) -> String {
         let selector = NSSelectorFromString("nrMobileViewName")
         if controller.responds(to: selector),
@@ -328,12 +252,10 @@ internal final class NRMAMobileViewTracker {
            !custom.isEmpty {
             return custom
         }
-        // Demangled simple name, e.g. "ProductDetailViewController"
         return demangledName(of: objcClass(of: controller), fullName: false)
     }
 
-    /// Custom attributes from the optional nrMobileViewAttributes hook, or nil. Attributes are merged
-    /// into emitted MobileView events; reserved keys are dropped.
+    /// The nrMobileViewAttributes hook's result, or nil.
     private static func customAttributes(for controller: UIViewController) -> [String: Any]? {
         let selector = NSSelectorFromString("nrMobileViewAttributes")
         guard controller.responds(to: selector) else { return nil }
@@ -342,25 +264,16 @@ internal final class NRMAMobileViewTracker {
 
     // MARK: - Automatic SwiftUI screens
 
-    /**
-     * True when this controller is a SwiftUI hosting controller and automatic SwiftUI collection is on.
-     *
-     * The looser of the two gates. Used by viewDidLoad, which must record a construction start
-     * *before* the host has a parent -- at that point it cannot yet be known whether the host will
-     * turn out to be a navigated-to screen, and a timestamp on a host that never becomes one is
-     * harmless.
-     */
+    /// A SwiftUI hosting controller, with automatic SwiftUI collection on. The looser gate, for
+    /// viewDidLoad: the host has no parent yet, so whether it is a screen is unknowable, and a load
+    /// timestamp on one that is not is harmless.
     private static func isAutomaticSwiftUIHost(_ controller: UIViewController) -> Bool {
         NRMAFlags.shouldEnableAutomaticSwiftUIViews() && SwiftUIScreenResolver.isSwiftUIHost(controller)
     }
 
-    /**
-     * The resolved screen for a SwiftUI host, or nil when this host is not a screen.
-     *
-     * nil covers every "emit nothing" case the resolver owns: a decorative sub-host such as the one
-     * SwiftUI creates for a navigation title, a content type that could not be recovered from inside
-     * AnyView, and a view already carrying .NRMobileView(...) -- which owns its own reporting.
-     */
+    /// The resolved screen for a SwiftUI host, or nil when it is not one: a decorative sub-host (such
+    /// as a navigation title's), content unrecoverable from inside AnyView, or a view carrying
+    /// .NRMobileView(...), which reports itself.
     private static func swiftUIScreen(for controller: UIViewController) -> SwiftUIScreenIdentity? {
         guard isAutomaticSwiftUIHost(controller) else { return nil }
 
@@ -373,19 +286,12 @@ internal final class NRMAMobileViewTracker {
         return resolved
     }
 
-    /**
-     * The name a controller reports under, or nil when it is not a screen the agent reports: a system
-     * container or host, or a SwiftUI host the resolver does not vouch for. Also returns the resolved
-     * SwiftUI screen, if any.
-     *
-     * The one definition of "tracked", shared by viewDidAppear: and by the top-level walk, so a parent
-     * is judged by the same rule its own appearance was.
-     */
+    /// The name a controller reports under, with its SwiftUI screen if any; nil for a system container
+    /// or host, or an unvouched SwiftUI host. The one definition of "tracked", shared by viewDidAppear:
+    /// and the top-level walk so a parent is judged by the rule its own appearance was.
     private static func trackedViewName(of controller: UIViewController)
         -> (viewName: String, swiftUIScreen: SwiftUIScreenIdentity?)? {
-        // A SwiftUI host reports as a screen only when the resolver vouches for it. Resolved first
-        // because it is what lifts the class-prefix exclusion that would otherwise drop every
-        // hosting controller.
+        // Resolved first: a vouched SwiftUI screen lifts the class-prefix exclusion on hosting controllers.
         let screen = swiftUIScreen(for: controller)
 
         if screen == nil && shouldSkipClass(objcClass(of: controller)) { return nil }
@@ -395,39 +301,20 @@ internal final class NRMAMobileViewTracker {
         return (viewName, screen)
     }
 
-    /*
-     * A container whose children are the screens: navigation, tab bar, split view and page controllers,
-     * subclasses included, and SwiftUI's private equivalents (the same rule the SwiftUI resolver uses to
-     * decide a host was navigated to).
-     *
-     * Subclasses count because nearly every app subclasses UINavigationController or UITabBarController;
-     * judged by class name instead, every screen in such an app would read as embedded in its own
-     * navigation stack.
-     */
+    /// Navigation, tab bar, split view and page controllers, subclasses included (nearly every app
+    /// subclasses them), and SwiftUI's private equivalents (`SwiftUIScreenResolver.isNavigationContainer`).
     private static func isNavigationContainer(_ controller: UIViewController) -> Bool {
         controller is UISplitViewController
             || controller is UIPageViewController
             || SwiftUIScreenResolver.isNavigationContainer(controller)
     }
 
-    /*
-     * True when `controller` is a screen in its own right; false when it is embedded in another screen
-     * the agent reports. The isTopLevelView attribute.
-     *
-     * Walks up the parent chain to the first ancestor that decides it. A navigation container (see
-     * above) means `controller` fills one of its screen slots: top level. A tracked controller means
-     * `controller` was embedded with addChild(_:), directly or through a customer's own container: not
-     * top level. Anything else -- a SwiftUI host that is not a screen, a system host the agent excludes
-     * -- is transparent and the walk continues. No parent at all, as for a modal root, is top level.
-     *
-     * Stopping at the *first* navigation container rather than requiring every ancestor to be one is
-     * deliberate. Apps commonly put their whole navigation inside a root container of their own: a
-     * drawer, a custom chrome, or (ExpensesTracker's Home) a screen that embeds a UITabBarController. The
-     * stricter rule would mark every screen in such an app as embedded and empty its navigation flow.
-     *
-     * An embedded controller's visit is reported, but never becomes the shared context's current view:
-     * it is never the previousView of another screen, and its own event carries no previousView.
-     */
+    /// isTopLevelView: false when `controller` is embedded in another tracked screen. Walks up to the
+    /// first deciding ancestor: a navigation container means top level; a tracked controller means
+    /// embedded via addChild(_:); anything else (a non-screen SwiftUI host, an excluded system host) is
+    /// skipped. No parent, as for a modal root, is top level. Stopping at the first container keeps an
+    /// app whose navigation sits inside its own root container (a drawer, custom chrome, a screen
+    /// embedding a UITabBarController) from reading as entirely embedded.
     static func isTopLevelController(_ controller: UIViewController) -> Bool {
         var ancestor = controller.parent
         while let current = ancestor {
@@ -456,104 +343,74 @@ internal final class NRMAMobileViewTracker {
     // MARK: - Lifecycle hooks
 
     private static func viewDidLoad(_ controller: UIViewController) {
-        // SwiftUI hosts are excluded by class prefix for the UIKit path, but under automatic SwiftUI
-        // collection their construction start is exactly what makes loadTimeMs measurable, so they are
-        // let through here. Their class-derived viewName is a generic modifier stack and is not
-        // consulted: whether this host is a screen, and what it is called, is decided at appear time
-        // once it has a parent.
-        if isAutomaticSwiftUIHost(controller) {
-            ensureVisitState(of: controller).loadTimestamp = NRMAViewContext.monotonicNow()
-            return
+        // SwiftUI hosts skip the exclusions (their class-derived name is a generic modifier stack):
+        // their construction start is what makes loadTimeMs measurable, and whether one is a screen is
+        // decided at appear, once it has a parent.
+        if !isAutomaticSwiftUIHost(controller) {
+            if shouldSkipClass(objcClass(of: controller)) { return }
+            if shouldSkipViewName(viewName(for: controller)) { return }
         }
-
-        if shouldSkipClass(objcClass(of: controller)) { return }
-        if shouldSkipViewName(viewName(for: controller)) { return }
-
         ensureVisitState(of: controller).loadTimestamp = NRMAViewContext.monotonicNow()
     }
 
     private static func viewDidAppear(_ controller: UIViewController) {
+        // Visit already open: an abandoned interactive pop re-sends viewDidAppear: with no
+        // viewDidDisappear:. The visit goes on; reopening would strand it with no event, a stale stack
+        // entry and persisted open visit, a second TTID, and an unbalanced web-view count.
+        if visitState(of: controller)?.appearTimestamp != nil {
+            NRMAWebViewPresence.sample(controller)
+            return
+        }
+
         guard let (viewName, swiftUIScreen) = trackedViewName(of: controller) else { return }
 
-        // Appeared, but not where the user can see it. No visit is opened, so its viewDidDisappear:
-        // finds nothing to close, and it never sits on the visible stack to be "uncovered" later.
+        // Not visible to the user: no visit opens, so viewDidDisappear: finds nothing to close and it
+        // never sits on the visible stack to be uncovered.
         guard isControllerViewOnScreen(controller) else { return }
 
         let state = ensureVisitState(of: controller)
         let appearTime = NRMAViewContext.monotonicNow()
         state.appearTimestamp = appearTime
-        // Fresh UUID for this single visible-lifetime instance
         let uuid = UUID().uuidString
         state.instanceId = uuid
 
-        // Read back rather than passed down because viewDidLoad may never have run for this
-        // appearance. Read *before* the transition: the load start is part of what the transition
-        // records, because it is the origin both the timeToInitialDisplay baseline and every
-        // markViewTiming: on this screen resolve against.
-        //
-        // Absent on every appearance after the first: viewDidLoad fires once per load, and the
-        // visit closing clears it. A screen the user returns to was not rebuilt, so it has nothing to
-        // time.
-        //
-        // viewDidLoad → viewDidAppear is the construction-to-visible boundary. A controller whose
-        // `view` was touched early -- a preloaded tab, an eagerly-built container child -- reports
-        // everything since that load, up to NRMAViewTiming.maxMilliseconds. Past that the start is not
-        // vouched for.
+        // Read back because viewDidLoad may not have run for this appearance; absent after the first
+        // appearance per load. A controller whose view loaded early (a preloaded tab, an eager child)
+        // reports everything since, up to NRMAViewTiming.maxMilliseconds.
         let loadTimestamp = state.loadTimestamp
 
-        // An embedded child still gets its own visit and event, but stays out of the shared context:
-        // it never becomes the current view, so it is never the previousView of the next screen,
-        // breadcrumbs and timing marks recorded while it is visible belong to the screen embedding it,
-        // and it cannot be "uncovered" when something above it goes away. Its event carries no
-        // referrer.
+        // An embedded child gets its own visit and event but stays out of the shared context: never
+        // current, so never a previousView or uncovered, and its event has no referrer. Breadcrumbs
+        // and marks while it shows belong to the screen embedding it.
         let topLevel = isTopLevelController(controller)
         state.isTopLevel = topLevel
 
-        // Enumerable from outside a lifecycle callback, which is what backgrounding needs: it must
-        // close out every visit that is still open, and no per-controller callback fires for it.
         markOnScreen(controller)
 
-        // Web content seen during the visit, sampled now and until the visit ends.
+        // Web content is sampled from now until the visit ends.
         NRMAWebViewPresence.beginVisit(for: controller)
 
         guard topLevel else { return }
 
-        // Make this view current in the shared context so it becomes the referrer for the next view
-        // and for breadcrumbs recorded while it is visible. The platform is the toolkit that observed
-        // this view: a resolved SwiftUI host reports "SwiftUI" so its events are indistinguishable
-        // from what the .NRMobileView modifier produces for the same screen -- consumers should not be
-        // able to tell which producer saw it.
+        // A resolved SwiftUI host reports platform "SwiftUI", so its events match what the
+        // .NRMobileView modifier produces for the same screen.
         NRMAViewContext.shared.transition(toView: viewName,
                                           instanceId: uuid,
                                           appearTime: appearTime,
                                           loadStartTime: loadTimestamp,
                                           platform: uiFramework(for: swiftUIScreen).rawValue)
 
-        // No event is emitted here. One MobileView event is recorded per visit, at
-        // viewDidDisappear:, because a visit cannot be described until it has ended -- timeVisibleMs
-        // is only knowable then. What an appearance *does* know is captured instead: the referrer
-        // below, and the construction start read above (the load timestamp survives until the visit
-        // closes and loadTimeMs is computed from it).
-        //
-        // Stashed now rather than read at emit time: the transition above just made this view
-        // current, so the context's previous view is this appearance's referrer only until the next
-        // screen appears.
         let referrer = NRMAViewContext.shared.previousViewAttributes()
         state.referrer = referrer.isEmpty ? nil : referrer
         noteOpenVisit(controller, swiftUIScreen: swiftUIScreen)
 
-        // The out-of-the-box baseline, so MobileViewTiming dashboards populate with no customer
-        // instrumentation and customer marks such as timeToFullDisplay share its origin. Derived from
-        // the load start and appear time the transition above recorded rather than from a number
-        // passed in here, so the baseline and those marks cannot end up measured from different
-        // instants. No-ops on its own when no construction start was vouched for.
+        // The out-of-the-box baseline, so MobileViewTiming populates with no customer code. Derived
+        // from the origins the transition recorded, so it shares them with customer marks such as
+        // timeToFullDisplay. No-op without a vouched construction start.
         NRMAViewTiming.shared.recordInitialDisplayForCurrentView()
     }
 
-    /*
-     * The event for `controller`'s open visit, all but timeVisibleMs and the screen composition: what
-     * the visit ending reports, and what a crash before then reports for it. Nil when no visit is open.
-     */
+    /// The open visit's event, all but timeVisibleMs and composition; nil when no visit is open.
     private static func openVisitRecord(_ controller: UIViewController,
                                         swiftUIScreen: SwiftUIScreenIdentity?) -> MobileViewRecord? {
         guard let state = visitState(of: controller),
@@ -564,30 +421,22 @@ internal final class NRMAMobileViewTracker {
         if let loadTimestamp = state.loadTimestamp {
             load = .measured(NRMAViewContext.millisecondsBetween(loadTimestamp, and: appearTimestamp))
         } else {
-            // No construction start was observed.
             load = .unavailable(.noConstructionObserved)
         }
 
         return MobileViewRecord(
-            // viewName: the resolved SwiftUI screen name, or the simple demangled name (or custom
-            // override) for UIKit, e.g. "ProductDetailViewController"
             viewName: swiftUIScreen?.viewName ?? viewName(for: controller),
-            // viewClass: fully-qualified demangled name, e.g. "MyApp.ProductDetailViewController"
             viewClass: swiftUIScreen?.viewClass ?? demangledName(of: objcClass(of: controller), fullName: true),
             instanceId: instanceId,
             framework: uiFramework(for: swiftUIScreen),
-            // The referrer this screen appeared from, captured back at viewDidAppear:.
             referrer: .captured(name: state.referrer?[NRViewAttribute.previousView] as? String,
                                 instanceId: state.referrer?[NRViewAttribute.previousViewInstanceId] as? String),
             load: load,
             custom: customAttributes(for: controller))
     }
 
-    /*
-     * Hands the shared context the event `controller`'s visit, just opened, would send if it ended now,
-     * so a crash before it ends still reports it. Web content seen so far, which for most screens is all
-     * they show: a web view added later in the visit is not reflected.
-     */
+    /// Hands the context the just-opened visit's event, so a crash before it ends still reports it.
+    /// Web content is as seen so far, which for most screens is all: a web view added later is missed.
     private static func noteOpenVisit(_ controller: UIViewController, swiftUIScreen: SwiftUIScreenIdentity?) {
         guard var record = openVisitRecord(controller, swiftUIScreen: swiftUIScreen),
               let appearTimestamp = visitState(of: controller)?.appearTimestamp else { return }
@@ -595,25 +444,17 @@ internal final class NRMAMobileViewTracker {
         record.composition = NRViewComposition(containsWebView: web.containsWebView,
                                                isFullScreenWebView: web.isFullScreenWebView,
                                                isTopLevelView: visitIsTopLevel(controller))
-        // No name, no event: nothing is kept for a crash to report.
+        // An unnamed visit emits nothing, so a crash has nothing to report.
         guard !record.viewName.isEmpty else { return }
         NRMAViewContext.shared.noteOpenVisit(record.instanceId, appearTime: appearTimestamp,
                                              eventAttributes: record.attributes())
     }
 
-    /*
-     * Ends the visit `controller` is in: records its one MobileView event and drops it from the shared
-     * view context's visible stack.
-     *
-     * Two callers, and the difference between them is why this is a function rather than the body of
-     * viewDidDisappear:. The lifecycle callback means "this screen is gone". The background handler
-     * means "the app is gone, with this screen still on it" -- the visit has ended either way, and
-     * ended at `endTime`, but only the first should stop treating the controller as on screen.
-     *
-     * A no-op when there is no open visit to end: viewDidAppear: was never observed for this instance
-     * (the agent started mid-session, or the view was skipped on appear), or the visit was already
-     * closed out by a background flush and no foreground has re-opened it.
-     */
+    /// Ends `controller`'s visit at `endTime`: emits its one event and drops it from the context's
+    /// visible stack. Shared by viewDidDisappear: ("this screen is gone") and the background flush
+    /// ("the app is gone, screen still up"); only the former takes it off the on-screen list. A no-op
+    /// with no open visit: its appearance was never observed (agent started mid-session, view skipped)
+    /// or a background flush already closed it.
     private static func closeVisit(_ controller: UIViewController, swiftUIScreen: SwiftUIScreenIdentity?,
                                    endTime: CFAbsoluteTime, departure: NRMAViewDeparture) {
         guard var record = openVisitRecord(controller, swiftUIScreen: swiftUIScreen),
@@ -629,48 +470,28 @@ internal final class NRMAMobileViewTracker {
                                                isTopLevelView: topLevel)
         if !record.viewName.isEmpty { record.emit() }
 
-        // An embedded child never joined the visible-view stack (see viewDidAppear:), so it has nothing
-        // to leave.
+        // Embedded children never joined the stack. For UIKit alone this is bookkeeping (the uncovered
+        // screen's own viewDidAppear: follows), but a UIKit controller can be what a SwiftUI view covered.
         if topLevel {
-            // Drop this instance from the visible-view stack. For UIKit this is bookkeeping rather than
-            // a fix: viewDidAppear: fires on pop, so the uncovered screen reports a real appearance
-            // moments from now, which supersedes anything synthesized here. Keeping the stack accurate
-            // matters because a UIKit controller can be what a *SwiftUI* view was covering.
             NRMAViewContext.shared.viewDidDisappearNamed(record.viewName, instanceId: record.instanceId,
                                                          departure: departure)
         }
 
-        // Clear per-instance timing so stale data isn't carried forward. Clearing the appear timestamp
-        // is also what marks the visit closed, so a later viewDidDisappear: for a controller already
-        // flushed at background finds nothing to report rather than emitting the visit twice.
-        //
-        // The referrer is deliberately kept: if the app is foregrounded with this screen still up, the
-        // re-opened visit was still reached from the same place, and re-reading the context then would
-        // name this screen as its own referrer.
+        // Clearing appearTimestamp closes the visit, so a viewDidDisappear: after a background flush
+        // reports nothing. The referrer is kept: a visit re-opened at foreground was reached from the
+        // same place, and re-reading the context then would name this screen as its own referrer.
         state.loadTimestamp   = nil
         state.appearTimestamp = nil
         state.instanceId      = nil
     }
 
-    /*
-     * Starts a new visit for a controller that is still on screen after the app came back.
-     *
-     * Backgrounding ended the previous visit, and nothing re-announces a screen on the way back in:
-     * neither viewDidAppear: nor viewWillAppear: fires when an app is foregrounded, because from
-     * UIKit's point of view the screen never went anywhere. Without this the time the user spends on
-     * that screen after returning belongs to no visit at all, and the shared context's visible stack
-     * has a hole where this screen used to be -- so the next screen to appear would report whatever is
-     * left underneath as its referrer.
-     *
-     * No construction start: nothing was built or laid out, the app was merely resumed. That is the
-     * same shape as any other visit with no observed load, so `loadTimeMs` is omitted and the reason
-     * recorded rather than a zero being invented.
-     */
+    /// Opens a new visit for a controller still on screen at foreground (see
+    /// `reopenOpenVisitsOnForeground()`). The app was resumed, not rebuilt, so `loadTimeMs` is omitted
+    /// with its reason rather than a zero being invented.
     private static func reopenVisit(_ controller: UIViewController, swiftUIScreen: SwiftUIScreenIdentity?,
                                     startTime: CFAbsoluteTime) {
-        // Only re-open what a background flush closed. A controller whose visit is somehow still open
-        // must be left alone: overwriting its appear timestamp would strand that visit -- no event for
-        // it, and its entry stuck on the visible stack for another disappearance to resurrect.
+        // Only re-open what a flush closed: overwriting a still-open visit would strand it, with no
+        // event and its stack entry left for another disappearance to resurrect.
         if visitState(of: controller)?.appearTimestamp != nil { return }
 
         let viewName = swiftUIScreen?.viewName ?? self.viewName(for: controller)
@@ -683,8 +504,7 @@ internal final class NRMAMobileViewTracker {
 
         NRMAWebViewPresence.beginVisit(for: controller)
 
-        // Top-level-ness is kept from the appearance: nothing about the controller's place moved while
-        // the app was away.
+        // Kept from the appearance: the controller's place did not change while the app was away.
         guard visitIsTopLevel(controller) else { return }
 
         NRMAViewContext.shared.transition(toView: viewName,
@@ -695,17 +515,10 @@ internal final class NRMAMobileViewTracker {
         noteOpenVisit(controller, swiftUIScreen: swiftUIScreen)
     }
 
-    /*
-     * Why a controller's viewDidDisappear: fired: it is leaving (popped, or dismissed -- itself or any
-     * container above it), or it is only covered (pushed past, under a full-screen presentation, a tab
-     * switched away from).
-     *
-     * The shared context needs the difference because this callback arrives *before* the next screen's
-     * viewDidAppear:. Treating every disappearance of the top screen as a return to what was beneath it
-     * made the screen beneath the referrer of the very push that covered the departing one. Inside a
-     * SwiftUI NavigationView the outer host is always beneath, so every pushed screen, and every return
-     * to one, named the enclosing list as its previousView.
-     */
+    /// `.leaving` if it or any ancestor is being popped or dismissed, else `.covered`. The context
+    /// needs the difference because viewDidDisappear: precedes the next screen's viewDidAppear:.
+    /// Treated as a return to what was beneath, every push inside a SwiftUI NavigationView named the
+    /// outer host as its previousView.
     private static func departure(of controller: UIViewController) -> NRMAViewDeparture {
         var node: UIViewController? = controller
         while let current = node {
@@ -715,35 +528,28 @@ internal final class NRMAMobileViewTracker {
         return .covered
     }
 
-    /*
-     * The disappear sample for containsWebView / isFullScreenWebView. Taken here, not in
-     * viewDidDisappear:, because by then a popped or covered controller's view has normally left the
-     * window and there is nothing left to measure. A no-op for a controller with no visit in progress.
-     *
-     * An interactive pop the user abandons fires this without a viewDidDisappear:; the sample then just
-     * counts as one more look during a visit that goes on.
-     */
+    /// The disappear sample for containsWebView / isFullScreenWebView, taken here because by
+    /// viewDidDisappear: a popped or covered view has normally left the window. No-op without an open
+    /// visit. An abandoned interactive pop fires this without viewDidDisappear:; the sample is then
+    /// one more look during a visit that goes on.
     private static func viewWillDisappear(_ controller: UIViewController) {
         NRMAWebViewPresence.sample(controller)
     }
 
     private static func viewDidDisappear(_ controller: UIViewController) {
-        // Read from the cache viewDidAppear: populated, so the event names the screen as it was when it
-        // appeared even if the host's content has since changed.
         let swiftUIScreen = self.swiftUIScreen(for: controller)
 
         if swiftUIScreen == nil && shouldSkipClass(objcClass(of: controller)) { return }
 
-        // Off the on-screen list before the close-out, and unconditionally: a controller that
-        // disappeared while the app was backgrounded has no visit left to close, but it must still not
-        // be re-opened when the app comes back.
+        // Before the close-out and unconditional: a controller that disappeared while backgrounded has
+        // no visit to close but must not be re-opened at foreground.
         markOffScreen(controller)
 
         closeVisit(controller, swiftUIScreen: swiftUIScreen, endTime: NRMAViewContext.monotonicNow(),
                    departure: departure(of: controller))
 
-        // The referrer outlives a background-flushed visit (see closeVisit), but not a real
-        // disappearance -- the next appearance of this controller gets its own, and is placed afresh.
+        // Unlike a background flush, a real disappearance ends the referrer and placement too; the next
+        // appearance gets its own.
         if let state = visitState(of: controller) {
             state.referrer   = nil
             state.isTopLevel = nil
@@ -755,7 +561,7 @@ internal final class NRMAMobileViewTracker {
     private typealias VoidIMP     = @convention(c) (AnyObject, Selector) -> Void
     private typealias AnimatedIMP = @convention(c) (AnyObject, Selector, Bool) -> Void
 
-    // Original implementations, set once during swizzle setup.
+    // Original implementations, set once by installSwizzles.
     private static var originalViewDidLoad: UnsafeMutableRawPointer?
     private static var originalViewDidAppear: UnsafeMutableRawPointer?
     private static var originalViewWillDisappear: UnsafeMutableRawPointer?
@@ -786,7 +592,7 @@ internal final class NRMAMobileViewTracker {
 
         let viewWillDisappearSelector = #selector(UIViewController.viewWillDisappear(_:))
         let viewWillDisappear: @convention(block) (UIViewController, Bool) -> Void = { controller, animated in
-            // Sampled before the original runs, while the view is still where the user saw it.
+            // Before the original runs, while the view is still where the user saw it.
             NRMAMobileViewTracker.viewWillDisappear(controller)
             if let original = NRMAMobileViewTracker.originalViewWillDisappear {
                 unsafeBitCast(original, to: AnimatedIMP.self)(controller, viewWillDisappearSelector, animated)
@@ -803,8 +609,8 @@ internal final class NRMAMobileViewTracker {
         }
         originalViewDidDisappear = replace(viewDidDisappearSelector, with: viewDidDisappear)
 
-        // Web views added or removed during a visit. Mobile Views' own observer, installed whether or
-        // not NRFeatureFlag_WebViewInstrumentation is on, and it turns none of that on.
+        // Mobile Views' own web-view observer: installed whether or not
+        // NRFeatureFlag_WebViewInstrumentation is on, and turns none of that on.
         NRMAWebViewPresence.installWindowObservers()
         NRLOG_AGENT_INFO("[MobileViews] UIViewController lifecycle tracking started.")
     }()
@@ -820,57 +626,33 @@ internal final class NRMAMobileViewTracker {
 #endif
     }
 
-    /**
-     * Ends the visit of every view that is currently on screen, recording one MobileView event each.
-     *
-     * Call when the app is fully backgrounded. A MobileView event describes a completed visit, and no
-     * UIViewController callback marks that moment: viewDidDisappear: does not fire when an app is
-     * backgrounded, so without this the screen the user was on when they left the app -- the last
-     * screen of most sessions -- reports nothing at all.
-     *
-     * `timeVisibleMs` on these events therefore ends at backgrounding rather than at a navigation. The
-     * event is otherwise ordinary and carries no marker saying so.
-     *
-     * Pair with `reopenOpenVisitsOnForeground()`, or those screens stay closed for the rest of the
-     * session.
-     */
+    /// Ends every on-screen view's visit, one MobileView event each. Call when fully backgrounded: no
+    /// UIViewController callback fires then, so otherwise the screen the user left on, the last of
+    /// most sessions, reports nothing. Its timeVisibleMs ends at backgrounding, unmarked. Pair with
+    /// `reopenOpenVisitsOnForeground()`, or those screens stay closed for the session.
     func flushOpenVisitsOnBackground() {
 #if !os(watchOS)
-        // One instant for every view, so two screens that were on screen together report the same end.
+        // One instant, so screens visible together report the same end.
         let now = NRMAViewContext.monotonicNow()
 
-        // Background: no close-out here uncovers anything, so the view the user left on stays current
-        // whatever order these close in. Unwinding the visible stack instead would make a sheet's
-        // presenter current with the sheet as its previousView, and background requests and a crash in
-        // the background would name the screen beneath the one the user was on.
         for controller in Self.onScreenControllers().reversed() {
             Self.closeVisit(controller, swiftUIScreen: Self.swiftUIScreen(for: controller), endTime: now,
                             departure: .background)
         }
-        // The controllers stay on the on-screen list: they are still on screen, and the app coming back
-        // must be able to re-open them.
+        // They stay on the on-screen list, still on screen, for the foreground re-open.
 #endif
     }
 
-    /**
-     * Starts a new visit for every view still on screen, after `flushOpenVisitsOnBackground()` closed
-     * theirs.
-     *
-     * Call when the app is foregrounded. Foregrounding fires no per-controller appearance callback --
-     * UIKit never took the screen away -- so a visit closed at background would otherwise never
-     * re-open: the user's time on that screen after returning would belong to no visit, and the shared
-     * view context's visible stack would keep a hole where the screen still on the display used to be.
-     *
-     * Each re-opened visit gets a fresh `viewInstanceId` and no `loadTimeMs`: nothing was rebuilt, the
-     * app was resumed. One screen either side of a background therefore reports two visits, which is
-     * the cost of both halves being measured.
-     */
+    /// Opens a new visit for every view still on screen after `flushOpenVisitsOnBackground()`. Call at
+    /// foreground, which fires no appearance callback (UIKit never took the screen away): otherwise the
+    /// time after returning belongs to no visit, and the visible stack has a hole that makes the next
+    /// screen name whatever is beneath as its referrer. Each gets a fresh `viewInstanceId` and no
+    /// `loadTimeMs`, so one screen either side of a background reports two visits.
     func reopenOpenVisitsOnForeground() {
 #if !os(watchOS)
         let now = NRMAViewContext.monotonicNow()
 
-        // Oldest first, the mirror image of the flush: the last one pushed is the one the user is
-        // looking at, and it must end up on top of the visible stack and current.
+        // Oldest first, so the screen the user sees ends up on top of the visible stack and current.
         for controller in Self.onScreenControllers() {
             Self.reopenVisit(controller, swiftUIScreen: Self.swiftUIScreen(for: controller), startTime: now)
         }

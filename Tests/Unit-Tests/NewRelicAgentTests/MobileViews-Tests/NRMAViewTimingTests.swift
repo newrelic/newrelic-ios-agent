@@ -2,14 +2,11 @@
 //  NRMAViewTimingTests.swift
 //  NewRelicAgent
 //
-//  Unit tests for NRMAViewTiming — the validation, capping, and attribute-mapping layer behind
-//  +[NewRelic markViewTiming:] and +[NewRelic recordViewTiming:milliseconds:].
+//  NRMAViewTiming: validation, capping and attribute mapping behind +[NewRelic markViewTiming:] and
+//  +[NewRelic recordViewTiming:milliseconds:]. Tests drive attributes(forTimingNamed:...) directly, so
+//  need no running agent or harvester; the emit path on top is one NRMobileViewEmitter.emitTiming(_:) call.
 //
-//  These tests drive the decision layer (attributes(forTimingNamed:...)) rather than the emit path,
-//  so they need neither a running agent nor a harvester. The emit wrapper on top of it is a single
-//  call to NRMobileViewEmitter.emitTiming(_:).
-//
-//  See docs/superpowers/specs/2026-08-28-mobileview-timing-design.md
+//  See docs/specs/2026-09-02-mobile-views-idd.md
 //
 //  Copyright © 2026 New Relic. All rights reserved.
 //
@@ -21,7 +18,7 @@ final class NRMAViewTimingTests: XCTestCase {
 
     // MARK: - Fake clock
 
-    // Stands in for NRMAViewContext.monotonicNow() so a test can let time pass without sleeping.
+    // Stands in for NRMAViewContext.monotonicNow() so time can pass without sleeping.
     private static var fakeNow: CFAbsoluteTime = 0
 
     private func useFakeClock(_ start: CFAbsoluteTime) {
@@ -33,18 +30,18 @@ final class NRMAViewTimingTests: XCTestCase {
         NRMAViewContext.clockOverride = nil
     }
 
-    private var timing: NRMAViewTiming!   // fresh instance per test, so cap state never leaks between tests
+    private var timing: NRMAViewTiming!   // fresh per test so cap state never leaks
 
     override func setUp() {
         super.setUp()
         timing = NRMAViewTiming()
-        // Timing rides the MobileViews flags. Most tests need it on.
+        // Timing is gated by the MobileViews flags.
         NewRelic.enableFeatures(NRMAFeatureFlags.NRFeatureFlag_AutomaticMobileViews)
     }
 
     override func tearDown() {
         restoreClock()
-        // Both MobileViews flags are opt-in; restore the default so we don't leak flag state.
+        // Both flags are opt-in; restore the default.
         NewRelic.disableFeatures(NRMAFeatureFlags.NRFeatureFlag_AutomaticMobileViews)
         NewRelic.disableFeatures(NRMAFeatureFlags.NRFeatureFlag_ManualMobileViews)
         timing = nil
@@ -52,6 +49,20 @@ final class NRMAViewTimingTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// A customer (non-agent-owned) timing against `snapshot`, defaulting to `snapshotWithView()`.
+    private func attributes(_ name: String, ms: Double, snapshot: NRMAViewTimingSnapshot? = nil,
+                       agentOwned: Bool = false) -> [String: Any]? {
+        timing.attributes(forTimingNamed: name, milliseconds: ms,
+                          snapshot: snapshot ?? snapshotWithView(), agentOwned: agentOwned)
+    }
+
+    /// Records `maxPerViewInstance` customer timings against `snapshot`.
+    private func fillCap(for snapshot: NRMAViewTimingSnapshot) {
+        for i in 0..<NRMAViewTiming.maxPerViewInstance {
+            _ = attributes("mark\(i)", ms: 100, snapshot: snapshot)
+        }
+    }
 
     private func snapshotWithView() -> NRMAViewTimingSnapshot {
         let appear = NRMAViewContext.monotonicNow()
@@ -63,8 +74,8 @@ final class NRMAViewTimingTests: XCTestCase {
                                       hasCurrentView: true)
     }
 
-    /// A view whose producer could not vouch for a construction start: a resurfaced screen, a tab
-    /// selection, or a manual view with no beginViewLoad.
+    /// No vouched construction start: a resurfaced screen, a tab selection, or a manual view with no
+    /// beginViewLoad.
     private func snapshotWithViewLackingLoadStart() -> NRMAViewTimingSnapshot {
         NRMAViewTimingSnapshot(viewName: "ProductDetail",
                                viewInstanceId: "INSTANCE-2",
@@ -85,12 +96,8 @@ final class NRMAViewTimingTests: XCTestCase {
 
     // MARK: - Attribute mapping
 
-    // The join to MobileView is the whole point: viewInstanceId must survive onto the timing event.
     func testTimingCarriesViewIdentityAndRoute() {
-        let attrs = timing.attributes(forTimingNamed: "timeToFullDisplay",
-                                      milliseconds: 842,
-                                      snapshot: snapshotWithView(),
-                                      agentOwned: false)
+        let attrs = attributes("timeToFullDisplay", ms: 842)
 
         XCTAssertNotNil(attrs, "a valid mark against a current view must produce attributes")
         XCTAssertEqual(attrs?["timingName"] as? String, "timeToFullDisplay")
@@ -102,12 +109,8 @@ final class NRMAViewTimingTests: XCTestCase {
                        "previousView makes timings queryable by route, not only by destination")
     }
 
-    // A caller-supplied duration with no view current still lands; it is simply unattributed.
     func testTimingWithoutCurrentViewOmitsViewKeys() {
-        let attrs = timing.attributes(forTimingNamed: "timeToFirstByte",
-                                      milliseconds: 214,
-                                      snapshot: snapshotWithoutView(),
-                                      agentOwned: false)
+        let attrs = attributes("timeToFirstByte", ms: 214, snapshot: snapshotWithoutView())
 
         XCTAssertNotNil(attrs, "a caller-supplied duration is valid even with no current view")
         XCTAssertEqual(attrs?["durationMs"] as? Double, 214)
@@ -117,21 +120,13 @@ final class NRMAViewTimingTests: XCTestCase {
 
     // MARK: - Reserved names
 
-    // timeToInitialDisplay is the agent's OOTB series; customer writes to it would make it incomparable.
     func testReservedInitialDisplayNameIsRejectedFromPublicAPI() {
-        let attrs = timing.attributes(forTimingNamed: "timeToInitialDisplay",
-                                      milliseconds: 120,
-                                      snapshot: snapshotWithView(),
-                                      agentOwned: false)
-
-        XCTAssertNil(attrs, "customers must not be able to write the agent-owned timeToInitialDisplay series")
+        XCTAssertNil(attributes("timeToInitialDisplay", ms: 120),
+                     "customers must not be able to write the agent-owned timeToInitialDisplay series")
     }
 
     func testReservedInitialDisplayNameIsAllowedForAgentOwnedEmission() {
-        let attrs = timing.attributes(forTimingNamed: "timeToInitialDisplay",
-                                      milliseconds: 120,
-                                      snapshot: snapshotWithView(),
-                                      agentOwned: true)
+        let attrs = attributes("timeToInitialDisplay", ms: 120, agentOwned: true)
 
         XCTAssertNotNil(attrs, "the agent's own OOTB baseline must be able to use the reserved name")
         XCTAssertEqual(attrs?["timingName"] as? String, "timeToInitialDisplay")
@@ -140,102 +135,66 @@ final class NRMAViewTimingTests: XCTestCase {
     // MARK: - Name validation
 
     func testEmptyNameIsRejected() {
-        XCTAssertNil(timing.attributes(forTimingNamed: "",
-                                       milliseconds: 100,
-                                       snapshot: snapshotWithView(),
-                                       agentOwned: false))
+        XCTAssertNil(attributes("", ms: 100))
     }
 
     func testOverlongNameIsRejected() {
         let tooLong = String(repeating: "x", count: NRMAViewTiming.maxNameLength + 1)
 
-        XCTAssertNil(timing.attributes(forTimingNamed: tooLong,
-                                       milliseconds: 100,
-                                       snapshot: snapshotWithView(),
-                                       agentOwned: false),
+        XCTAssertNil(attributes(tooLong, ms: 100),
                      "names beyond the length limit are rejected to bound attribute cardinality")
     }
 
     func testNameAtLengthLimitIsAccepted() {
         let atLimit = String(repeating: "x", count: NRMAViewTiming.maxNameLength)
 
-        XCTAssertNotNil(timing.attributes(forTimingNamed: atLimit,
-                                          milliseconds: 100,
-                                          snapshot: snapshotWithView(),
-                                          agentOwned: false),
+        XCTAssertNotNil(attributes(atLimit, ms: 100),
                         "the limit itself is valid; only names past it are rejected")
     }
 
     // MARK: - Value validation
 
-    // A single NaN poisons every average() and percentile() computed over the event type.
     func testNaNDurationIsRejected() {
-        XCTAssertNil(timing.attributes(forTimingNamed: "timeToFullDisplay",
-                                       milliseconds: .nan,
-                                       snapshot: snapshotWithView(),
-                                       agentOwned: false),
+        XCTAssertNil(attributes("timeToFullDisplay", ms: .nan),
                      "NaN must never reach NRDB: it silently poisons every aggregate over the event type")
     }
 
     func testInfiniteDurationIsRejected() {
-        XCTAssertNil(timing.attributes(forTimingNamed: "timeToFullDisplay",
-                                       milliseconds: .infinity,
-                                       snapshot: snapshotWithView(),
-                                       agentOwned: false))
+        XCTAssertNil(attributes("timeToFullDisplay", ms: .infinity))
     }
 
     func testNegativeDurationIsRejected() {
-        XCTAssertNil(timing.attributes(forTimingNamed: "timeToFullDisplay",
-                                       milliseconds: -1,
-                                       snapshot: snapshotWithView(),
-                                       agentOwned: false))
+        XCTAssertNil(attributes("timeToFullDisplay", ms: -1))
     }
 
     func testZeroDurationIsAccepted() {
-        XCTAssertNotNil(timing.attributes(forTimingNamed: "timeToFullDisplay",
-                                          milliseconds: 0,
-                                          snapshot: snapshotWithView(),
-                                          agentOwned: false),
+        XCTAssertNotNil(attributes("timeToFullDisplay", ms: 0),
                         "zero is a legitimate measurement, unlike a negative one")
     }
 
-    // Catches the seconds-passed-where-ms-expected mistake rather than recording a 10-hour view load.
+    // The 10-minute ceiling rejects unit mistakes rather than recording a 10-hour view load.
     func testDurationAboveCeilingIsRejected() {
-        XCTAssertNil(timing.attributes(forTimingNamed: "timeToFullDisplay",
-                                       milliseconds: NRMAViewTiming.maxMilliseconds + 1,
-                                       snapshot: snapshotWithView(),
-                                       agentOwned: false))
+        XCTAssertNil(attributes("timeToFullDisplay", ms: NRMAViewTiming.maxMilliseconds + 1))
     }
 
     // MARK: - Per-view-instance cap
-
+    //
     // The default event buffer holds 1000 events; an unguarded mark in cellForRowAt would evict real data.
+
     func testCustomerTimingsAreCappedPerViewInstance() {
         let snapshot = snapshotWithView()
 
         for i in 0..<NRMAViewTiming.maxPerViewInstance {
-            let attrs = timing.attributes(forTimingNamed: "mark\(i)",
-                                          milliseconds: 100,
-                                          snapshot: snapshot,
-                                          agentOwned: false)
-            XCTAssertNotNil(attrs, "mark \(i) is within the cap and must be accepted")
+            XCTAssertNotNil(attributes("mark\(i)", ms: 100, snapshot: snapshot),
+                            "mark \(i) is within the cap and must be accepted")
         }
 
-        XCTAssertNil(timing.attributes(forTimingNamed: "oneTooMany",
-                                       milliseconds: 100,
-                                       snapshot: snapshot,
-                                       agentOwned: false),
+        XCTAssertNil(attributes("oneTooMany", ms: 100, snapshot: snapshot),
                      "the mark past the cap must be dropped")
     }
 
     func testCapIsPerViewInstanceNotGlobal() {
-        let first = snapshotWithView()
-        for i in 0..<NRMAViewTiming.maxPerViewInstance {
-            _ = timing.attributes(forTimingNamed: "mark\(i)",
-                                  milliseconds: 100,
-                                  snapshot: first,
-                                  agentOwned: false)
-        }
+        fillCap(for: snapshotWithView())
 
         let second = NRMAViewTimingSnapshot(viewName: "Checkout",
                                             viewInstanceId: "INSTANCE-2",
@@ -244,56 +203,29 @@ final class NRMAViewTimingTests: XCTestCase {
                                             loadStartTime: NRMAViewContext.monotonicNow() - 0.100,
                                             hasCurrentView: true)
 
-        XCTAssertNotNil(timing.attributes(forTimingNamed: "timeToFullDisplay",
-                                          milliseconds: 100,
-                                          snapshot: second,
-                                          agentOwned: false),
+        XCTAssertNotNil(attributes("timeToFullDisplay", ms: 100, snapshot: second),
                         "exhausting one view's cap must not silence the next view the user visits")
     }
 
-    // The OOTB baseline must never be the row that gets dropped.
     func testAgentOwnedTimingIsNotSubjectToCustomerCap() {
         let snapshot = snapshotWithView()
-        for i in 0..<NRMAViewTiming.maxPerViewInstance {
-            _ = timing.attributes(forTimingNamed: "mark\(i)",
-                                  milliseconds: 100,
-                                  snapshot: snapshot,
-                                  agentOwned: false)
-        }
+        fillCap(for: snapshot)
 
-        XCTAssertNotNil(timing.attributes(forTimingNamed: "timeToInitialDisplay",
-                                          milliseconds: 120,
-                                          snapshot: snapshot,
-                                          agentOwned: true),
+        XCTAssertNotNil(attributes("timeToInitialDisplay", ms: 120, snapshot: snapshot, agentOwned: true),
                         "a customer exhausting the cap must not suppress the agent's own baseline row")
     }
 
-    // MARK: - Unattributed cap
-
-    private func fillCap(for snapshot: NRMAViewTimingSnapshot) {
-        for i in 0..<NRMAViewTiming.maxPerViewInstance {
-            _ = timing.attributes(forTimingNamed: "mark\(i)",
-                                  milliseconds: 100,
-                                  snapshot: snapshot,
-                                  agentOwned: false)
-        }
-    }
+    // MARK: - Unattributed cap (only a session start reopens it)
 
     func testUnattributedCapReopensOnSessionStart() {
         let snapshot = snapshotWithoutView()
         fillCap(for: snapshot)
-        XCTAssertNil(timing.attributes(forTimingNamed: "timeToFirstByte",
-                                       milliseconds: 214,
-                                       snapshot: snapshot,
-                                       agentOwned: false),
+        XCTAssertNil(attributes("timeToFirstByte", ms: 214, snapshot: snapshot),
                      "precondition: the unattributed bucket is full")
 
         timing.resetUnattributedCapForNewSession()
 
-        XCTAssertNotNil(timing.attributes(forTimingNamed: "timeToFirstByte",
-                                          milliseconds: 214,
-                                          snapshot: snapshot,
-                                          agentOwned: false),
+        XCTAssertNotNil(attributes("timeToFirstByte", ms: 214, snapshot: snapshot),
                         "each session starts with an empty unattributed bucket")
     }
 
@@ -304,10 +236,7 @@ final class NRMAViewTimingTests: XCTestCase {
 
         Self.fakeNow += 60 * 60   // an hour later, same session
 
-        XCTAssertNil(timing.attributes(forTimingNamed: "timeToFirstByte",
-                                       milliseconds: 214,
-                                       snapshot: snapshot,
-                                       agentOwned: false),
+        XCTAssertNil(attributes("timeToFirstByte", ms: 214, snapshot: snapshot),
                      "only a session start reopens the unattributed bucket")
     }
 
@@ -315,7 +244,7 @@ final class NRMAViewTimingTests: XCTestCase {
         let unattributed = snapshotWithoutView()
         fillCap(for: unattributed)
 
-        // Enough view instances to push every older bucket out of cap bookkeeping.
+        // More visits than the tracked-bucket limit, so every older view bucket is evicted.
         for i in 0..<100 {
             let visit = NRMAViewTimingSnapshot(viewName: "Feed",
                                                viewInstanceId: "VISIT-\(i)",
@@ -323,26 +252,18 @@ final class NRMAViewTimingTests: XCTestCase {
                                                appearTime: NRMAViewContext.monotonicNow(),
                                                loadStartTime: nil,
                                                hasCurrentView: true)
-            _ = timing.attributes(forTimingNamed: "timeToFullDisplay", milliseconds: 100, snapshot: visit, agentOwned: false)
+            _ = attributes("timeToFullDisplay", ms: 100, snapshot: visit)
         }
 
-        XCTAssertNil(timing.attributes(forTimingNamed: "timeToFirstByte",
-                                       milliseconds: 214,
-                                       snapshot: unattributed,
-                                       agentOwned: false),
+        XCTAssertNil(attributes("timeToFirstByte", ms: 214, snapshot: unattributed),
                      "only a session start reopens the unattributed bucket")
     }
 
     // MARK: - Public API gating
 
-    // markViewTiming measures from the current view's appear time; with no view there is no zero point.
-    //
-    // NRMAViewContext is a shared singleton, so this drives it to a known state rather than assuming
-    // the suite left it empty: setting a manual view makes the context's current view manual whatever
-    // it was before, and flushing it closes that view's visit. The view stays current, but a closed
-    // visit has no zero point to measure from, so a mark has nothing to attach to. Going through the
-    // context directly rather than +[NewRelic setCurrentView:] keeps the test independent of whether an
-    // agent is running.
+    // NRMAViewContext is a shared singleton, so force a known state: set a manual view, then flush it.
+    // The view stays current but its visit is closed, leaving no zero point to mark from. Uses the
+    // context directly, not +[NewRelic setCurrentView:], so no running agent is needed.
     func testMarkWithNoCurrentViewIsRejected() {
         NRMAViewContext.shared.setCurrentManualView("TransientView", viewClass: nil, uiFramework: nil, attributes: nil)
         NRMAViewContext.shared.flushCurrentManualViewOnBackground()
@@ -363,13 +284,12 @@ final class NRMAViewTimingTests: XCTestCase {
 
     // MARK: - Timing origin: the shared axis
 
-    // The headline property of the whole feature. A mark must be measured from the same instant the
-    // baseline is, so it *encloses* the baseline and the difference is the interval during which the
-    // screen looked finished but was not. Measured from appear instead, a mark sits *beside* the
-    // baseline and the subtraction changes sign depending on how long the screen took to build.
+    // The feature's headline property: a mark is measured from the baseline's origin, so it encloses
+    // the baseline and the difference is the time the screen looked done but was not. Measured from
+    // appear, the subtraction would change sign with build time.
     func testMarkEnclosesTheBaselineRatherThanSittingBesideIt() throws {
         let snapshot = snapshotWithView()                 // load start 300ms before appear
-        let markedAt = snapshot.appearTime + 0.500        // marked 500ms after appear
+        let markedAt = snapshot.appearTime + 0.500
 
         let mark = timing.milliseconds(forMarkAgainst: snapshot, at: markedAt)
         let loadStart = try XCTUnwrap(snapshot.loadStartTime)
@@ -384,11 +304,8 @@ final class NRMAViewTimingTests: XCTestCase {
                              "a mark can never be shorter than the baseline it encloses")
     }
 
-    // When no construction start exists the mark still lands, but it says so, because a series that
-    // silently mixes the two origins understates every appear-anchored row by the build time.
-    // With no construction start there is no baseline row for this visit either, so the fallback cannot
-    // be silently subtracted from one. Which origin a row used is recoverable from the MobileView appear
-    // event for the same viewInstanceId: loadTimeMs is present exactly when a start was vouched for.
+    // Such a visit has no baseline row to be wrongly subtracted from, and the origin is recoverable:
+    // the visit's MobileView event has loadTimeMs exactly when a start was vouched for.
     func testMarkWithoutConstructionStartFallsBackToAppear() {
         let snapshot = snapshotWithViewLackingLoadStart()
         let markedAt = snapshot.appearTime + 0.500
@@ -411,7 +328,6 @@ final class NRMAViewTimingTests: XCTestCase {
                            platform: "UIKit")
 
         let snapshot = context.snapshotForTiming()
-        XCTAssertNotNil(snapshot.loadStartTime)
         let loadStart = try XCTUnwrap(snapshot.loadStartTime)
         XCTAssertEqual(NRMAViewContext.millisecondsBetween(loadStart, and: snapshot.appearTime),
                        250.0, accuracy: 1.0)
@@ -430,9 +346,9 @@ final class NRMAViewTimingTests: XCTestCase {
                        "no vouched start means no baseline row and appear-anchored marks")
     }
 
-    // A controller whose view was loaded long before it appeared -- a preloaded tab -- would otherwise
-    // report the whole gap: a baseline above the timing ceiling, which is rejected, and marks that all
-    // exceed it too. Past the ceiling the start is not vouched for, so marks fall back to appear.
+    // A view loaded long before it appeared (a preloaded tab) would report the whole gap, so its
+    // baseline and every mark would exceed the ceiling and be rejected. Past the ceiling the start is
+    // not vouched for and marks fall back to appear.
     func testConstructionStartMoreThanTenMinutesBeforeAppearIsNotVouchedFor() {
         let context = NRMAViewContext()
 
@@ -445,7 +361,7 @@ final class NRMAViewTimingTests: XCTestCase {
         XCTAssertNil(context.snapshotForTiming().loadStartTime)
     }
 
-    // Same boundary as every timing: 600000 ms is accepted, so a baseline at the limit still lands.
+    // Same boundary as every timing: exactly 600000 ms is accepted.
     func testConstructionStartExactlyTenMinutesBeforeAppearIsVouchedFor() {
         let context = NRMAViewContext()
 
@@ -458,8 +374,7 @@ final class NRMAViewTimingTests: XCTestCase {
         XCTAssertNotNil(context.snapshotForTiming().loadStartTime)
     }
 
-    // The leak this guards against would be silent and wrong in the worst way: marks on a screen with no
-    // construction start would be measured from whenever the *previous* screen started building.
+    // A leak would silently measure marks from when the previous screen started building.
     func testTransitionWithNoVouchedStartDoesNotInheritThePreviousViewsStart() {
         let context = NRMAViewContext()
         let first = NRMAViewContext.monotonicNow()
@@ -501,8 +416,7 @@ final class NRMAViewTimingTests: XCTestCase {
         context.setCurrentManualView("Checkout", viewClass: nil, uiFramework: nil, attributes: nil)
 
         let snapshot = context.snapshotForTiming()
-        XCTAssertNotNil(snapshot.loadStartTime, "beginViewLoad is how a manual view earns a baseline")
-        let loadStart = try XCTUnwrap(snapshot.loadStartTime)
+        let loadStart = try XCTUnwrap(snapshot.loadStartTime, "beginViewLoad is how a manual view earns a baseline")
         XCTAssertGreaterThan(NRMAViewContext.millisecondsBetween(loadStart, and: snapshot.appearTime),
                              40.0, "the baseline must span the declared load, not be a zero placeholder")
     }
@@ -517,8 +431,7 @@ final class NRMAViewTimingTests: XCTestCase {
         context.setCurrentManualView("Checkout", viewClass: nil, uiFramework: nil, attributes: nil)
 
         let snapshot = context.snapshotForTiming()
-        XCTAssertNotNil(snapshot.loadStartTime, "the next setCurrentView: consumes the declared start")
-        let loadStart = try XCTUnwrap(snapshot.loadStartTime)
+        let loadStart = try XCTUnwrap(snapshot.loadStartTime, "the next setCurrentView: consumes the declared start")
         XCTAssertEqual(NRMAViewContext.millisecondsBetween(loadStart, and: snapshot.appearTime),
                        6000.0, accuracy: 1.0)
     }

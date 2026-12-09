@@ -2,18 +2,15 @@
 //  NRMAViewContext.swift
 //  NewRelicAgent
 //
-//  Thread-safe source of truth for the currently-visible view and the one before it (the
-//  "referrer"). All view producers funnel their transitions through here so breadcrumbs and
-//  MobileView events can be stamped with a consistent currentView / previousView, regardless
-//  of which producer is active. Each producer emits exactly one MobileView event per visit, when
-//  the view goes away, and captures the referrer it reads here at appear time -- by emit time the
-//  current view is whatever replaced it:
+//  Thread-safe current view and referrer (previous view), shared by every view producer so
+//  breadcrumbs and MobileView events agree on currentView / previousView:
 //
-//    - Automatic UIViewController swizzling  (NRMAMobileViewTracker, gated by AutomaticViews)
-//    - Automatic SwiftUI .NRMobileView       (NRViewModifier, gated by AutomaticViews)
-//    - Manual +[NewRelic setCurrentView:]    (gated by ManualViews)
+//    - UIViewController swizzling  (NRMAMobileViewTracker, gated by AutomaticViews)
+//    - SwiftUI .NRMobileView       (NRViewModifier, gated by AutomaticViews)
+//    - +[NewRelic setCurrentView:] (gated by ManualViews)
 //
-//  Objective-C reaches this through NRMAMobileViews.
+//  Each producer emits one MobileView event per visit, when the view goes away. Objective-C reaches
+//  this through NRMAMobileViews.
 //
 //  Copyright © 2024 New Relic. All rights reserved.
 //
@@ -22,14 +19,20 @@
 import Foundation
 import os
 
-/// Why an automatically tracked view went away. See `NRMAViewContext.viewDidDisappearNamed(_:instanceId:departure:)`.
+/// Why an automatically tracked view went away (`NRMAViewContext.viewDidDisappearNamed`).
 internal enum NRMAViewDeparture {
+    /// SwiftUI's order (incoming onAppear before outgoing onDisappear): leaving the top immediately
+    /// resurfaces what it covered.
     case unknown
+    /// Pushed past, or covered by a full-screen presentation or tab switch. Uncovers nothing; the view
+    /// stays the referrer for what appears next.
     case covered
+    /// Popped or dismissed. What it uncovers becomes current only if no real appearance arrives first:
+    /// the uncovered controller's own viewDidAppear: normally follows in the same main-queue turn.
     case leaving
-    /// The app went to the background with this view on screen. Its visit is over, but nothing
-    /// replaced it: whatever was current stays current, so events recorded in the background, and a
-    /// crash there, still name the screen the user left the app on.
+    /// The app went to the background with this view on screen. The visit ends but nothing replaces
+    /// the view: current and previous view stay as they are, whatever order producers close in, so
+    /// background events and a crash name the screen the user left on.
     case background
 }
 
@@ -37,35 +40,32 @@ internal class NRMAViewContext {
 
     static let shared = NRMAViewContext()
 
-    // Referrer attribute keys. These are this type's own: they are what `referrerAttributes()` and
-    // `previousViewAttributes()` hand to breadcrumbs, requests and the MobileView producers. The
-    // MobileView event's own attribute names live in MobileViewEmitter.swift, which owns that schema.
+    // Referrer keys handed to breadcrumbs, requests and the MobileView producers. The MobileView
+    // event's own attribute names belong to MobileViewEmitter.swift.
     static let previousViewKey   = NRViewAttribute.previousView
     static let previousViewIdKey = NRViewAttribute.previousViewInstanceId
     static let currentViewKey    = "currentView"
     static let currentViewIdKey  = "currentViewInstanceId"
 
-    // The crash-decoration file holds the referrer keys above at its top level, and the visits open at
-    // the last write under this key: one dictionary per visit, its event attributes and appear time.
+    // Crash-decoration file: the referrer keys at top level, plus the visits open at the last write,
+    // each its event attributes and appear time.
     private static let persistedOpenVisitsKey       = "openVisits"
     private static let persistedVisitEventKey       = "event"
     private static let persistedVisitAppearEpochKey = "appearEpochMs"
 
-    // Upper bound on the visible-view stack. A producer can miss a disappearance (a view deallocated
-    // without SwiftUI calling onDisappear, or the agent starting mid-session), and an unbounded stack
-    // would then grow for the life of the session and resurface long-dead screens. Oldest entries are
-    // discarded first; they are the least likely to be what the user is looking at.
+    // A missed disappearance (deallocated without onDisappear, agent started mid-session) would
+    // otherwise grow the stack for the session and resurface dead screens. Oldest go first.
     private static let maxVisibleViews = 32
 
-    /// One view believed to be on screen. Held oldest-first, so the last element is the topmost.
+    /// A view believed on screen. Held oldest-first; the last is topmost.
     private final class VisibleView {
         let name: String
         let instanceId: String
         let platform: String?
         var appearTime: CFAbsoluteTime
-        /// The event this visit would send if it ended now, without timeVisibleMs (`noteOpenVisit`).
+        /// This visit's event minus timeVisibleMs (`noteOpenVisit`).
         var openVisitEvent: [String: Any]?
-        /// When the visit opened, in epoch milliseconds. Not `appearTime`, which a resurface moves.
+        /// When the visit opened, in epoch ms. Unlike `appearTime`, a resurface does not move it.
         var appearEpochMs: Double = 0
 
         init(name: String, instanceId: String, platform: String?, appearTime: CFAbsoluteTime) {
@@ -82,8 +82,7 @@ internal class NRMAViewContext {
         case manual
     }
 
-    // Guards every stored property below. Non-recursive, and never held while an event is recorded or
-    // the referrer file is written.
+    // Guards all state below. Non-recursive; never held while an event is recorded or the file written.
     private let lock = NRMAUnfairLock()
 
     private var currentViewName: String?
@@ -91,55 +90,43 @@ internal class NRMAViewContext {
     private var currentViewAppearTime: CFAbsoluteTime = 0
     private var currentViewSource: Source = .none
 
-    // Whether the current view's visit is still in progress. Backgrounding ends the visit but leaves
-    // the view current -- it is still the screen the user is on, and what background events and a
-    // crash must name -- so "which view is current" and "is its visit open" are tracked apart. A
-    // closed visit is never reported again and takes no timing marks.
+    // Tracked apart from "current" because backgrounding closes the visit but keeps the view current.
+    // A closed visit is never reported again and takes no timing marks.
     private var currentVisitOpen = false
 
-    // The instant the runtime began building the current view, or nil when the producer could not
-    // vouch for one. Held next to the appear time because the two together are the timing origins
-    // every MobileViewTiming row on this view resolves against -- keeping them in one place under one
-    // lock is what stops the baseline and customer marks from drifting onto different axes.
+    // When the runtime began building the current view; nil if unvouched. With the appear time, the
+    // origin of every MobileViewTiming row on this view, kept under one lock so baseline and customer
+    // marks cannot drift onto different axes.
     private var currentViewLoadStartTime: CFAbsoluteTime?
 
-    // Pending construction start declared by `beginManualViewLoad()`, consumed by the next
-    // `setCurrentManualView(_:viewClass:uiFramework:attributes:)`.
+    // Set by `beginManualViewLoad()`, consumed by the next `setCurrentManualView`.
     private var pendingManualLoadStart: CFAbsoluteTime?
 
     private var previousViewName: String?
     private var previousViewInstanceId: String?
 
-    // What the customer passed to `setCurrentManualView` for the *current* manual view. Held here
-    // because they belong on that view's MobileView event, and that event is not emitted until the
-    // view is closed out -- by the next setCurrentView: or by a background flush. Nil while an
-    // automatic view is current; its producer reports its own.
+    // The current manual view's setCurrentView: arguments, held for its event, which is emitted only
+    // when its visit closes. Nil while an automatic view is current: its producer reports its own.
     private var currentViewClass: String?
     private var currentUIFramework: String?
     private var currentViewCustomAttributes: [String: Any]?
 
-    // The open manual visit's event without timeVisibleMs, and when it opened in epoch milliseconds:
-    // what a crash before the visit closes reports for it on next launch.
+    // The open manual visit's event minus timeVisibleMs, and its open time in epoch ms, for a crash.
     private var manualOpenVisitEvent: [String: Any]?
     private var manualAppearEpochMs: Double = 0
 
-    // Views the automatic producers have reported as appeared and not yet as disappeared, oldest
-    // first. Only used to decide whether a disappearance uncovered something; `currentViewName`
-    // above remains the source of truth for referrer stamping.
+    // Automatic views appeared and not yet disappeared, oldest first. Only decides what a
+    // disappearance uncovers; `currentViewName` owns referrer stamping.
     private var visibleViews: [VisibleView] = []
 
-    // Bumped by every real transition, automatic or manual. A deferred resurface (see
-    // `viewDidDisappearNamed(_:instanceId:departure:)`) runs only if this has not moved since the
-    // departure, which is how "no real appearance arrived first" is decided.
+    // Bumped by every real transition. A deferred `.leaving` resurface runs only if it has not moved.
     private var transitionGeneration: UInt = 0
 
-    /// A fresh context. Production code uses `shared`; tests make their own so state cannot leak.
+    /// A fresh context. Production uses `shared`; tests make their own so state cannot leak.
     init() {}
 
-    /// Returns this context to the state `init()` leaves it in. Tests only: the automatic producers
-    /// report to `shared`, which several suites drive, so it is reset between cases rather than
-    /// replaced. Bumps the transition generation so a resurface still queued from a previous case does
-    /// nothing.
+    /// Restores `init()` state on `shared`, which several suites drive. Tests only. Bumps the
+    /// generation so a resurface queued by a previous case does nothing.
     func resetForTesting() {
         lock.withLock {
             currentViewName = nil
@@ -171,82 +158,55 @@ internal class NRMAViewContext {
     /// Replaces the clock. Tests only.
     static var clockOverride: (() -> CFAbsoluteTime)?
 
-    /// The clock every view timestamp must come from: monotonic seconds, unaffected by NTP steps or a
-    /// user changing the device clock.
-    ///
-    /// Wall clock (`CFAbsoluteTimeGetCurrent`, `Date()`) is not acceptable for these measurements. A
-    /// backwards adjustment mid-load yields a negative interval, and because `millisecondsBetween`
-    /// floors at 0 that surfaces as a *0 ms* load -- a fabricated perfect score, indistinguishable from
-    /// a real one and silently dragging every percentile computed over the baseline.
-    ///
-    /// The values are only meaningful as differences within one process: the epoch is process-relative
-    /// and resets across launches. Nothing persists them (only view names and instance ids are written
-    /// through to disk), so that is safe.
-    ///
-    /// Sleep is excluded, which is what the measurements want -- a screen that was visible when the
-    /// device slept should not report the sleep as time on screen.
+    /// The clock for every view timestamp: CLOCK_UPTIME_RAW seconds, unaffected by NTP or the user
+    /// changing the clock, and paused during sleep (sleep is not time on screen). Wall clock is not
+    /// acceptable: a backwards step yields a negative interval that `millisecondsBetween` floors to a
+    /// fake 0 ms load, skewing every percentile. Values are process-relative; persisted state is
+    /// converted to epoch first (`epochMs(forMonotonic:)`).
     static func monotonicNow() -> CFAbsoluteTime {
         if let clockOverride = clockOverride { return clockOverride() }
-        // CLOCK_UPTIME_RAW: monotonic, not adjusted by NTP or by the user changing the clock, and does
-        // not advance while the device is asleep. Nanoseconds since an arbitrary process-relative
-        // epoch, scaled to seconds.
         return CFAbsoluteTime(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / CFAbsoluteTime(NSEC_PER_SEC)
     }
 
-    /// Single seconds → milliseconds conversion, floored at 0. All view timing (loadTimeMs,
-    /// timeVisibleMs) runs through here so the unit cannot drift between producers. Both arguments
-    /// must come from `monotonicNow()`; mixing a wall-clock value in is what the flooring would hide.
+    /// Seconds to milliseconds, floored at 0: the one conversion for loadTimeMs and timeVisibleMs.
+    /// Both arguments must come from `monotonicNow()`.
     static func millisecondsBetween(_ start: CFAbsoluteTime, and end: CFAbsoluteTime) -> Double {
         let ms = (end - start) * 1000.0
         return ms > 0 ? ms : 0
     }
 
-    /// A monotonic instant as epoch milliseconds, for state that outlives the process. The monotonic
-    /// clock stops while the device sleeps, which it never does with the app in the foreground, so over
-    /// an open visit the two clocks agree.
+    /// A monotonic instant as epoch ms, for state that outlives the process. Exact over an open visit:
+    /// the monotonic clock pauses only in sleep, which never happens with the app in the foreground.
     private static func epochMs(forMonotonic monotonic: CFAbsoluteTime) -> Double {
         let nowEpochMs = Date().timeIntervalSince1970 * 1000.0
         return nowEpochMs - millisecondsBetween(monotonic, and: monotonicNow())
     }
 
-    /// A construction start further back than the longest accepted timing is not vouched for. The view
-    /// was built long before it was shown -- a preloaded tab -- so its baseline would be rejected and so
-    /// would every mark measured from that start. Unvouched, marks measure from appear instead.
-    private static func isVouchedLoadStart(_ loadStart: CFAbsoluteTime, appear: CFAbsoluteTime) -> Bool {
-        millisecondsBetween(loadStart, and: appear) <= NRMAViewTiming.maxMilliseconds
+    /// `loadStart`, or nil if it precedes `appear` by more than `NRMAViewTiming.maxMilliseconds`. Such a
+    /// view was built long before shown (a preloaded tab): its baseline and every mark from that start
+    /// would be rejected, so marks measure from appear instead.
+    private static func vouchedLoadStart(_ loadStart: CFAbsoluteTime?, appear: CFAbsoluteTime) -> CFAbsoluteTime? {
+        guard let loadStart = loadStart,
+              millisecondsBetween(loadStart, and: appear) <= NRMAViewTiming.maxMilliseconds else { return nil }
+        return loadStart
     }
 
-    /// Only strings and numbers can go in the plist, and one value of any other type would fail the
-    /// whole write: the referrer with it.
+    /// Strings and numbers only: any other value type fails the whole plist write, referrer included.
     private static func plistSafe(_ attributes: [String: Any]) -> [String: Any] {
         attributes.filter { $0.value is String || $0.value is NSNumber }
     }
 
     // MARK: - Automatic producers (UIKit swizzle / SwiftUI modifier)
 
-    /// Records that an automatically-tracked view `name` (uniquely identified by `instanceId`, first
-    /// visible at `appearTime`) is now the current view. The previously-current view becomes the
-    /// previous view — the referrer for the new view and for breadcrumbs recorded while it is visible.
+    /// Makes automatically tracked view `name` current; the old current view becomes its referrer.
+    /// `platform` names the producer that saw it. Timestamps come from `monotonicNow()`.
     ///
-    /// `platform` records which producer saw the appearance.
-    ///
-    /// `loadStartTime` is the instant the runtime began building this screen: the shared origin for
-    /// *both* the agent's `timeToInitialDisplay` baseline and every customer `markViewTiming:` on this
-    /// view. Anchoring them together is what makes `timeToFullDisplay - timeToInitialDisplay` a valid
-    /// subtraction: the two series measure from one instant, so the difference is the interval during
-    /// which the screen looked finished but was not. Anchoring marks at `appearTime` instead makes them
-    /// *adjacent* to the baseline rather than enclosing it, and the subtraction changes sign depending
-    /// on the screen.
-    ///
-    /// Pass nil when the producer cannot vouch for a construction start -- nothing was built (a
-    /// re-appearance, a tab selection), or the agent started mid-construction. A start more than
-    /// `NRMAViewTiming.maxMilliseconds` before `appearTime` is treated as nil. Then no baseline row is
-    /// emitted and marks fall back to `appearTime` -- which also means such a view has no baseline for a
-    /// mark to be wrongly subtracted from. Whether a given visit had a construction start is
-    /// recoverable from its `MobileView` event, which carries `loadTimeMs` exactly when one was vouched
-    /// for.
-    ///
-    /// Timestamps are monotonic seconds from `monotonicNow()`.
+    /// `loadStartTime`, the construction start, is the shared origin of the `timeToInitialDisplay`
+    /// baseline and every `markViewTiming:` on this view, so `timeToFullDisplay - timeToInitialDisplay`
+    /// is the time the screen looked finished but was not (marks anchored at appear would flip that
+    /// difference's sign by screen). Pass nil when nothing was built (re-appearance, tab selection) or
+    /// the agent started mid-construction; an unvouched start counts as nil. Then no baseline row is
+    /// emitted, marks measure from `appearTime`, and the MobileView event has no `loadTimeMs`.
     func transition(toView name: String,
                     instanceId: String,
                     appearTime: CFAbsoluteTime,
@@ -254,38 +214,12 @@ internal class NRMAViewContext {
                     platform: String? = nil) {
         guard !name.isEmpty else { return }
 
-        // A manual view this screen replaces has ended its visit, so it is reported here. Before, only
-        // the next setCurrentView: (or a background flush that still found it current) did that; an
-        // automatic screen overwrote it silently -- the visit was never reported, yet this screen
-        // still named it as its previousView, under an id no event carried.
-        struct ClosedManualVisit {
-            let name: String
-            let instanceId: String?
-            let appear: CFAbsoluteTime
-            let referrer: String?
-            let referrerId: String?
-            let viewClass: String?
-            let uiFramework: String?
-            let custom: [String: Any]?
-        }
+        let closed: ManualVisit? = lock.withLock {
+            // A manual view this screen replaces has ended its visit, so it is reported here.
+            let closed = openManualVisitLocked()
 
-        let closed: ClosedManualVisit? = lock.withLock {
-            var closed: ClosedManualVisit?
-            if currentViewSource == .manual, let manualName = currentViewName, !manualName.isEmpty,
-               currentVisitOpen {
-                closed = ClosedManualVisit(name: manualName,
-                                           instanceId: currentViewInstanceId,
-                                           appear: currentViewAppearTime,
-                                           referrer: previousViewName,
-                                           referrerId: previousViewInstanceId,
-                                           viewClass: currentViewClass,
-                                           uiFramework: currentUIFramework,
-                                           custom: currentViewCustomAttributes)
-            }
-
-            // A view replacing itself (a new instance of the same screen, as SwiftUI produces on a
-            // tab switch) keeps the referrer it already had. Shifting it here would make the screen
-            // its own previousView, which reads as a navigation from a screen to itself.
+            // A new instance of the same screen (SwiftUI on a tab switch) keeps its referrer rather
+            // than becoming its own previousView.
             if currentViewName != name {
                 previousViewName       = currentViewName
                 previousViewInstanceId = currentViewInstanceId
@@ -293,21 +227,11 @@ internal class NRMAViewContext {
             currentViewName       = name
             currentViewInstanceId = instanceId
             currentViewAppearTime = appearTime
-            // Assigned unconditionally: a transition with no vouched load start must *clear* any start
-            // left by the previous view, or marks on this screen would silently measure from the
-            // previous one.
-            if let loadStartTime = loadStartTime,
-               Self.isVouchedLoadStart(loadStartTime, appear: appearTime) {
-                currentViewLoadStartTime = loadStartTime
-            } else {
-                currentViewLoadStartTime = nil
-            }
+            // Always assigned, so an unvouched transition clears the previous view's start.
+            currentViewLoadStartTime = Self.vouchedLoadStart(loadStartTime, appear: appearTime)
             currentViewSource = .automatic
             currentVisitOpen  = true
             transitionGeneration &+= 1
-            // Automatic producers carry their own class, framework and custom attributes; anything
-            // left here belongs to a manual view that is no longer current and must not leak onto this
-            // one's event.
             currentViewClass            = nil
             currentUIFramework          = nil
             currentViewCustomAttributes = nil
@@ -317,16 +241,7 @@ internal class NRMAViewContext {
         }
         persistCurrentReferrerState()
 
-        if let closed = closed {
-            recordMobileView(closed.name,
-                             viewClass: closed.viewClass,
-                             uiFramework: closed.uiFramework,
-                             instanceId: closed.instanceId ?? "",
-                             previousView: closed.referrer,
-                             previousViewInstanceId: closed.referrerId,
-                             timeVisibleMs: Self.millisecondsBetween(closed.appear, and: appearTime),
-                             customAttrs: closed.custom)
-        }
+        if let closed = closed { report(closed, endingAt: appearTime) }
     }
 
     // MARK: - Visible-view stack (lock held)
@@ -335,8 +250,7 @@ internal class NRMAViewContext {
                                        platform: String?) {
         guard !instanceId.isEmpty else { return }
 
-        // A repeated appearance of the same instance replaces the existing entry instead of stacking a
-        // duplicate that could later resurface itself.
+        // A repeated appearance replaces its entry; a duplicate could later resurface itself.
         _ = removeVisibleViewLocked(instanceId)
 
         visibleViews.append(VisibleView(name: name, instanceId: instanceId, platform: platform,
@@ -346,8 +260,7 @@ internal class NRMAViewContext {
         }
     }
 
-    /// Removes the entry for `instanceId` wherever it sits. Returns nil if it was not tracked,
-    /// otherwise the index it occupied, so the caller can tell whether the top changed.
+    /// Removes `instanceId`'s entry wherever it sits; returns its former index, or nil if untracked.
     private func removeVisibleViewLocked(_ instanceId: String) -> Int? {
         guard !instanceId.isEmpty,
               let index = visibleViews.firstIndex(where: { $0.instanceId == instanceId }) else { return nil }
@@ -357,40 +270,17 @@ internal class NRMAViewContext {
 
     // MARK: - Re-appearance synthesis
 
-    /// Records that an automatically-tracked view instance is no longer visible, and makes whatever it
-    /// was covering current again.
+    /// Records that an automatic view instance is gone and, per `departure`, makes what it covered
+    /// current again. Emits no event: a screen becoming visible again is not a completed visit.
     ///
-    /// SwiftUI is the reason this exists. `onDisappear` fires when a NavigationStack pushes past a
-    /// view, but popping back to that view does *not* fire its `onAppear` again -- the root was never
-    /// torn down -- so nothing tells the agent the screen is visible again. Without this, the next
-    /// screen to appear reports a dismissed sheet as its `previousView`. UIKit does not have the
-    /// problem (`viewDidAppear:` fires on pop) and is unaffected: a real appearance supersedes whatever
-    /// this inferred.
+    /// Exists for SwiftUI: popping a NavigationStack back to a view does not re-fire its `onAppear`,
+    /// so otherwise the next screen would name a dismissed sheet as its previousView. A SwiftUI view
+    /// popped back to therefore gets no event for that second visit, since its onDisappear already
+    /// fired. A real UIKit `viewDidAppear:` supersedes whatever this infers.
     ///
-    /// No MobileView event comes out of this. It infers that a screen is visible again, which is not a
-    /// completed visit, and a completed visit is the only thing MobileView reports. The screen the pop
-    /// returned to therefore has no event for that second visit -- SwiftUI will not re-fire its
-    /// onAppear and its onDisappear has already fired, so no producer can close it out.
-    ///
-    /// `instanceId` identifies which visible lifetime ended, and it is removed from wherever it sits in
-    /// the stack rather than only from the top. That matters because SwiftUI fires the *incoming*
-    /// view's `onAppear` before the *outgoing* view's `onDisappear`, so by the time a push is reported
-    /// the departing view is already buried; and because a pop delivers its disappearances batched and
-    /// out of order. Only a removal that actually changes the top of the stack synthesizes an event.
-    ///
-    /// A producer that knows *why* the view went away says so with `departure`. A view controller
-    /// does: and it needs to, because it reports viewDidDisappear: before the next screen's
-    /// viewDidAppear: -- the reverse of SwiftUI's order that `.unknown` is built around.
-    ///
-    ///  - `.covered`: pushed past, or covered by a full-screen presentation or a tab switch. Nothing is
-    ///    uncovered, and the departing view stays the referrer for what appears next.
-    ///  - `.leaving`: popped or dismissed. What it uncovers becomes current only if no real appearance
-    ///    arrives first -- the uncovered controller's own viewDidAppear: normally follows in the same
-    ///    main-queue turn, and it is the truth.
-    ///  - `.unknown`: the SwiftUI behavior above.
-    ///  - `.background`: the app was backgrounded. The view leaves the visible stack and, if it was
-    ///    current, its visit is marked closed, but current and previous view are left alone and nothing
-    ///    is uncovered. The order the producers close their views in therefore does not matter.
+    /// The instance is removed wherever it sits, and only a change of the top resurfaces anything:
+    /// SwiftUI reports a pushed-past view's `onDisappear` after the incoming `onAppear`, so it is
+    /// already buried, and a pop delivers disappearances batched and out of order.
     func viewDidDisappearNamed(_ name: String, instanceId: String, departure: NRMAViewDeparture = .unknown) {
         guard !instanceId.isEmpty else { return }
 
@@ -404,9 +294,6 @@ internal class NRMAViewContext {
             // The visit has sent its event, so a crash from here on must not report it again.
             let closedOpenVisit = (removedIndex != nil)
 
-            // Backgrounding is not navigation. The view's visit is over, but nothing replaced it:
-            // current and previous view are left as they are, so the order in which the producers
-            // close their open views cannot make a screen beneath the top one current.
             if departure == .background {
                 if currentViewInstanceId == instanceId {
                     currentVisitOpen = false
@@ -414,8 +301,7 @@ internal class NRMAViewContext {
                 return .backgrounded(closedOpenVisit: closedOpenVisit)
             }
 
-            // After the removal, the departing view was on top precisely when it sat at what is now
-            // the end of the array. Anything else means it was buried and nothing was uncovered.
+            // After removal, it was on top iff it sat at the new end of the array.
             let wasTop = (removedIndex != nil && removedIndex == visibleViews.count)
 
             var resurfaced = false
@@ -426,19 +312,13 @@ internal class NRMAViewContext {
                              generation: transitionGeneration)
         }
 
-        // Captured under the lock and acted on after releasing it: persisting writes to disk, which
-        // must not happen while holding this non-recursive lock.
         switch outcome {
         case .backgrounded(let closedOpenVisit):
             if closedOpenVisit { persistCurrentReferrerState() }
-            return
 
         case .departed(let wasTop, let resurfaced, let closedOpenVisit, let generation):
             if resurfaced || closedOpenVisit { persistCurrentReferrerState() }
 
-            // A covered view uncovers nothing -- it is still there, underneath whatever covered it, and
-            // it remains the referrer for that. A leaving one hands over to whatever the runtime shows
-            // next; only if that never announces itself does the screen beneath become current.
             guard wasTop, departure == .leaving else { return }
 
             DispatchQueue.main.async { [weak self] in
@@ -452,41 +332,25 @@ internal class NRMAViewContext {
         }
     }
 
-    /// Makes the top of the visible stack current again, after `name` left it. Lock held.
-    ///
-    /// No event: MobileView is one event per visit, emitted by the producer that owns the view when that
-    /// view goes away. This observes a screen becoming visible again, not a visit ending, so it has
-    /// nothing to report -- what it does is keep currentView / previousView truthful, so the *next*
-    /// view's referrer and any breadcrumb recorded meanwhile name the screen the user is looking at.
-    ///
-    /// The consequence, accepted deliberately: a SwiftUI view popped back to reports no event for that
-    /// second visit. SwiftUI does not re-fire its onAppear (the root was never torn down) and its
-    /// onDisappear already fired, so no producer will ever close it out.
+    /// Makes the top of the visible stack current again after `name` left it. Lock held.
     private func resurfaceTopLocked(afterDepartureOf name: String, instanceId: String) -> Bool {
         guard let uncovered = visibleViews.last, currentViewSource == .automatic else { return false }
-        // Guard against a same-name resurrection (a view replaced by another instance of itself), which
-        // would emit an edge from a screen to itself.
+        // A same-name resurrection (a view replaced by another instance of itself) would be an edge
+        // from a screen to itself.
         guard !uncovered.name.isEmpty, uncovered.name != name else { return false }
 
-        // The instant the departure was observed. It becomes the appear time of whatever this uncovers,
-        // so marks on the resurfaced screen measure from here.
-        //
-        // How long the departing instance had been on screen is deliberately not consulted: a
-        // short-lived appear/disappear pair is reported and synthesized from exactly like any other,
-        // with no minimum-dwell threshold suppressing it.
+        // Marks on the resurfaced screen measure from the departure. There is no minimum dwell: a
+        // short-lived appear/disappear pair resurfaces like any other.
         uncovered.appearTime = Self.monotonicNow()
 
         previousViewName       = name
         previousViewInstanceId = instanceId
         currentViewName        = uncovered.name
-        // The uncovered visit's own id. An entry is on this stack only while its visit is open -- both
-        // producers remove it when they close one out -- so this is the id its eventual event carries,
-        // and a referrer naming it joins. A fresh UUID here was referenced by the next screen's
-        // previousViewInstanceId and by no event at all.
+        // Entries are on the stack only while their visit is open, so this is the id the uncovered
+        // visit's eventual event carries, and a referrer naming it joins.
         currentViewInstanceId  = uncovered.instanceId
         currentViewAppearTime  = uncovered.appearTime
-        // A screen resurfacing was never rebuilt, so it has no construction start. Marks on it fall
-        // back to the appear time, and it emits no baseline row.
+        // Not rebuilt: no baseline row, and marks use the appear time.
         currentViewLoadStartTime = nil
         currentViewSource      = .automatic
         currentVisitOpen       = true
@@ -495,89 +359,88 @@ internal class NRMAViewContext {
 
     // MARK: - Manual producer (+[NewRelic setCurrentView:viewClass:uiFramework:attributes:])
 
-    /// Records that construction of the *next* manually-set view starts now, giving manual views the
-    /// construction-start origin the automatic producers get from `viewDidLoad` / modifier init.
-    ///
-    /// Manual views have no lifecycle the agent can observe: `setCurrentView:` is called at the moment
-    /// the screen is already showing, so load start and appear are the same instant and a baseline
-    /// derived from them would be identically zero. Rather than emit a zero -- which is a real value in
-    /// every percentile and indistinguishable from an instant load -- the baseline is simply absent for
-    /// manual views unless the customer marks the start with this method.
-    ///
-    /// Consumed by the next `setCurrentManualView`, and vouched for only if that set arrives within
-    /// `NRMAViewTiming.maxMilliseconds`. Calling it again before a set replaces the pending start.
+    /// An open manual visit, captured under the lock and reported after it is released.
+    private struct ManualVisit {
+        let name: String
+        let instanceId: String?
+        let appear: CFAbsoluteTime
+        let referrer: String?
+        let referrerId: String?
+        let viewClass: String?
+        let uiFramework: String?
+        let custom: [String: Any]?
+    }
+
+    /// The current view's visit, if it is an open manual one. A visit closed at background was
+    /// already reported. Lock held.
+    private func openManualVisitLocked() -> ManualVisit? {
+        guard currentViewSource == .manual, currentVisitOpen,
+              let name = currentViewName, !name.isEmpty else { return nil }
+        return ManualVisit(name: name,
+                           instanceId: currentViewInstanceId,
+                           appear: currentViewAppearTime,
+                           referrer: previousViewName,
+                           referrerId: previousViewInstanceId,
+                           viewClass: currentViewClass,
+                           uiFramework: currentUIFramework,
+                           custom: currentViewCustomAttributes)
+    }
+
+    private func report(_ visit: ManualVisit, endingAt end: CFAbsoluteTime) {
+        recordMobileView(visit.name,
+                         viewClass: visit.viewClass,
+                         uiFramework: visit.uiFramework,
+                         instanceId: visit.instanceId ?? "",
+                         previousView: visit.referrer,
+                         previousViewInstanceId: visit.referrerId,
+                         timeVisibleMs: Self.millisecondsBetween(visit.appear, and: end),
+                         customAttrs: visit.custom)
+    }
+
+    /// Marks the construction start of the next manual view, the origin automatic producers get from
+    /// viewDidLoad / modifier init. Without it a manual view has no baseline: setCurrentView: is called
+    /// once the screen shows, so the baseline would always be 0, indistinguishable from an instant load.
+    /// Consumed by the next `setCurrentManualView`, and vouched for only within
+    /// `NRMAViewTiming.maxMilliseconds`. A second call replaces the pending start.
     func beginManualViewLoad() {
         guard NRMAFlags.shouldEnableManualMobileViews() else { return }
         let now = Self.monotonicNow()
         lock.withLock { pendingManualLoadStart = now }
     }
 
-    /// Sets the current view by name (browser route-change / SPA model). If a manual view is already
-    /// current, its MobileView event is emitted now -- that visit has just ended, so its `timeVisibleMs`
-    /// is finally knowable. `name` then becomes current and emits nothing yet; `viewClass`,
-    /// `uiFramework` and `attributes` are held and ride on its event when the *next* setCurrentView:
-    /// (or a background flush, or an automatic screen appearing) closes it out. Auto-tracked views that
-    /// happen to be current are left for their own viewDidDisappear to close.
-    ///
-    /// A nil or empty `viewClass` reports `name` as the class. A nil or empty `uiFramework` reports
-    /// "Manual". Either way the event is gated by the manual flag, whatever framework it declares.
+    /// Makes `name` current (browser route-change model) and emits the outgoing view's event if it was
+    /// an open manual visit; automatic views close via their own disappearance. `name` emits nothing
+    /// until the next setCurrentView:, a background flush or an automatic screen closes it out;
+    /// `viewClass`, `uiFramework` and `attributes` ride on that event. An empty `viewClass` reports
+    /// `name`; an empty `uiFramework` reports "Manual". Gated by the manual flag whatever framework it
+    /// declares.
     func setCurrentManualView(_ name: String, viewClass: String?, uiFramework: String?,
                               attributes: [String: Any]?) {
         guard !name.isEmpty else { return }
         let now = Self.monotonicNow()
         let newInstanceId = UUID().uuidString
+        let storedClass = (viewClass?.isEmpty == false) ? viewClass : name
 
-        struct Outgoing {
-            let name: String?
-            let instanceId: String?
-            let appear: CFAbsoluteTime
-            let wasManual: Bool
-            let referrer: String?
-            let referrerId: String?
-            let viewClass: String?
-            let uiFramework: String?
-            let custom: [String: Any]?
-        }
-
-        // Capture the outgoing (current) view and its referrer, then shift, under one lock.
-        let (outgoing, storedClass): (Outgoing, String?) = lock.withLock {
-            let outgoing = Outgoing(name: currentViewName,
-                                    instanceId: currentViewInstanceId,
-                                    appear: currentViewAppearTime,
-                                    // A manual visit already closed at background was reported then;
-                                    // only an open one is reported here.
-                                    wasManual: currentViewSource == .manual && currentVisitOpen,
-                                    referrer: previousViewName,
-                                    referrerId: previousViewInstanceId,
-                                    // The outgoing view's own class, framework and attributes, which
-                                    // ride on the event emitted for it below.
-                                    viewClass: currentViewClass,
-                                    uiFramework: currentUIFramework,
-                                    custom: currentViewCustomAttributes)
+        let (outgoing, referrer, referrerId): (ManualVisit?, String?, String?) = lock.withLock {
+            let outgoing = openManualVisitLocked()
 
             previousViewName       = currentViewName
             previousViewInstanceId = currentViewInstanceId
             currentViewName        = name
             currentViewInstanceId  = newInstanceId
             currentViewAppearTime  = now
-            // Kept until this view is closed out; that is the event they belong on. A view with no
-            // class of its own is identified by its name.
-            currentViewClass            = (viewClass?.isEmpty == false) ? viewClass : name
+            currentViewClass            = storedClass
             currentUIFramework          = uiFramework
             currentViewCustomAttributes = attributes
 
-            if let pending = pendingManualLoadStart, Self.isVouchedLoadStart(pending, appear: now) {
-                currentViewLoadStartTime = pending
-            } else {
-                currentViewLoadStartTime = nil
-            }
+            currentViewLoadStartTime = Self.vouchedLoadStart(pendingManualLoadStart, appear: now)
             pendingManualLoadStart = nil
 
             currentViewSource    = .manual
             currentVisitOpen     = true
             transitionGeneration &+= 1
             manualOpenVisitEvent = nil
-            return (outgoing, currentViewClass)
+            return (outgoing, previousViewName, previousViewInstanceId)
         }
 
         // Built outside the lock: it goes through the shared schema.
@@ -586,10 +449,11 @@ internal class NRMAViewContext {
                               viewClass: storedClass,
                               uiFramework: uiFramework,
                               instanceId: newInstanceId,
-                              previousView: outgoing.name,
-                              previousViewInstanceId: outgoing.instanceId,
+                              previousView: referrer,
+                              previousViewInstanceId: referrerId,
                               customAttrs: attributes).attributes())
         lock.withLock {
+            // Unless something replaced or closed it meanwhile.
             if currentViewInstanceId == newInstanceId && currentVisitOpen {
                 manualOpenVisitEvent = openVisitEvent
                 manualAppearEpochMs  = Self.epochMs(forMonotonic: now)
@@ -597,92 +461,38 @@ internal class NRMAViewContext {
         }
         persistCurrentReferrerState()
 
-        // The only event this call emits: the one for the view being *left*, now that its visit is over
-        // and its timeVisibleMs is knowable. The view being set records nothing yet -- it is closed out
-        // by the next setCurrentView: or by `flushCurrentManualViewOnBackground()`.
-        //
-        // Only if the manual API opened it; auto views close via viewDidDisappear.
-        if let outgoingName = outgoing.name, !outgoingName.isEmpty, outgoing.wasManual {
-            recordMobileView(outgoingName,
-                             viewClass: outgoing.viewClass,
-                             uiFramework: outgoing.uiFramework,
-                             instanceId: outgoing.instanceId ?? "",
-                             previousView: outgoing.referrer,
-                             previousViewInstanceId: outgoing.referrerId,
-                             timeVisibleMs: Self.millisecondsBetween(outgoing.appear, and: now),
-                             customAttrs: outgoing.custom)
-        }
+        if let outgoing = outgoing { report(outgoing, endingAt: now) }
 
         NRMAViewTiming.shared.recordInitialDisplayForCurrentView()
     }
 
-    /// If the current view was set manually and its visit is open, emits its MobileView event (with
-    /// timeVisibleMs) and closes the visit. Called on app background so the last manual view produces
-    /// an event at all -- it is otherwise closed out only by the next setCurrentView:, which may never
-    /// come.
-    ///
-    /// The view stays current, under the instance id of the visit just reported: requests, handled
-    /// exceptions and breadcrumbs recorded in the background, and a crash there, name the screen the
-    /// user left the app on, and the next screen names it as its previousView. Only the visit is over,
-    /// so nothing reports it again and a timing mark has no visit to attach to.
-    ///
-    /// Manual views only. The automatic producers close out their own on-screen views at background --
-    /// see `NRMAMobileViewTracker.flushOpenVisitsOnBackground()` and the SwiftUI modifier -- and unlike
-    /// them, a manual view is not re-opened on foreground: the agent cannot observe that the customer's
-    /// screen is still up, only that they last named it. The next setCurrentView: opens the next visit.
+    /// On app background, emits and closes the current manual view's open visit; otherwise only the
+    /// next setCurrentView:, which may never come, would. The view stays current under the reported
+    /// instance id, so background events, a crash, and the next screen's previousView name it. It is
+    /// not re-opened on foreground: the agent knows only that the customer last named it, not that it
+    /// is still up. Automatic producers flush their own (`NRMAMobileViewTracker`, the SwiftUI modifier).
     func flushCurrentManualViewOnBackground() {
         let now = Self.monotonicNow()
 
-        struct Flushed {
-            let name: String
-            let instanceId: String?
-            let appear: CFAbsoluteTime
-            let previous: String?
-            let previousId: String?
-            let viewClass: String?
-            let uiFramework: String?
-            let custom: [String: Any]?
-        }
-
-        let flushed: Flushed? = lock.withLock {
-            guard currentViewSource == .manual, let name = currentViewName, !name.isEmpty,
-                  currentVisitOpen else { return nil }
-            let flushed = Flushed(name: name,
-                                  instanceId: currentViewInstanceId,
-                                  appear: currentViewAppearTime,
-                                  previous: previousViewName,
-                                  previousId: previousViewInstanceId,
-                                  viewClass: currentViewClass,
-                                  uiFramework: currentUIFramework,
-                                  custom: currentViewCustomAttributes)
-
-            // The visit is over, but the view is still the one the user left the app on: it stays
-            // current, and previous view is untouched. What belonged only to the visit -- its load
-            // start, and the class, framework and attributes riding on its event -- goes with it.
+        let flushed: ManualVisit? = lock.withLock {
+            guard let visit = openManualVisitLocked() else { return nil }
+            // Previous view is untouched; what belonged only to the visit goes with it.
             currentVisitOpen            = false
             manualOpenVisitEvent        = nil
             currentViewLoadStartTime    = nil
             currentViewClass            = nil
             currentUIFramework          = nil
             currentViewCustomAttributes = nil
-            return flushed
+            return visit
         }
         guard let flushed = flushed else { return }
 
-        recordMobileView(flushed.name,
-                         viewClass: flushed.viewClass,
-                         uiFramework: flushed.uiFramework,
-                         instanceId: flushed.instanceId ?? "",
-                         previousView: flushed.previous,
-                         previousViewInstanceId: flushed.previousId,
-                         timeVisibleMs: Self.millisecondsBetween(flushed.appear, and: now),
-                         customAttrs: flushed.custom)
-        // The visit has sent its event, so a crash in the background must not report it again.
+        report(flushed, endingAt: now)
         persistCurrentReferrerState()
     }
 
-    /// One manual visit's event, without timeVisibleMs: what `recordMobileView` sends when the visit
-    /// ends, and what a crash before then reports for it.
+    /// A manual visit's event minus timeVisibleMs: sent when the visit ends, or reported by a crash
+    /// before then.
     static func manualRecord(name: String,
                              viewClass: String?,
                              uiFramework: String?,
@@ -693,21 +503,16 @@ internal class NRMAViewContext {
         MobileViewRecord(viewName: name,
                          viewClass: viewClass,
                          instanceId: instanceId,
-                         // Written as declared, but gated by the manual flag rather than by whatever
-                         // toolkit it names.
+                         // Gated by the manual flag, whatever toolkit `uiFramework` names.
                          framework: .manual,
                          declaredFramework: uiFramework,
-                         // The manual producer tracks its own navigation, so it names the referrer
-                         // directly -- and it is the referrer this view was *entered* from, captured
-                         // when setCurrentView: made it current.
+                         // The referrer captured when setCurrentView: made this view current.
                          referrer: .captured(name: previousView, instanceId: previousViewInstanceId),
                          custom: customAttrs)
     }
 
-    /// Reports the MobileView for one completed manual visit. The record drops reserved keys from
-    /// caller-supplied custom attributes, so the event schema stays stable.
-    ///
-    /// Overridden by tests to observe what would be emitted.
+    /// Emits one completed manual visit; reserved keys are dropped from `customAttrs`. Tests override
+    /// it to observe what would be emitted.
     func recordMobileView(_ name: String,
                           viewClass: String?,
                           uiFramework: String?,
@@ -730,9 +535,8 @@ internal class NRMAViewContext {
 
     // MARK: - Referrer accessors
 
-    /// Attributes for breadcrumbs and other non-view events: currentView, currentViewInstanceId,
-    /// previousView, previousViewInstanceId (only keys with values are included). Empty if no view is
-    /// set.
+    /// currentView, currentViewInstanceId, previousView, previousViewInstanceId for non-view events,
+    /// keys with values only. Empty if no view is set.
     func referrerAttributes() -> [String: Any] {
         lock.withLock { referrerAttributesLocked() }
     }
@@ -746,12 +550,8 @@ internal class NRMAViewContext {
         return attrs
     }
 
-    /// Attributes for MobileView events, which already carry the current view as viewName:
-    /// previousView, previousViewInstanceId (only keys with values are included).
-    ///
-    /// Read this when a view *appears* and hold the result: a MobileView event is emitted at the end of
-    /// a visit, by which point the current view is whatever replaced it and this would name the wrong
-    /// screen.
+    /// previousView and previousViewInstanceId (keys with values only) for MobileView events. Read it
+    /// when the view appears and hold it: by emit time the current view is whatever replaced it.
     func previousViewAttributes() -> [String: Any] {
         lock.withLock {
             var attrs: [String: Any] = [:]
@@ -761,11 +561,9 @@ internal class NRMAViewContext {
         }
     }
 
-    /// Merges `referrerAttributes()` into `attributes`, agent-owned referrer keys winning over any
-    /// caller-supplied attribute of the same name. Returns `attributes` unchanged (nil stays nil, never
-    /// promoted to an empty dictionary) unless at least one Mobile Views flag is enabled and a view is
-    /// currently set. Shared by every non-view producer §5.5 requires the referrer plumbing for:
-    /// breadcrumbs, MobileRequest, MobileRequestError, Handled Exceptions, and SessionReplay.
+    /// `attributes` with `referrerAttributes()` merged in, agent keys winning. Returned unchanged (nil
+    /// stays nil) unless a Mobile Views flag is on and a view is set. Used by breadcrumbs,
+    /// MobileRequest, MobileRequestError, handled exceptions and Session Replay.
     static func mergeReferrerAttributes(into attributes: [String: Any]?) -> [String: Any]? {
         guard NRMobileViewEmitter.isViewTrackingEnabled else { return attributes }
         let referrer = shared.referrerAttributes()
@@ -775,20 +573,49 @@ internal class NRMAViewContext {
 
     // MARK: - Crash-time referrer recovery
 
-    // Documents, not Caches: the crash report itself lives in Caches, but Caches can be purged before
-    // the report is ever processed. SessionReplayFrames uses Documents for the same reason -- this file
-    // has the same survival requirement.
+    // Documents, not Caches: Caches can be purged before the crash report (which lives there) is
+    // processed. SessionReplayFrames uses Documents for the same reason.
     private static var persistedReferrerStateFilePath: String? {
         guard let documents = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true).first
         else { return nil }
         return (documents as NSString).appendingPathComponent(kNRMA_LastKnownView_fileName)
     }
 
-    // Called after every transition and every visit that closes, outside the lock: disk I/O must never
-    // happen while it's held. "Last known", written synchronously on the happy path, is the whole point
-    // -- there is no crash-time hook that could capture this more precisely without reintroducing the
-    // signal-handler reentrancy hazard this design exists to avoid.
+    // The previous launch's file, moved into memory before this launch first writes its own. Crash
+    // processing runs asynchronously at startup and can lose the race to the first view appearing, so
+    // it reads this copy, never the live file.
+    private static let launchStateLock = NRMAUnfairLock()
+    private static var previousLaunchCaptured = false
+    private static var previousLaunchState: [String: Any]?
+
+    /// Once per process: moves the persisted file into `previousLaunchState` and deletes it, so a clean
+    /// exit never leaves a view for a later crash to be misattributed to.
+    private static func capturePreviousLaunchState() {
+        launchStateLock.withLock {
+            guard !previousLaunchCaptured else { return }
+            previousLaunchCaptured = true
+            previousLaunchState = persistedState()
+            if let path = persistedReferrerStateFilePath { try? FileManager.default.removeItem(atPath: path) }
+        }
+    }
+
+    /// Makes the next capture run again, as on a fresh launch. Tests only.
+    static func resetPreviousLaunchCaptureForTesting() {
+        launchStateLock.withLock {
+            previousLaunchCaptured = false
+            previousLaunchState = nil
+        }
+    }
+
+    private static var capturedPreviousLaunchState: [String: Any]? {
+        capturePreviousLaunchState()
+        return launchStateLock.withLock { previousLaunchState }
+    }
+
+    // Written synchronously after every transition and visit close: a crash-time hook could not capture
+    // this without the signal-handler reentrancy hazard this design avoids.
     private func persistCurrentReferrerState() {
+        Self.capturePreviousLaunchState()
         var (state, openVisits): ([String: Any], [[String: Any]]) = lock.withLock {
             let state = referrerAttributesLocked()
             var openVisits: [[String: Any]] = []
@@ -814,11 +641,10 @@ internal class NRMAViewContext {
         (state as NSDictionary).write(toFile: path, atomically: true)
     }
 
-    /// Keeps the MobileView event the open visit `instanceId` would send if it ended now, without
-    /// `timeVisibleMs`, in the file `persistedReferrerAttributes()` reads, so a crash during the visit
-    /// can still report it (`crashedVisitEvents`). `appearTime` is when the visit opened, on
-    /// `monotonicNow()`'s clock. A no-op unless a `transition` call has put `instanceId` on the visible
-    /// stack; the visit is forgotten when it closes.
+    /// Persists the event open visit `instanceId` would send if it ended now (minus timeVisibleMs), so
+    /// a crash during the visit can report it (`crashedVisitEvents`). `appearTime` is on
+    /// `monotonicNow()`'s clock. A no-op unless `transition` put `instanceId` on the visible stack;
+    /// forgotten when the visit closes.
     func noteOpenVisit(_ instanceId: String, appearTime: CFAbsoluteTime, eventAttributes: [String: Any]) {
         guard !instanceId.isEmpty, !eventAttributes.isEmpty else { return }
         let safe = Self.plistSafe(eventAttributes)
@@ -838,13 +664,25 @@ internal class NRMAViewContext {
         return NSDictionary(contentsOfFile: path) as? [String: Any]
     }
 
-    /// `referrerAttributes()` as of the most recent view transition, read back from disk. Meant for a
-    /// crash report processed on next launch: the crashed session's in-memory state is gone, but this
-    /// file survives because every transition writes through to it. Nil if nothing was ever persisted
-    /// (e.g. the app crashed before any view appeared, or the file was already consumed). Read this
-    /// before calling `clearPersistedReferrerAttributes()`.
+    /// `referrerAttributes()` as this launch last persisted it. Nil if nothing was persisted.
     static func persistedReferrerAttributes() -> [String: String]? {
-        let state = persistedState() ?? [:]
+        referrerAttributes(in: persistedState())
+    }
+
+    /// `persistedReferrerAttributes()` as the previous launch left it, for its crash report. Nil if it
+    /// persisted nothing (crash before any view appeared) or after `discardPreviousLaunchState()`.
+    static func previousLaunchReferrerAttributes() -> [String: String]? {
+        referrerAttributes(in: capturedPreviousLaunchState)
+    }
+
+    /// Drops the previous launch's state once its crash (if any) has been processed.
+    static func discardPreviousLaunchState() {
+        capturePreviousLaunchState()
+        launchStateLock.withLock { previousLaunchState = nil }
+    }
+
+    private static func referrerAttributes(in persisted: [String: Any]?) -> [String: String]? {
+        let state = persisted ?? [:]
         var referrer: [String: String] = [:]
         for key in [currentViewKey, currentViewIdKey, previousViewKey, previousViewIdKey] {
             if let value = state[key] as? String, !value.isEmpty { referrer[key] = value }
@@ -852,16 +690,18 @@ internal class NRMAViewContext {
         return referrer.isEmpty ? nil : referrer
     }
 
-    /// The MobileView events of the visits still open when the app crashed, each ended at the crash:
-    /// `crashTimeMs` (epoch milliseconds) is its `timestamp` and the end of its `timeVisibleMs`.
-    /// `sessionStartMs` gives `timeSinceLoad`, and is omitted when not positive. A visit whose
-    /// `viewInstanceId` already has a MobileView in `events` is left out. Empty when neither Mobile Views
-    /// flag is on. Reads the same file as `persistedReferrerAttributes()`.
+    /// MobileView events for the visits open at the crash, each ended at `crashTimeMs` (epoch ms): its
+    /// `timestamp` and the end of its `timeVisibleMs`. `sessionStartMs` gives `timeSinceLoad`, omitted
+    /// when not positive. Visits whose `viewInstanceId` already has a MobileView in `events` are left
+    /// out. Empty when neither Mobile Views flag is on. Reads this launch's file unless
+    /// `fromPreviousLaunch`, which crash processing passes.
     static func crashedVisitEvents(endingAt crashTimeMs: Double,
                                    sessionStartMs: Double,
-                                   excludingEventsIn events: [Any]?) -> [[String: Any]] {
+                                   excludingEventsIn events: [Any]?,
+                                   fromPreviousLaunch: Bool = false) -> [[String: Any]] {
         guard NRMobileViewEmitter.isViewTrackingEnabled else { return [] }
-        guard let openVisits = persistedState()?[persistedOpenVisitsKey] as? [Any], !openVisits.isEmpty
+        let state = fromPreviousLaunch ? capturedPreviousLaunchState : persistedState()
+        guard let openVisits = state?[persistedOpenVisitsKey] as? [Any], !openVisits.isEmpty
         else { return [] }
 
         let instanceIdKey = NRViewAttribute.viewInstanceId
@@ -895,9 +735,7 @@ internal class NRMAViewContext {
         return crashed
     }
 
-    /// Deletes whatever `persistedReferrerAttributes()` would return. Call once at startup -- after a
-    /// pending crash has had a chance to read it, if there was one -- so a session that exits cleanly
-    /// never leaves behind a view that a crash several sessions later would be wrongly attributed to.
+    /// Deletes this launch's persisted file. Tests only; production clears via `capturePreviousLaunchState()`.
     static func clearPersistedReferrerAttributes() {
         guard let path = persistedReferrerStateFilePath else { return }
         try? FileManager.default.removeItem(atPath: path)
@@ -905,11 +743,8 @@ internal class NRMAViewContext {
 
     // MARK: - Timing
 
-    /// Immutable copy of the current view, both of its timing origins (load start and appear), and its
-    /// referrer, for MobileViewTiming.
-    ///
-    /// Exists so timing never emits while holding this type's non-recursive lock: callers take a
-    /// snapshot, the lock is released here, and only then is an event recorded.
+    /// The current view, its two timing origins (load start, appear) and referrer, copied so
+    /// MobileViewTiming records events with `lock` released.
     func snapshotForTiming() -> NRMAViewTimingSnapshot {
         lock.withLock {
             NRMAViewTimingSnapshot(viewName: currentViewName,
@@ -917,9 +752,8 @@ internal class NRMAViewContext {
                                    previousView: previousViewName,
                                    appearTime: currentViewAppearTime,
                                    loadStartTime: currentViewLoadStartTime,
-                                   // A view whose visit closed at background is still current, but
-                                   // there is no visit left to measure a mark from, and the time since
-                                   // it appeared includes the time in the background.
+                                   // A visit closed at background leaves nothing to measure from, and
+                                   // time since appear would include the background.
                                    hasCurrentView: (currentViewName?.isEmpty == false) && currentVisitOpen)
         }
     }
@@ -932,8 +766,8 @@ private extension Int64 {
     }
 }
 
-/// A non-recursive `os_unfair_lock`, heap-allocated so its address is stable (an `os_unfair_lock`
-/// stored inline in a Swift class may be moved, which the lock does not permit).
+/// A non-recursive `os_unfair_lock`, heap-allocated because one stored inline in a Swift class may be
+/// moved, which the lock does not permit.
 internal final class NRMAUnfairLock {
     private let pointer: os_unfair_lock_t
 

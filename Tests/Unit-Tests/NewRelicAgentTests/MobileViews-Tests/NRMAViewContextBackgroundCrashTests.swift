@@ -2,24 +2,12 @@
 //  NRMAViewContextBackgroundCrashTests.swift
 //  NewRelicAgent
 //
-//  NR-638111: what currentView / previousView events carry once the app is backgrounded, and what a
-//  crash that happens while backgrounded is decorated with on next launch.
+//  NR-638111: background ends every open visit (MobileView sent, timeVisibleMs excludes background)
+//  but must not change which screen the context names: events and crashes recorded in the background
+//  name the screen the user left on and the id of the visit that just closed (joins to its MobileView).
 //
-//  Background ends every open visit, so each screen's MobileView event is sent and its timeVisibleMs
-//  leaves out the time spent in the background. Ending the visit must not change which screen the
-//  view context names, though. Requests, request errors, handled exceptions and breadcrumbs recorded
-//  in the background, and a crash in the background, all describe the screen the user left the app
-//  on. That is the screen they were last looking at, and the instance id of the visit that just
-//  closed, which joins back to its MobileView event.
-//
-//  Each case goes through the entry points the agent itself calls:
-//    - simulateDidEnterBackground() does what -[NewRelicAgentInternal applicationDidEnterBackground]
-//      does for Mobile Views: the manual flush, then the UIKit flush.
-//    - simulateWillEnterForeground() does what -applicationWillEnterForeground does.
-//    - NRMAViewContext.persistedReferrerAttributes() is exactly what NRMAExceptionHandlerManager
-//      merges into the MobileCrash session attributes on next launch.
-//    - NRMAViewContext.mergeReferrerAttributes(into:) is exactly what MobileRequest,
-//      MobileRequestError, handled exceptions and breadcrumbs are decorated through.
+//  persistedReferrerAttributes() is what NRMACrashDataWriter merges into the next launch's MobileCrash;
+//  mergeReferrerAttributes(into:) is what requests, request errors, handled exceptions and breadcrumbs carry.
 //
 //  Copyright © 2026 New Relic. All rights reserved.
 //
@@ -29,8 +17,7 @@ import UIKit
 import ObjectiveC
 @testable import NewRelic
 
-// Captures the manual producer's events instead of sending them to an analytics controller that
-// tests do not have.
+// Captures the manual producer's events (tests have no analytics controller).
 final class NRMABackgroundRecordingViewContext: NRMAViewContext {
     var recorded: [[String: String]] = []
 
@@ -49,18 +36,15 @@ final class NRMABackgroundRecordingViewContext: NRMAViewContext {
     }
 }
 
-// Plain screens, named by class the way the UIKit producer names them. The explicit runtime names keep
-// viewName and viewClass free of the test module's prefix.
+// Explicit runtime names keep viewName/viewClass free of the module prefix.
 @objc(NRMABgListScreen) final class NRMABgListScreen: UIViewController {}
 @objc(NRMABgDetailScreen) final class NRMABgDetailScreen: UIViewController {}
 @objc(NRMABgSheetScreen) final class NRMABgSheetScreen: UIViewController {}
 
 final class NRMAViewContextBackgroundCrashTests: XCTestCase {
 
-    // The UIKit producer is UIViewController swizzling, which is process-wide and installed once. Left
-    // in place it would open visits for every controller later suites put in a window -- they do not
-    // expect a tracker, and NRMAWebViewPresenceTests fails. So this class installs the tracker's
-    // lifecycle methods for its own run only and hands UIKit's back afterwards.
+    // The tracker's UIViewController swizzles are process-wide and installed once; left in place they
+    // break later suites (NRMAWebViewPresenceTests). Install them for this class only, then restore UIKit's.
     private static let lifecycleSelectors: [Selector] = [
         #selector(UIViewController.viewDidLoad),
         #selector(UIViewController.viewDidAppear(_:)),
@@ -86,8 +70,7 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
         NRMAMobileViewTracker.shared.start()
         for index in lifecycleSelectors.indices {
             let now = method_getImplementation(lifecycleMethod(index))
-            // start() is once per process. On a repeat run it changes nothing, and the tracker's
-            // methods are the ones captured the first time.
+            // start() is once per process; on a repeat run the first capture stands.
             if now != before[index] {
                 uiKitIMPs[index] = before[index]
                 trackerIMPs[index] = now
@@ -107,7 +90,7 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
     override func setUp() {
         super.setUp()
         NewRelic.enableFeatures([.NRFeatureFlag_AutomaticMobileViews, .NRFeatureFlag_ManualMobileViews])
-        resetSharedContext()
+        NRMAViewContext.shared.resetForTesting()
         NRMAViewContext.clearPersistedReferrerAttributes()
 
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
@@ -116,28 +99,23 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
     }
 
     override func tearDown() {
-        // Leave nothing on the tracker's on-screen list for the next case.
+        // Empty the tracker's on-screen list for the next case.
         for vc in shown.reversed() {
             vc.view.removeFromSuperview()
         }
         shown = []
         window = nil
-        resetSharedContext()
+        // Reset, not replaced: the UIKit producer reports to the shared context.
+        NRMAViewContext.shared.resetForTesting()
         NRMAViewContext.clearPersistedReferrerAttributes()
         NewRelic.disableFeatures([.NRFeatureFlag_AutomaticMobileViews, .NRFeatureFlag_ManualMobileViews])
         super.tearDown()
     }
 
-    // The UIKit producer reports to the shared context, which other suites also drive, so it is
-    // returned to its initial state rather than replaced.
-    private func resetSharedContext() {
-        NRMAViewContext.shared.resetForTesting()
-    }
-
     // MARK: - Driving the producers
 
-    // Adding a controller's view to a visible window is enough: UIKit sends viewDidAppear: itself, and
-    // removing it sends viewDidDisappear:. Calling those directly as well would report every screen twice.
+    // Adding/removing the view in a visible window makes UIKit send viewDidAppear:/viewDidDisappear:
+    // itself; calling them directly too would report every screen twice.
     @discardableResult
     private func appear(_ screenClass: UIViewController.Type) -> UIViewController {
         let before = NRMAViewContext.shared.visibleViewCountForTesting
@@ -156,8 +134,8 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
         shown.removeAll { $0 === vc }
     }
 
+    // NRMAMobileViews.applicationDidEnterBackground/WillEnterForeground, minus flag checks (flags are on).
     private func simulateDidEnterBackground() {
-        // Same calls, same order, as -[NewRelicAgentInternal applicationDidEnterBackground].
         NRMAViewContext.shared.flushCurrentManualViewOnBackground()
         NRMAMobileViewTracker.shared.flushOpenVisitsOnBackground()
     }
@@ -175,7 +153,6 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
         NRMAViewContext.mergeReferrerAttributes(into: [:]) ?? [:]
     }
 
-    // Bridged, so dictionaries compare the way XCTAssertEqualObjects compared them.
     private func bridged(_ dictionary: [String: Any]) -> NSDictionary {
         dictionary as NSDictionary
     }
@@ -184,12 +161,47 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
         dictionary.map { $0 as NSDictionary }
     }
 
-    // MARK: - UIKit: one screen on top (List pushed to Detail)
-
-    func testUIKitSingleScreenBackgroundKeepsCurrentAndPreviousView() {
+    private func pushListToDetail() {
         let list = appear(NRMABgListScreen.self)
         cover(list)
         appear(NRMABgDetailScreen.self)
+    }
+
+    // A page sheet does not end the visit beneath it, so both stay open.
+    private func presentSheetOverDetail() {
+        appear(NRMABgDetailScreen.self)
+        appear(NRMABgSheetScreen.self)
+    }
+
+    private func manualCartThenCheckout() -> NRMABackgroundRecordingViewContext {
+        let context = NRMABackgroundRecordingViewContext()
+        context.setCurrentManualView("Cart", viewClass: nil, uiFramework: nil, attributes: nil)
+        context.setCurrentManualView("Checkout", viewClass: nil, uiFramework: nil, attributes: nil)
+        return context
+    }
+
+    // MARK: - UIKit: abandoned interactive pop
+
+    // The cancelled pop re-sends viewDidAppear: with no viewDidDisappear: in between.
+    func testRepeatedViewDidAppearContinuesTheOpenVisit() {
+        let detail = appear(NRMABgDetailScreen.self)
+        let instanceId = live()["currentViewInstanceId"] as? String
+        XCTAssertNotNil(instanceId)
+        let stackDepth = NRMAViewContext.shared.visibleViewCountForTesting
+
+        detail.viewDidAppear(false)
+
+        XCTAssertEqual(live()["currentViewInstanceId"] as? String, instanceId, "a second visit was opened")
+        XCTAssertEqual(NRMAViewContext.shared.visibleViewCountForTesting, stackDepth)
+        let crashed = NRMAViewContext.crashedVisitEvents(endingAt: Date().timeIntervalSince1970 * 1000,
+                                                         sessionStartMs: 0, excludingEventsIn: nil)
+        XCTAssertEqual(crashed.compactMap { $0[NRViewAttribute.viewInstanceId] as? String }, [instanceId!])
+    }
+
+    // MARK: - UIKit: one screen on top (List pushed to Detail)
+
+    func testUIKitSingleScreenBackgroundKeepsCurrentAndPreviousView() {
+        pushListToDetail()
         let before = live()
 
         simulateDidEnterBackground()
@@ -200,9 +212,7 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
     }
 
     func testUIKitSingleScreenCrashAfterBackgroundReportsScreenLeftOn() {
-        let list = appear(NRMABgListScreen.self)
-        cover(list)
-        appear(NRMABgDetailScreen.self)
+        pushListToDetail()
         let before = live()
 
         simulateDidEnterBackground()
@@ -212,10 +222,8 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
 
     // MARK: - UIKit: two screens open at once (a sheet over Detail)
 
-    // A page sheet does not end the visit of the screen beneath it, so both are open at background.
     func testUIKitSheetBackgroundKeepsTheSheetCurrent() {
-        appear(NRMABgDetailScreen.self)
-        appear(NRMABgSheetScreen.self)
+        presentSheetOverDetail()
         let before = live()
         XCTAssertEqual(before["currentView"] as? String, "NRMABgSheetScreen")
         XCTAssertEqual(before["previousView"] as? String, "NRMABgDetailScreen")
@@ -230,8 +238,7 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
     }
 
     func testUIKitSheetRequestInBackgroundIsDecoratedWithTheSheet() {
-        appear(NRMABgDetailScreen.self)
-        appear(NRMABgSheetScreen.self)
+        presentSheetOverDetail()
 
         simulateDidEnterBackground()
 
@@ -240,8 +247,7 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
     }
 
     func testUIKitSheetCrashAfterBackgroundReportsTheSheet() {
-        appear(NRMABgDetailScreen.self)
-        appear(NRMABgSheetScreen.self)
+        presentSheetOverDetail()
         let before = live()
 
         simulateDidEnterBackground()
@@ -251,8 +257,7 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
     }
 
     func testUIKitSheetForegroundReopensTheSheetWithANewVisit() {
-        appear(NRMABgDetailScreen.self)
-        appear(NRMABgSheetScreen.self)
+        presentSheetOverDetail()
         let closedVisit = live()["currentViewInstanceId"] as? String
 
         simulateDidEnterBackground()
@@ -267,8 +272,7 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
 
     // MARK: - UIKit: the visit really is over
 
-    // A mark is measured from the start of the current visit. In the background there is none: the visit
-    // ended when the app left, its event is already sent, and a mark now would count background time.
+    // Marks measure from the current visit's start; in the background there is none to measure from.
     func testMarkInBackgroundHasNoOpenVisitToMeasureFrom() {
         appear(NRMABgDetailScreen.self)
 
@@ -281,25 +285,20 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
     // MARK: - Manual setCurrentView:
 
     func testManualBackgroundKeepsCurrentAndPreviousView() {
-        let context = NRMABackgroundRecordingViewContext()
-        context.setCurrentManualView("Cart", viewClass: nil, uiFramework: nil, attributes: nil)
-        context.setCurrentManualView("Checkout", viewClass: nil, uiFramework: nil, attributes: nil)
+        let context = manualCartThenCheckout()
         let before = context.referrerAttributes()
 
         context.flushCurrentManualViewOnBackground()
 
         XCTAssertEqual(bridged(context.referrerAttributes()), bridged(before),
                        "background changed the view context to \(context.referrerAttributes())")
-        // The visit itself was still reported, under the id the context keeps naming.
         XCTAssertEqual(context.recorded.count, 2)
         XCTAssertEqual(context.recorded.last?["viewName"], "Checkout")
         XCTAssertEqual(context.recorded.last?["viewInstanceId"], before["currentViewInstanceId"] as? String)
     }
 
     func testManualCrashAfterBackgroundReportsLastView() {
-        let context = NRMABackgroundRecordingViewContext()
-        context.setCurrentManualView("Cart", viewClass: nil, uiFramework: nil, attributes: nil)
-        context.setCurrentManualView("Checkout", viewClass: nil, uiFramework: nil, attributes: nil)
+        let context = manualCartThenCheckout()
         let before = context.referrerAttributes()
 
         context.flushCurrentManualViewOnBackground()
@@ -308,8 +307,6 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
                        "next-launch MobileCrash would carry \(String(describing: NRMAViewContext.persistedReferrerAttributes()))")
     }
 
-    // After a round trip through the background, the next manual screen was still navigated to from the
-    // one the user left on.
     func testManualNextViewAfterBackgroundKeepsItsReferrer() {
         let context = NRMABackgroundRecordingViewContext()
         context.setCurrentManualView("Checkout", viewClass: nil, uiFramework: nil, attributes: nil)
@@ -352,8 +349,8 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
 
     // MARK: - SwiftUI: each view hears the background notification on its own
 
-    // Every .NRMobileView modifier closes its own visit from its own didEnterBackground subscription, in an
-    // order the agent does not control. A sheet and the view it covers must end the same either way.
+    // Each .NRMobileView closes its own visit from its own didEnterBackground observer, in no fixed
+    // order; the outcome must not depend on it.
     private func assertSwiftUISheetBackgroundClosingSheetFirst(_ sheetFirst: Bool) {
         let context = NRMABackgroundRecordingViewContext()
         let now = NRMAViewContext.monotonicNow()
@@ -386,13 +383,10 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
 
     // MARK: - Crash in the foreground
 
-    // NRMAViewContext.persistedReferrerAttributes() is what the next launch's MobileCrash carries, read at
-    // the instant the process died.
+    // persistedReferrerAttributes() read now = what a crash at this instant carries on next launch.
 
     func testForegroundCrashOnPushedScreen() {
-        let list = appear(NRMABgListScreen.self)
-        cover(list)
-        appear(NRMABgDetailScreen.self)
+        pushListToDetail()
 
         let crash = NRMAViewContext.persistedReferrerAttributes()
         XCTAssertEqual(bridged(crash), bridged(live()))
@@ -401,16 +395,14 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
     }
 
     func testForegroundCrashWithSheetUp() {
-        appear(NRMABgDetailScreen.self)
-        appear(NRMABgSheetScreen.self)
+        presentSheetOverDetail()
 
         let crash = NRMAViewContext.persistedReferrerAttributes()
         XCTAssertEqual(crash?["currentView"], "NRMABgSheetScreen")
         XCTAssertEqual(crash?["previousView"], "NRMABgDetailScreen")
     }
 
-    // A page sheet's presenter gets no viewDidAppear: when the sheet goes; the context resurfaces it on
-    // the next main-queue turn.
+    // A page sheet's presenter gets no viewDidAppear: on dismissal; the context resurfaces it next turn.
     func testForegroundCrashAfterSheetDismissed() {
         let context: NRMAViewContext = NRMABackgroundRecordingViewContext()
         let now = NRMAViewContext.monotonicNow()
@@ -446,8 +438,7 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
         XCTAssertEqual(crash?["previousViewInstanceId"], "ID-D")
     }
 
-    // A transition happens at viewDidAppear:, so a screen that dies while it is being built is not yet
-    // the current view.
+    // Transitions happen at viewDidAppear:, so a screen still being built is not yet current.
     func testCrashWhileNextScreenLoadsNamesTheScreenBeforeIt() {
         appear(NRMABgListScreen.self)
         let detail = NRMABgDetailScreen()
@@ -457,9 +448,7 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
     }
 
     func testForegroundCrashOnManualView() {
-        let context: NRMAViewContext = NRMABackgroundRecordingViewContext()
-        context.setCurrentManualView("Cart", viewClass: nil, uiFramework: nil, attributes: nil)
-        context.setCurrentManualView("Checkout", viewClass: nil, uiFramework: nil, attributes: nil)
+        let context = manualCartThenCheckout()
 
         let crash = NRMAViewContext.persistedReferrerAttributes()
         XCTAssertEqual(bridged(crash), bridged(context.referrerAttributes()))
@@ -493,8 +482,7 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
     }
 
     func testCrashAfterForegroundWithSheetReportsTheSheet() {
-        appear(NRMABgDetailScreen.self)
-        appear(NRMABgSheetScreen.self)
+        presentSheetOverDetail()
 
         simulateDidEnterBackground()
         simulateWillEnterForeground()
@@ -504,12 +492,9 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
         XCTAssertEqual(crash?["previousView"], "NRMABgDetailScreen", "\(String(describing: crash))")
     }
 
-    // Foreground re-opens nothing for a manual view: it is current again only when the app next calls
-    // setCurrentView:.
+    // Foreground reopens no manual visit; only the next setCurrentView: does.
     func testManualCrashAfterForegroundReportsTheManualView() {
-        let context: NRMAViewContext = NRMABackgroundRecordingViewContext()
-        context.setCurrentManualView("Cart", viewClass: nil, uiFramework: nil, attributes: nil)
-        context.setCurrentManualView("Checkout", viewClass: nil, uiFramework: nil, attributes: nil)
+        let context = manualCartThenCheckout()
 
         context.flushCurrentManualViewOnBackground()
         simulateWillEnterForeground()
@@ -529,9 +514,7 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
     }
 
     func testCrashedUIKitVisitIsSentAndJoinsTheCrash() {
-        let list = appear(NRMABgListScreen.self)
-        cover(list)
-        appear(NRMABgDetailScreen.self)
+        pushListToDetail()
         let crash = NRMAViewContext.persistedReferrerAttributes()
 
         let visits = crashedVisits(after: 1500)
@@ -551,8 +534,7 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
     }
 
     func testCrashWithSheetUpSendsBothOpenVisits() {
-        appear(NRMABgDetailScreen.self)
-        appear(NRMABgSheetScreen.self)
+        presentSheetOverDetail()
         let crash = NRMAViewContext.persistedReferrerAttributes()
 
         let visits = crashedVisits(after: 500)
@@ -570,8 +552,7 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
     }
 
     func testCrashInBackgroundSendsNoVisit() {
-        appear(NRMABgDetailScreen.self)
-        appear(NRMABgSheetScreen.self)
+        presentSheetOverDetail()
 
         simulateDidEnterBackground()
 
@@ -638,14 +619,14 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
         XCTAssertEqual(crashedVisits(after: 0) as NSArray, NSArray())
     }
 
-    // The open visits share the file with the referrer, and only the referrer decorates the crash.
+    // Open visits share the file with the referrer; only the referrer decorates the crash.
     func testOpenVisitsStayOutOfTheCrashAttributes() {
         appear(NRMABgDetailScreen.self)
 
         XCTAssertEqual(bridged(NRMAViewContext.persistedReferrerAttributes()), bridged(live()))
     }
 
-    // A file written by an agent without open visits, read by one with them.
+    // A file written by an agent that did not persist open visits.
     func testReferrerOnlyFileStillDecoratesTheCrash() {
         let referrer = ["currentView": "Detail", "currentViewInstanceId": "ID-D"]
         let documents = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true).first!

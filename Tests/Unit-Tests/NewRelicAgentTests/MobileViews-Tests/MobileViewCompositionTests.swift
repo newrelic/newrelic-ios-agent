@@ -2,9 +2,8 @@
 //  MobileViewCompositionTests.swift
 //  NewRelicAgent
 //
-//  containsWebView, isFullScreenWebView and isTopLevelView: how the schema writes them, and the
-//  SwiftUI shapes of the two questions -- a WKWebView wrapped in a UIViewRepresentable, and SwiftUI
-//  hosting controllers in a controller's parent chain.
+//  containsWebView, isFullScreenWebView, isTopLevelView: schema output, plus the SwiftUI cases
+//  (a WKWebView in a UIViewRepresentable; hosting controllers in the parent chain).
 //
 //  Copyright © 2026 New Relic. All rights reserved.
 //
@@ -73,8 +72,8 @@ final class MobileViewCompositionTests: XCTestCase {
 
     // MARK: - Schema
 
-    // Always written by an automatic producer, false included, so `WHERE containsWebView IS false`
-    // matches native screens instead of missing every event that left the attribute out.
+    // Automatic producers always write all three, false included, so `WHERE containsWebView IS false`
+    // matches native screens.
     func testANativeVisitWritesAllThreeAsBooleans() {
         let attrs = record(composition: NRViewComposition(containsWebView: false,
                                                           isFullScreenWebView: false,
@@ -83,7 +82,7 @@ final class MobileViewCompositionTests: XCTestCase {
         XCTAssertEqual(attrs["containsWebView"] as? NSNumber, NSNumber(value: false))
         XCTAssertEqual(attrs["isFullScreenWebView"] as? NSNumber, NSNumber(value: false))
         XCTAssertEqual(attrs["isTopLevelView"] as? NSNumber, NSNumber(value: true))
-        // Booleans, not 0/1 integers, so they serialize as JSON true/false.
+        // CFBoolean, not 0/1, so JSON gets true/false.
         XCTAssertTrue(CFGetTypeID(attrs["containsWebView"] as CFTypeRef) == CFBooleanGetTypeID())
     }
 
@@ -96,7 +95,7 @@ final class MobileViewCompositionTests: XCTestCase {
         XCTAssertEqual(attrs["isFullScreenWebView"] as? Bool, true)
     }
 
-    // A manual view: the agent never saw the screen, so it does not claim to know.
+    // Manual view: the agent never saw the screen.
     func testNoCompositionOmitsAllThree() {
         let attrs = record(composition: nil)
 
@@ -121,8 +120,7 @@ final class MobileViewCompositionTests: XCTestCase {
         XCTAssertNil(attrs["containsWebView"])
     }
 
-    // The UIKit producer's path onto the record: NRMAMobileViewTracker sets the composition it
-    // measured on the MobileViewRecord it builds.
+    // NRMAMobileViewTracker sets its measured composition on the record it builds.
     func testAUIKitRecordCarriesTheComposition() {
         var record = MobileViewRecord(viewName: "WebViewController",
                                       viewClass: nil,
@@ -138,7 +136,6 @@ final class MobileViewCompositionTests: XCTestCase {
         XCTAssertEqual(attrs["isTopLevelView"] as? Bool, false)
     }
 
-    // The manual producer's record never carries a composition.
     func testAManualRecordOmitsAllThree() {
         let record = NRMAViewContext.manualRecord(name: "Route",
                                                   viewClass: nil,
@@ -197,8 +194,7 @@ final class MobileViewCompositionTests: XCTestCase {
         XCTAssertTrue(NRMAMobileViewTracker.isTopLevelController(destination))
     }
 
-    // A UIViewControllerRepresentable's controller inside a host that is not itself reported: the
-    // host is skipped over, and the stack it sits in decides.
+    // A representable's controller inside an unreported host: the host is transparent; the stack decides.
     func testAUIKitChildOfAnUnreportedHostIsPlacedByTheStackAboveIt() {
         let host = UIHostingController(rootView: NativeScreen())
         _ = UINavigationController(rootViewController: host)

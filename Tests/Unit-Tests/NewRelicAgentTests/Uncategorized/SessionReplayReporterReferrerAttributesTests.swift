@@ -2,10 +2,9 @@
 //  SessionReplayReporterReferrerAttributesTests.swift
 //  NewRelicAgent
 //
-//  Covers the current/previous view a SessionReplay chunk is decorated with, the same four referrer
-//  attributes MobileRequest, MobileRequestError, MobileBreadcrumb and handled exceptions carry.
-//  Exercises addReferrerAttributes(to:) rather than uploadURL(), which also needs a resolvable
-//  harvester configuration (see SessionReplayHarvestEndToEndTests).
+//  The four referrer attributes on a SessionReplay chunk (as on MobileRequest, MobileRequestError,
+//  MobileBreadcrumb, handled exceptions). Tests addReferrerAttributes(to:), since uploadURL() also
+//  needs a harvester configuration (see SessionReplayHarvestEndToEndTests).
 //
 //  Copyright © 2026 New Relic. All rights reserved.
 //
@@ -27,7 +26,7 @@ final class SessionReplayReporterReferrerAttributesTests: XCTestCase {
         super.tearDown()
     }
 
-    /// Unique per test, so a view a previous test left current can't satisfy the assertions.
+    /// Callers pass names unique per test, so a view a previous test left current can't satisfy the assertions.
     private func navigate(from previous: String, to current: String) {
         NewRelic.enableFeatures(NRMAFeatureFlags.NRFeatureFlag_ManualMobileViews)
         NewRelic.setCurrentView(previous, viewClass: previous, uiFramework: "Manual", attributes: nil)
@@ -58,8 +57,7 @@ final class SessionReplayReporterReferrerAttributesTests: XCTestCase {
         XCTAssertEqual(attributes, ["entityGuid": "guid"])
     }
 
-    /// Session attributes are copied into the chunk first, so a customer attribute named
-    /// `currentView` must not mask the agent's own.
+    /// Session attributes are copied in first; a customer `currentView` must not mask the agent's.
     func testAgentReferrerWinsOverSessionAttributeOfTheSameName() {
         navigate(from: "SROverrideCartScreen", to: "SROverrideCheckoutScreen")
 

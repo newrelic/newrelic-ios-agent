@@ -8,13 +8,9 @@
 
 namespace NewRelic {
     /*
-     * The built-in event behind view-lifecycle (MobileView) and view-timing
-     * (MobileViewTiming) data.
-     *
-     * Unlike UserActionEvent, the event type is a constructor parameter rather than a
-     * class-static: one class serves both event types, which differ only in that name.
-     * EventDeserializer therefore dispatches on the __kNRMA_RET_mobileView /
-     * __kNRMA_RET_mobileViewTiming constants directly instead of on a static member.
+     * MobileView and MobileViewTiming: one class, the event type a constructor parameter, so
+     * EventDeserializer dispatches on __kNRMA_RET_mobileView / __kNRMA_RET_mobileViewTiming
+     * rather than a static member as for UserActionEvent.
      */
     class ViewEvent : public AnalyticEvent {
         friend class EventManager;

@@ -2,14 +2,11 @@
 //  MobileViewEmitterTests.swift
 //  NewRelicAgent
 //
-//  Covers the schema MobileViewEmitter.swift owns. Before it existed, each of the nine
-//  emission sites assembled its own attribute dictionary, and they disagreed:
-//  `navigationKind` reached only the tab producers, `agentName` only some, and the
-//  loadTimeMs-vs-loadTimeUnavailableReason rule was reimplemented four times.
+//  The schema MobileViewEmitter.swift owns for every producer (previously each emission site built
+//  its own dictionary and they disagreed).
 //
-//  A record describes one whole visit, emitted when the view goes away. There is no appear/disappear
-//  pair and no `appeared` flag: `loadTimeMs` and the referrer are captured at appear time by the
-//  producer and handed to the record it builds at the end.
+//  One record per visit, emitted when the view goes away. The producer captures loadTimeMs and the
+//  referrer at appear time and hands them to the record.
 //
 //  Copyright © 2026 New Relic. All rights reserved.
 //
@@ -52,9 +49,7 @@ final class MobileViewEmitterTests: XCTestCase {
         XCTAssertEqual(attrs["uiFramework"] as? String, "SwiftUI")
     }
 
-    // MobileView is one event per visit now, emitted when the view goes away. `appeared` was the
-    // flag that told the two halves apart; with one event it carries no information, so it is not
-    // written at all rather than written as a constant.
+    // `appeared` told appear/disappear halves apart; with one event per visit it is dropped, not constant.
     func testNoRecordWritesTheAppearedFlag() {
         var record = visitRecord(load: .measured(10))
         record.timeVisibleMs = 500
@@ -63,9 +58,8 @@ final class MobileViewEmitterTests: XCTestCase {
                      "one event per visit means `appeared` carries no information")
     }
 
-    // `restarted` is retired for the same reason plus one of its own: it described the view
-    // *instance*, so it answered "has this object been on screen before" rather than "has the user
-    // seen this screen before", which is what anyone reading it assumed.
+    // `restarted` is retired too: it described the view instance ("has this object been on screen"),
+    // not what readers assumed ("has the user seen this screen").
     func testNoRecordWritesTheRestartedFlag() {
         var record = visitRecord(load: .measured(10))
         record.timeVisibleMs = 500
@@ -73,7 +67,6 @@ final class MobileViewEmitterTests: XCTestCase {
         XCTAssertNil(record.attributes()["restarted"])
     }
 
-    // An absent platform must read as absent, not as an empty string.
     func testNilPlatformOmitsUiPlatformRatherThanEmittingEmptyString() {
         var record = visitRecord()
         record.framework = nil
@@ -81,8 +74,7 @@ final class MobileViewEmitterTests: XCTestCase {
         XCTAssertNil(record.attributes()["uiFramework"])
     }
 
-    // A manual view is labelled with the framework its caller passed to setCurrentView:, so a React
-    // Native screen facets as ReactNative rather than as a generic manual view.
+    // Manual views use the framework passed to setCurrentView:, so React Native facets as ReactNative.
     func testAManualRecordWritesTheFrameworkItsCallerDeclared() {
         var record = visitRecord()
         record.framework = .manual
@@ -101,7 +93,7 @@ final class MobileViewEmitterTests: XCTestCase {
         }
     }
 
-    // Only the manual producer takes a framework from its caller; an automatic one reports what it observed.
+    // Automatic producers report what they observed.
     func testADeclaredFrameworkIsIgnoredOnAnAutomaticRecord() {
         var record = visitRecord()
         record.declaredFramework = "ReactNative"
@@ -127,8 +119,8 @@ final class MobileViewEmitterTests: XCTestCase {
                      "loadTimeMs is omitted rather than zeroed, so it cannot drag percentiles to 0")
     }
 
-    // Above the timing ceiling the producer's construction start is not vouched for, so no baseline
-    // timing is emitted either. loadTimeMs must not claim what the baseline refused.
+    // Above NRMAViewTiming.maxMilliseconds the construction start is not vouched for and the baseline
+    // timing is refused; loadTimeMs must not report it either.
     func testMeasuredLoadAboveTenMinutesIsReportedAsNoConstructionObserved() {
         let attrs = visitRecord(load: .measured(600_001)).attributes()
 
@@ -151,7 +143,7 @@ final class MobileViewEmitterTests: XCTestCase {
     }
 
     func testEveryUnavailableReasonKeepsItsWireString() {
-        // These strings are already in customers' NRQL, so they are part of the contract.
+        // Already in customers' NRQL: part of the contract.
         XCTAssertEqual(NRViewLoadOutcome.Reason.noLoadStartDeclared.rawValue, "noLoadStartDeclared")
         XCTAssertEqual(NRViewLoadOutcome.Reason.noConstructionObserved.rawValue, "noConstructionObserved")
         XCTAssertEqual(NRViewLoadOutcome.Reason.notRebuilt.rawValue, "notRebuilt")
@@ -159,10 +151,8 @@ final class MobileViewEmitterTests: XCTestCase {
 
     // MARK: - timeVisibleMs
 
-    // The emitter used to classify a visit shorter than a 100ms minimum dwell as `churn`, so
-    // consumers could exclude it with `WHERE churn IS NULL`. That threshold is gone: a brief
-    // visit is reported with its real duration and nothing else, and whether it counts as a
-    // screen view is the consumer's decision rather than one the agent makes.
+    // No minimum-dwell `churn` classification (formerly <100ms): brief visits report their real
+    // duration and consumers decide whether they count.
     func testAShortLifetimeIsReportedVerbatimAndNotClassified() {
         for framework in [NRViewFramework.uiKit, .swiftUI, .manual] {
             var record = visitRecord()
@@ -177,8 +167,7 @@ final class MobileViewEmitterTests: XCTestCase {
         }
     }
 
-    // A zero-millisecond visit is the extreme of the same rule: still an event, still no
-    // threshold applied. Distinguishable from "not measured" because the key is present.
+    // 0ms is still written, so it is distinguishable from "not measured".
     func testAZeroLifetimeStillReportsTimeVisible() {
         var record = visitRecord()
         record.timeVisibleMs = 0
@@ -237,7 +226,7 @@ final class MobileViewEmitterTests: XCTestCase {
         XCTAssertEqual(attrs["tier"] as? String, "gold")
     }
 
-    // The schema has to be stable no matter what an app returns from nrMobileViewAttributes.
+    // The schema must hold whatever an app returns from nrMobileViewAttributes.
     func testCustomerAttributesCannotOverrideReservedKeys() {
         let hostile: [String: Any] = [
             "viewName":       "spoofed",
@@ -255,8 +244,7 @@ final class MobileViewEmitterTests: XCTestCase {
         XCTAssertEqual(attrs["loadTimeMs"] as? NSNumber, NSNumber(value: 10))
     }
 
-    // A reserved key this event leaves unset stays unset: a manual view has no loadTimeMs of its own,
-    // and a customer-supplied one must not stand in for it.
+    // A reserved key the event leaves unset stays unset (e.g. no customer loadTimeMs on a manual view).
     func testCustomerAttributesCannotSupplyAReservedKeyTheEventLeavesUnset() {
         let reservedButUnset = ["viewClass", "uiFramework", "loadTimeMs", "loadTimeUnavailableReason",
                                 "timeVisibleMs", "previousView", "previousViewInstanceId"]
@@ -283,7 +271,7 @@ final class MobileViewEmitterTests: XCTestCase {
         NewRelic.enableFeatures(NRMAFeatureFlags.NRFeatureFlag_AutomaticMobileViews)
         XCTAssertTrue(NRMobileViewEmitter.isEnabled(for: .uiKit))
         XCTAssertTrue(NRMobileViewEmitter.isEnabled(for: .swiftUI))
-        // The manual API is a separate opt-in and must not ride along.
+        // Manual is a separate opt-in.
         XCTAssertFalse(NRMobileViewEmitter.isEnabled(for: .manual))
     }
 
@@ -295,7 +283,7 @@ final class MobileViewEmitterTests: XCTestCase {
         XCTAssertFalse(NRMobileViewEmitter.isEnabled(for: .uiKit))
     }
 
-    // A record with no platform can only have come from an automatic producer.
+    // Only automatic producers emit a platformless record.
     func testPlatformlessRecordIsGatedByTheAutomaticFlag() {
         XCTAssertFalse(NRMobileViewEmitter.isEnabled(for: nil))
 
@@ -308,7 +296,7 @@ final class MobileViewEmitterTests: XCTestCase {
 
         NewRelic.enableFeatures(NRMAFeatureFlags.NRFeatureFlag_ManualMobileViews)
         XCTAssertTrue(NRMobileViewEmitter.isViewTrackingEnabled,
-                      "Timing rows describe a view, so either producer being on is enough")
+                      "timing rows describe a view, so either producer suffices")
     }
 
     // MARK: - Timing records
@@ -336,7 +324,7 @@ final class MobileViewEmitterTests: XCTestCase {
                                       previousView: nil).attributes()["agentName"])
     }
 
-    // An absent view must read as absent, not as an empty string.
+    // Absent, not empty string.
     func testTimingRecordOmitsEmptyOptionalFields() {
         let attrs = ViewTimingRecord(timingName: "custom",
                                      durationMs: 1,
@@ -352,8 +340,6 @@ final class MobileViewEmitterTests: XCTestCase {
 
     // MARK: - Producer paths
 
-    // What the Objective-C facade used to map onto the record, now built by each producer directly.
-
     private func manualRecord(uiFramework: String?,
                               previousView: String? = nil,
                               previousViewInstanceId: String? = nil) -> MobileViewRecord {
@@ -366,8 +352,7 @@ final class MobileViewEmitterTests: XCTestCase {
                                      customAttrs: nil)
     }
 
-    // The UIKit producer (NRMAMobileViewTracker) builds the same record type the SwiftUI producers do,
-    // so it writes exactly the same schema.
+    // NRMAMobileViewTracker builds the same record type as the SwiftUI producers.
     func testAUIKitRecordMapsOntoTheSameSchema() {
         let record = MobileViewRecord(viewName: "CheckoutView",
                                       viewClass: "MyApp.CheckoutViewController",
@@ -384,8 +369,7 @@ final class MobileViewEmitterTests: XCTestCase {
         XCTAssertEqual(attrs["tier"] as? String, "gold")
     }
 
-    // The manual producer's entry point refuses an empty name, so no visit -- and no event -- is
-    // ever opened for it.
+    // An empty name opens no visit, so no event.
     func testTheManualAPIRejectsAnEmptyViewName() {
         NRMAViewContext.shared.resetForTesting()
         defer { NRMAViewContext.shared.resetForTesting() }
@@ -397,7 +381,6 @@ final class MobileViewEmitterTests: XCTestCase {
                      "a view with no name must not produce an event")
     }
 
-    // The manual producer passes on whatever framework its caller declared.
     func testAManualViewsFrameworkIsWrittenVerbatim() {
         XCTAssertEqual(manualRecord(uiFramework: "ReactNative").attributes()["uiFramework"] as? String,
                        "ReactNative")
@@ -407,8 +390,7 @@ final class MobileViewEmitterTests: XCTestCase {
         XCTAssertEqual(manualRecord(uiFramework: nil).attributes()["uiFramework"] as? String, "Manual")
     }
 
-    // The flag gates the producer, not the label: a manual view that declares UIKit must still be
-    // dropped while only automatic tracking is on.
+    // The flag gates the producer, not the label: a manual view declaring UIKit needs the manual flag.
     func testAManualViewIsGatedByTheManualFlagWhateverItDeclares() {
         let framework = manualRecord(uiFramework: "UIKit").framework
 
@@ -419,8 +401,6 @@ final class MobileViewEmitterTests: XCTestCase {
         XCTAssertTrue(NRMobileViewEmitter.isEnabled(for: framework))
     }
 
-    // Every producer hands over the referrer it captured at appear time; a captured one that names a
-    // view is written as given.
     func testACapturedReferrerIsWritten() {
         var record = visitRecord()
         record.referrer = .captured(name: "CartView", instanceId: "instance-0")
@@ -435,7 +415,7 @@ final class MobileViewEmitterTests: XCTestCase {
         XCTAssertEqual(manual["previousViewInstanceId"] as? String, "instance-0")
     }
 
-    // An instance id with no view name is not a referrer.
+    // An instance id without a name is not a referrer.
     func testACapturedReferrerWithNoNameWritesNeitherKey() {
         var record = visitRecord()
         record.referrer = .captured(name: nil, instanceId: "instance-0")
