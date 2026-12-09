@@ -1,10 +1,11 @@
-# Posts to Slack when Apple publishes iOS/iPadOS release builds whose system symbols need extracting
-# for crash symbolication. Reads only api.ipsw.me; the extraction itself is manual.
+# Posts to Slack when Apple publishes iOS/iPadOS, tvOS or watchOS release builds whose system symbols
+# need extracting for crash symbolication. Reads only AppleDB (api.appledb.dev); the extraction itself
+# is manual.
 #
 # Each build is reported once: the builds already reported are kept in an Actions cache, which the
-# daily restore keeps from expiring. Without that cache, every build from the last 14 days is reported.
+# daily restore keeps from expiring. Without that cache, every build from the last 30 days is reported.
 
-name: iOS IPSW Monitor
+name: System Symbols Monitor
 
 on:
   schedule:
@@ -15,7 +16,7 @@ on:
       days:
         description: Report release builds published in this many days
         type: number
-        default: 14
+        default: 30
       notify:
         description: Post to Slack and remember the reported builds, as a scheduled run does
         type: boolean
@@ -25,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-ipsw-monitor
+  group: system-symbols-monitor
   cancel-in-progress: false
 
 jobs:
@@ -43,23 +44,23 @@ jobs:
       - name: Restore the reported builds
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ipsw-monitor/seen.json
-          key: ios-ipsw-monitor-seen-${{ github.run_id }}
-          restore-keys: ios-ipsw-monitor-seen-
+          path: system-symbols-monitor/seen.json
+          key: system-symbols-monitor-seen-${{ github.run_id }}
+          restore-keys: system-symbols-monitor-seen-
 
-      - name: Scan api.ipsw.me
+      - name: Read AppleDB
         id: check
         env:
-          DAYS: ${{ inputs.days || 14 }}
+          DAYS: ${{ inputs.days || 30 }}
         run: |
-          python3 .github/scripts/ios_ipsw_monitor.py --days "$DAYS" \
-            --seen ipsw-monitor/seen.json --slack-payload ipsw-monitor/slack.json \
+          python3 .github/scripts/system_symbols_monitor.py --days "$DAYS" \
+            --seen system-symbols-monitor/seen.json --slack-payload system-symbols-monitor/slack.json \
             --summary "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ipsw-monitor
-          path: ipsw-monitor/
+          name: system-symbols-monitor
+          path: system-symbols-monitor/
           retention-days: 7
 
   notify:
@@ -71,19 +72,19 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ipsw-monitor
-          path: ipsw-monitor/
+          name: system-symbols-monitor
+          path: system-symbols-monitor/
 
-      # The message is built from api.ipsw.me data, so it is sent from a file, never through ${{ }}.
+      # The message is built from AppleDB data, so it is sent from a file, never through ${{ }}.
       - uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
         with:
           webhook-type: incoming-webhook
-          webhook: ${{ secrets.IPSW_MONITOR_SLACK_WEBHOOK_URL || secrets.SLACK_WEBHOOK_URL }}
-          payload-file-path: ipsw-monitor/slack.json
+          webhook: ${{ secrets.SYSTEM_SYMBOLS_SLACK_WEBHOOK_URL || secrets.SLACK_WEBHOOK_URL }}
+          payload-file-path: system-symbols-monitor/slack.json
 
       # Saved only after Slack accepts the message, so a failed post is retried on the next run.
       - name: Remember the reported builds
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ipsw-monitor/seen.json
-          key: ios-ipsw-monitor-seen-${{ github.run_id }}
+          path: system-symbols-monitor/seen.json
+          key: system-symbols-monitor-seen-${{ github.run_id }}
