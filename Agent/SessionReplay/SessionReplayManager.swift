@@ -38,6 +38,9 @@ public class SessionReplayManager: NSObject {
     // Used only on sessionReplayQueue.
     private let externalBuffer: SessionReplayExternalBuffer
 
+    // The session publishSessionConfiguration() last announced. Used only on sessionReplayQueue.
+    private var announcedSessionId: String?
+
 
     // TWO SESSION REPLAY MODEs
     // Written on sessionReplayQueue, but readable from any thread: the public session
@@ -279,7 +282,33 @@ public class SessionReplayManager: NSObject {
             }
         }
     }
-    
+
+    /// The config path's post, once it has decided the session's mode. The first one in a session
+    /// posts kNRSessionReplaySessionDidStartNotification first, with the same configuration, so an
+    /// external source restarts its stream before it applies that session's configuration. A
+    /// reconnect within the session posts only the configuration. Queued and posted like publishConfiguration().
+    @objc public func publishSessionConfiguration() {
+        sessionReplayQueue.async { [self] in
+            // Without an agent the id is "unknown_session", so the real session still gets announced later.
+            let sessionId = currentSessionId()
+            let startsSession = sessionId != announcedSessionId
+            announcedSessionId = sessionId
+            guard let configuration = NewRelicAgentInternal.sharedInstance()?.sessionReplayConfiguration() else {
+                return
+            }
+            DispatchQueue.main.async {
+                if startsSession {
+                    NotificationCenter.default.post(name: NSNotification.Name(kNRSessionReplaySessionDidStartNotification),
+                                                    object: nil,
+                                                    userInfo: ["sessionId": sessionId, "config": configuration])
+                }
+                NotificationCenter.default.post(name: NSNotification.Name(kNRSessionReplayConfigurationDidChangeNotification),
+                                                object: nil,
+                                                userInfo: configuration)
+            }
+        }
+    }
+
     public func isManuallyActive() -> Bool {
         return sessionReplayQueue.sync { isManuallyRecording }
     }

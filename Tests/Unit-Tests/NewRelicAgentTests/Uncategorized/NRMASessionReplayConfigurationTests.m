@@ -12,6 +12,8 @@
 #import <OCMock/OCMock.h>
 #import "NewRelic.h"
 #import "NewRelicAgentInternal.h"
+#import "NRMAAgentConfiguration.h"
+#import "NRMAAppToken.h"
 #import "NRMAHarvestController.h"
 #import "NRMAHarvesterConfiguration.h"
 #import "NRMASupportMetricHelper.h"
@@ -625,6 +627,219 @@ static NSString *errorModeMarkerPath(void)
     [self waitForExpectations:@[twoPosts] timeout:2.0];
 
     XCTAssertEqualObjects(modes, (@[@"off", @"full"]));
+}
+
+#pragma mark - Session start
+
+// The id currentSessionId reports, through an agent configuration the test owns.
+- (void) useSessionId:(NSString *)sessionId
+{
+    NRMAAgentConfiguration *configuration = self.agent.agentConfiguration;
+    if (configuration == nil) {
+        configuration = [[NRMAAgentConfiguration alloc] initWithAppToken:[[NRMAAppToken alloc] initWithApplicationToken:@"test-token"]
+                                                        collectorAddress:nil
+                                                            crashAddress:nil];
+        [self.agent setValue:configuration forKey:@"agentConfiguration"];
+    }
+    configuration.sessionIdentifier = sessionId;
+}
+
+// What handleSessionReplayConfigurationUpdate does once an enabled configuration resolves.
+- (void) runConfigPath
+{
+    [self.agent sessionReplayStart];
+    [self.agent publishSessionReplayConfiguration];
+}
+
+// The same, for a configuration with session replay disabled.
+- (void) runDisabledConfigPath
+{
+    [self.agent sessionReplayDisabled];
+    [self.agent publishSessionReplayConfiguration];
+}
+
+// The session start and configuration posts that follow the action, in delivery order. Waits
+// for count of them, then a little longer, so an extra post shows up in the result.
+- (NSArray<NSNotification *> *) postsAfter:(void (^)(void))action count:(NSUInteger)count
+{
+    [self settle];
+    NSMutableArray<NSNotification *> *posts = [NSMutableArray array];
+    XCTestExpectation *delivered = [self expectationWithDescription:@"posts"];
+    delivered.expectedFulfillmentCount = count;
+    delivered.assertForOverFulfill = NO;
+    void (^collect)(NSNotification *) = ^(NSNotification *note) {
+        XCTAssertTrue(NSThread.isMainThread);
+        [posts addObject:note];
+        [delivered fulfill];
+    };
+    NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+    id startObserver = [center addObserverForName:kNRSessionReplaySessionDidStartNotification object:nil queue:nil usingBlock:collect];
+    id configurationObserver = [center addObserverForName:kNRSessionReplayConfigurationDidChangeNotification object:nil queue:nil usingBlock:collect];
+
+    action();
+    [self waitForExpectations:@[delivered] timeout:2.0];
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+
+    [center removeObserver:startObserver];
+    [center removeObserver:configurationObserver];
+    return posts;
+}
+
+static NSArray<NSString *> *postNames(NSArray<NSNotification *> *posts)
+{
+    return [posts valueForKey:@"name"];
+}
+
+// The recordingMode each post carries: a session start in its config, a configuration post in its userInfo.
+static NSArray<NSString *> *postModes(NSArray<NSNotification *> *posts)
+{
+    NSMutableArray<NSString *> *modes = [NSMutableArray array];
+    for (NSNotification *post in posts) {
+        NSDictionary *configuration = [post.name isEqualToString:kNRSessionReplaySessionDidStartNotification]
+            ? post.userInfo[@"config"]
+            : post.userInfo;
+        [modes addObject:configuration[@"recordingMode"] ?: @"(none)"];
+    }
+    return modes;
+}
+
+- (void) testInitialStartPostsSessionStartBeforeConfiguration
+{
+    [self useFullSampling];
+    [self useSessionId:@"session-a"];
+
+    NSArray<NSNotification *> *posts = [self postsAfter:^{
+        [self runConfigPath];
+    } count:2];
+
+    XCTAssertEqualObjects(postNames(posts), (@[kNRSessionReplaySessionDidStartNotification,
+                                               kNRSessionReplayConfigurationDidChangeNotification]));
+    NSDictionary *configuration = posts.lastObject.userInfo;
+    XCTAssertEqualObjects(posts.firstObject.userInfo, (@{@"sessionId": @"session-a", @"config": configuration}));
+    XCTAssertEqualObjects(configuration, [self.agent sessionReplayConfiguration]);
+    XCTAssertEqualObjects(configuration[@"recordingMode"], @"full");
+}
+
+- (void) testReconnectInTheSameSessionPostsOnlyTheConfiguration
+{
+    [self useFullSampling];
+    [self useSessionId:@"session-a"];
+    [self runConfigPath];
+
+    NSArray<NSNotification *> *posts = [self postsAfter:^{
+        [self runConfigPath];
+    } count:1];
+
+    XCTAssertEqualObjects(postNames(posts), (@[kNRSessionReplayConfigurationDidChangeNotification]));
+}
+
+// Going to the background and setUserId both end the replay session before the new session's
+// config path runs.
+- (void) assertSessionStartAfterEndingTheSession
+{
+    [self useFullSampling];
+    [self useSessionId:@"session-a"];
+    [self runConfigPath];
+
+    NSArray<NSNotification *> *posts = [self postsAfter:^{
+        [self.agent sessionReplayEndSession];
+        [self useSessionId:@"session-b"];
+        [self runConfigPath];
+    } count:2];
+
+    XCTAssertEqualObjects(postNames(posts), (@[kNRSessionReplaySessionDidStartNotification,
+                                               kNRSessionReplayConfigurationDidChangeNotification]));
+    XCTAssertEqualObjects(posts.firstObject.userInfo, (@{@"sessionId": @"session-b", @"config": posts.lastObject.userInfo}));
+    XCTAssertEqualObjects(posts.lastObject.userInfo[@"recordingMode"], @"full");
+}
+
+- (void) testReturnFromBackgroundPostsSessionStart
+{
+    [self assertSessionStartAfterEndingTheSession];
+}
+
+- (void) testSetUserIdPostsSessionStart
+{
+    [self assertSessionStartAfterEndingTheSession];
+}
+
+// The 4-hour restart ends the replay session and starts replay directly, then the new session's
+// config path starts it again.
+- (void) testFourHourRestartPostsOneSessionStart
+{
+    [self useFullSampling];
+    [self useSessionId:@"session-a"];
+    [self runConfigPath];
+
+    NSArray<NSNotification *> *posts = [self postsAfter:^{
+        [self.agent sessionReplayEndSession];
+        [self useSessionId:@"session-b"];
+        [self.agent sessionReplayStart];
+        [self runConfigPath];
+    } count:2];
+
+    XCTAssertEqualObjects(postNames(posts), (@[kNRSessionReplaySessionDidStartNotification,
+                                               kNRSessionReplayConfigurationDidChangeNotification]));
+    XCTAssertEqualObjects(posts.firstObject.userInfo[@"sessionId"], @"session-b");
+}
+
+// A quick trip to the background can start a session without ending the replay session. Capture
+// keeps running in its mode, as it does for native replay.
+- (void) testBackgroundBouncePostsSessionStart
+{
+    [self useFullSampling];
+    [self useSessionId:@"session-a"];
+    [self runConfigPath];
+
+    NSArray<NSNotification *> *posts = [self postsAfter:^{
+        [self useSessionId:@"session-b"];
+        [self runConfigPath];
+    } count:2];
+
+    XCTAssertEqualObjects(postNames(posts), (@[kNRSessionReplaySessionDidStartNotification,
+                                               kNRSessionReplayConfigurationDidChangeNotification]));
+    XCTAssertEqualObjects(posts.firstObject.userInfo[@"sessionId"], @"session-b");
+    XCTAssertEqualObjects(posts.lastObject.userInfo[@"recordingMode"], @"full");
+    XCTAssertTrue([self.manager isRunning]);
+}
+
+- (void) testNewSessionWithReplayDisabledAnnouncesTheOffConfiguration
+{
+    [self useFullSampling];
+    [self useSessionId:@"session-a"];
+    [self runConfigPath];
+
+    NSArray<NSNotification *> *posts = [self postsAfter:^{
+        [self.agent sessionReplayEndSession];
+        [self useSessionId:@"session-b"];
+        self.config = [self configWithSessionReplayJSON:@"{\"enabled\":false}"];
+        [self runDisabledConfigPath];
+    } count:2];
+
+    XCTAssertEqualObjects(postNames(posts), (@[kNRSessionReplaySessionDidStartNotification,
+                                               kNRSessionReplayConfigurationDidChangeNotification]));
+    XCTAssertEqualObjects(posts.firstObject.userInfo, (@{@"sessionId": @"session-b", @"config": offShape()}));
+    XCTAssertEqualObjects(posts.lastObject.userInfo, offShape());
+}
+
+// Only the config path announces a session. A pause before it, in the new session, posts the
+// configuration on its own, and the config path's posts follow in order.
+- (void) testPostBeforeTheConfigPathDoesntAnnounceAndStaysInOrder
+{
+    [self useFullSampling];
+    [self useSessionId:@"session-a"];
+    [self runConfigPath];
+
+    NSArray<NSNotification *> *posts = [self postsAfter:^{
+        [self useSessionId:@"session-b"];
+        XCTAssertTrue([self.agent pauseReplay]);
+        [self runConfigPath];
+    } count:3];
+
+    XCTAssertEqualObjects(postNames(posts), (@[kNRSessionReplayConfigurationDidChangeNotification,
+                                               kNRSessionReplaySessionDidStartNotification,
+                                               kNRSessionReplayConfigurationDidChangeNotification]));
+    XCTAssertEqualObjects(postModes(posts), (@[@"off", @"full", @"full"]));
 }
 
 @end

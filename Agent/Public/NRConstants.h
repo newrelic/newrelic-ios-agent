@@ -78,6 +78,11 @@ static SessionReplayMaskingMode const SessionReplayMaskingModeCustom = @"custom"
 // Posted on the main thread with +[NewRelic sessionReplayConfiguration] as userInfo
 #define kNRSessionReplayConfigurationDidChangeNotification @"com.newrelic.sessionReplay.configuration.changed"
 
+// Posted on the main thread once per new session, right before the
+// kNRSessionReplayConfigurationDidChangeNotification for its resolved configuration.
+// userInfo: @"sessionId", the new session's id, and @"config", +[NewRelic sessionReplayConfiguration]
+#define kNRSessionReplaySessionDidStartNotification @"com.newrelic.sessionReplay.session.started"
+
 // Returned by +[NewRelic recordSessionReplayEvents:]
 #define kNRSessionReplayIngestAccepted        @"accepted"
 #define kNRSessionReplayIngestDroppedDisabled @"dropped_disabled"

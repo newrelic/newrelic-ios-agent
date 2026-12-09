@@ -756,7 +756,7 @@ static NSString* kNRMAAnalyticsInitializationLock = @"AnalyticsInitializationLoc
 
 - (void) publishSessionReplayConfiguration {
 #if !TARGET_OS_TV && !TARGET_OS_WATCH
-    [_sessionReplay publishConfiguration];
+    [_sessionReplay publishSessionConfiguration];
 #endif
 }
 
