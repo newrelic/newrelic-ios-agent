@@ -1,0 +1,77 @@
+# Extracts the system symbols of a release build Apple ships only as an OTA update, such as tvOS on Apple
+# TVs newer than AppleTV6,2, into an artifact holding the build's DeviceSupport folder. 27.x OTAs use
+# LZRaven compression, which `ipsw ota extract` decodes only on macOS 27 or newer, hence the xcode-27
+# runner. The System Symbols Monitor names the device and build to enter for each OTA-only build.
+#
+# To upload the symbols, unpack the artifact's tarball into ~/Library/Developer/Xcode/<platform>
+# DeviceSupport and run process_system_symbols.sh in ios-system-symbols (steps in its ipsw/README.md).
+
+name: System Symbols OTA Extract
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: Device identifier whose OTA to extract, e.g. AppleTV14,1
+        type: string
+        required: true
+      build:
+        description: Build, e.g. 24K157
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  IPSW_VERSION: 3.1.760
+  # sha256 of ipsw_<version>_macOS_arm64_extras.tar.gz, the build blacktop/tap's Homebrew formula installs.
+  IPSW_SHA256: f818f92b6bdc3d617b334d2199a1b03fc980e232de938b71cd9fdc7352ac5859
+
+jobs:
+  extract:
+    name: Extract ${{ inputs.device }} ${{ inputs.build }}
+    runs-on: xcode-27
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: "27.0"
+
+      - name: Install ipsw
+        run: |
+          set -euo pipefail
+          sw_vers
+          df -h "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/ipsw-dl" "$RUNNER_TEMP/ipsw-bin"
+          TARBALL="$RUNNER_TEMP/ipsw-dl/ipsw.tar.gz"
+          curl -fsSL --retry 5 -o "$TARBALL" \
+            "https://github.com/blacktop/ipsw/releases/download/v${IPSW_VERSION}/ipsw_${IPSW_VERSION}_macOS_arm64_extras.tar.gz"
+          echo "$IPSW_SHA256  $TARBALL" | shasum -a 256 -c -
+          tar -xzf "$TARBALL" -C "$RUNNER_TEMP/ipsw-bin" ipsw
+          echo "$RUNNER_TEMP/ipsw-bin" >> "$GITHUB_PATH"
+
+      - name: Extract symbols
+        env:
+          DEVICE: ${{ inputs.device }}
+          BUILD: ${{ inputs.build }}
+          OTA_WORK_DIR: ${{ runner.temp }}/ota-work
+        run: .github/scripts/ota_to_devicesupport.sh "$DEVICE" "$BUILD" "$RUNNER_TEMP/out"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: system-symbols-${{ inputs.build }}
+          path: ${{ runner.temp }}/out/*.tar.gz
+          # Already gzipped.
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Clean up
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ota-work" "$RUNNER_TEMP/out" "$RUNNER_TEMP/ipsw-dl"

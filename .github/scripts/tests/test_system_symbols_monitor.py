@@ -102,7 +102,7 @@ class OutputTests(unittest.TestCase):
         self.assertIn("| iOS | 27.2.1 | 24B156 | 2026-11-08 | iPad16,3, iPhone14,5, iPhone17,2 | [iPhone17,2 IPSW](https://", summary)
         self.assertIn("| watchOS | 27.2.1 | 24S132 | 2026-11-09 | Watch7,1, Watch8,5 | [Watch8,5 IPSW](https://", summary)
         self.assertIn("| tvOS | 27.2.1 | 24K157 | 2026-11-13 | AppleTV11,1, AppleTV14,1 | "
-                      "OTA: `ipsw download ota --platform tvos --device AppleTV14,1 --build 24K157` |", summary)
+                      "OTA: run System Symbols OTA Extract with device `AppleTV14,1`, build `24K157` |", summary)
         self.assertIn("| tvOS | 27.0 | 24J8363 | 2026-11-13 | AppleTV18,1 | factory-installed only: sync a device |", summary)
 
     def test_slack_payload_lists_each_build(self):
