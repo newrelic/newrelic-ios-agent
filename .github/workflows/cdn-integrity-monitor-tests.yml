@@ -1,0 +1,27 @@
+name: CDN Integrity Monitor tests
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/artifact_integrity_monitor.py'
+      - '.github/scripts/tests/**'
+      - '.github/integrity/**'
+      - '.github/workflows/cdn-integrity-monitor*.yml'
+      - '.github/scripts/ios_ipsw_monitor.py'
+      - '.github/workflows/ios-ipsw-monitor.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run the monitor's unit tests
+        run: python3 -m unittest discover -s .github/scripts/tests -v
