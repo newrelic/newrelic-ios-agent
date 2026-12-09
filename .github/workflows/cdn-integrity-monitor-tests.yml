@@ -7,6 +7,8 @@ on:
       - '.github/scripts/tests/**'
       - '.github/integrity/**'
       - '.github/workflows/cdn-integrity-monitor*.yml'
+      - '.github/scripts/ios_ipsw_monitor.py'
+      - '.github/workflows/ios-ipsw-monitor.yml'
 
 permissions:
   contents: read
