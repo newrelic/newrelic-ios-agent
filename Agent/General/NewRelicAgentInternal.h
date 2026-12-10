@@ -94,7 +94,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void) sessionReplayDisabled;
 
-// Posts kNRSessionReplayConfigurationDidChangeNotification with the current configuration
+// The config path's post: kNRSessionReplayConfigurationDidChangeNotification with the current
+// configuration, after kNRSessionReplaySessionDidStartNotification when the session is new
 - (void) publishSessionReplayConfiguration;
 
 - (void) sessionReplayEndSession;

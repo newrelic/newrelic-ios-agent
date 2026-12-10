@@ -919,12 +919,17 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
 
 #if !TARGET_OS_TV && !TARGET_OS_WATCH
 // Runs the harvester from uninitialized to connected with a bare agent (holding a real replay
-// manager, sampled into full) as the shared instance, and returns the userInfo of the first
-// session replay configuration post.
-- (NSDictionary*) sessionReplayConfigurationPostedWhileConnecting
+// manager, sampled into full, in session "harvester-session") as the shared instance, and returns
+// the session replay posts up to and including the first configuration post, in order.
+- (NSArray<NSNotification*>*) sessionReplayPostsWhileConnecting
 {
     NewRelicAgentInternal* bareAgent = [[NewRelicAgentInternal alloc] init];
     bareAgent.sessionReplaySampleSeed = 1.0;
+    NRMAAgentConfiguration* bareAgentConfiguration = [[NRMAAgentConfiguration alloc] initWithAppToken:[[NRMAAppToken alloc] initWithApplicationToken:@"test-token"]
+                                                                                       collectorAddress:nil
+                                                                                           crashAddress:nil];
+    bareAgentConfiguration.sessionIdentifier = @"harvester-session";
+    [bareAgent setValue:bareAgentConfiguration forKey:@"agentConfiguration"];
     SessionReplayReporter* reporter = [[SessionReplayReporter alloc] initWithApplicationToken:@"test-token"
                                                                                           url:@"mobile-collector.newrelic.com"];
     SessionReplayManager* manager = [[SessionReplayManager alloc] initWithReporter:reporter url:@"mobile-collector.newrelic.com"];
@@ -942,12 +947,18 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
         [invocation setReturnValue:&config];
     }] configuration];
 
-    __block NSDictionary* userInfo = nil;
+    NSMutableArray<NSNotification*>* posts = [NSMutableArray array];
+    id sessionStartObserver = [[NSNotificationCenter defaultCenter] addObserverForName:kNRSessionReplaySessionDidStartNotification
+                                                                                object:nil
+                                                                                 queue:nil
+                                                                            usingBlock:^(NSNotification* note) {
+        [posts addObject:note];
+    }];
     XCTestExpectation* posted = [self expectationForNotification:kNRSessionReplayConfigurationDidChangeNotification
                                                           object:nil
                                                          handler:^BOOL(NSNotification* note) {
         XCTAssertEqualObjects(note.userInfo, [bareAgent sessionReplayConfiguration]);
-        userInfo = note.userInfo;
+        [posts addObject:note];
         return YES;
     }];
 
@@ -958,11 +969,18 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
     XCTAssertEqual(harvester.currentState, NRMA_HARVEST_CONNECTED, @"expected connected");
 
     [self waitForExpectations:@[posted] timeout:5.0];
+    [[NSNotificationCenter defaultCenter] removeObserver:sessionStartObserver];
 
     [manager stop];
     [mockHarvestController stopMocking];
     [mockNewRelicInternals stopMocking];
-    return userInfo;
+    return [posts copy];
+}
+
+// The userInfo of the first session replay configuration post while connecting.
+- (NSDictionary*) sessionReplayConfigurationPostedWhileConnecting
+{
+    return [self sessionReplayPostsWhileConnecting].lastObject.userInfo;
 }
 
 - (void) testCachedConfigShortcutPostsSessionReplayConfiguration
@@ -989,6 +1007,21 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
     NSDictionary* userInfo = [self sessionReplayConfigurationPostedWhileConnecting];
 
     XCTAssertEqualObjects(userInfo[@"recordingMode"], @"full");
+}
+
+- (void) testConnectPostsSessionStartBeforeConfiguration
+{
+    NRMAHarvesterConfiguration* config = [self makeHarvestConfig];
+    config.session_replay_enabled = YES;
+    harvester.connection.harvestSession = [self makeMockURLSessionWithConfig:config];
+
+    NSArray<NSNotification*>* posts = [self sessionReplayPostsWhileConnecting];
+
+    XCTAssertEqualObjects([posts valueForKey:@"name"], (@[kNRSessionReplaySessionDidStartNotification,
+                                                         kNRSessionReplayConfigurationDidChangeNotification]));
+    NSDictionary* configuration = posts.lastObject.userInfo;
+    XCTAssertEqualObjects(posts.firstObject.userInfo, (@{@"sessionId": @"harvester-session", @"config": configuration}));
+    XCTAssertEqualObjects(configuration[@"recordingMode"], @"full");
 }
 
 - (void) testConnectWithSessionReplayDisabledPostsOffShape

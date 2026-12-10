@@ -998,6 +998,11 @@ extern "C" {
  * recordingMode becomes "off" without a post; the next session's configuration post
  * reports its mode.
  *
+ * When a new session's configuration resolves, kNRSessionReplaySessionDidStartNotification
+ * is posted on the main thread right before that configuration post, with userInfo
+ * @{ @"sessionId": the new session's id, @"config": this dictionary }. A reconnect within
+ * a session doesn't post it.
+ *
  * @return The current session replay configuration.
  */
 + (NSDictionary<NSString*, id>* _Nonnull) sessionReplayConfiguration;
