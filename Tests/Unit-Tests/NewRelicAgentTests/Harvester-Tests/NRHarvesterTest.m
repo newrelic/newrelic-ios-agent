@@ -15,6 +15,11 @@
 #import "NewRelicAgent+Development.h"
 #import "NRMAHarvestController.h"
 #import "NRMAAppToken.h"
+#import "NRMAExceptionMetaDataStore.h"
+#import "Constants.h"
+#import "NewRelicAgentInternal.h"
+#import "NRMAHandledExceptions.h"
+#import <NewRelic/NewRelic-Swift.h>
 
 @interface NSBundle (AHHHH)
 + (NSBundle*) NRMA__mainBundle;
@@ -134,7 +139,7 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
 
     config.session_replay_maskApplicationText = YES;
     config.session_replay_maskUserInputText = YES;
-    config.session_replay_maskAllUserTouches = YES;
+    config.session_replay_maskAllUserTouches = NO;
     config.session_replay_maskAllImages = YES;
     
     config.session_replay_customRules = [NSMutableArray array];;
@@ -778,6 +783,131 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
     XCTAssertEqual(harvester.currentState, NRMA_HARVEST_CONNECTED, @"expected connected");
 }
 
+// Other threads read the configuration, and NRMAHTTPTransactions drops every transaction when it's nil.
+- (void) testUnparseableConnectResponseKeepsTheConfiguration
+{
+    id mockConnection = [OCMockObject partialMockForObject:[harvester connection]];
+    NRMAHarvestResponse* response = [[NRMAHarvestResponse alloc] init];
+    response.statusCode = 200;
+    response.responseBody = @"not json";
+    [[[mockConnection stub] andReturn:response] sendConnect];
+
+    [harvester disconnected];
+
+    XCTAssertNotNil([harvester harvesterConfiguration]);
+    XCTAssertEqual([harvester harvesterConfiguration].report_max_transaction_count, NRMA_DEFAULT_MAX_TRANSACTION_COUNT);
+
+    [mockConnection stopMocking];
+}
+
+// Regression coverage for the cached-config shortcut in -disconnected priming the
+// crash handler's account/agent id mirror (NR-646041). That mirror is a
+// process-global C static that resets to 0 on every launch and is normally only
+// set by -saveHarvesterConfiguration:, which used to run only after a real
+// /connect round trip. A session that skips /connect entirely (because it already
+// has a valid, matching cached configuration) would otherwise run with the mirror
+// unset for its whole lifetime, so any crash recorded during that session would be
+// persisted with an invalid [0,0] data token.
+- (void) testDisconnectedCachedConfigShortcutPrimesAccountAndAgentIdMirror
+{
+    // Zero the mirror to simulate a fresh launch that hasn't connected yet.
+    NRMA_setAccountId(0);
+    NRMA_setAgentId(0);
+
+    // No prior connection info on record, so -uninitialized won't treat this as an
+    // app-version/device change and clear the cached configuration seeded below.
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:kNRMAConnectionInformationKey];
+
+    // Seed a valid, already-connected configuration plus the matching application
+    // identifier in NSUserDefaults -- exactly what a prior session's successful
+    // -saveHarvesterConfiguration: call would have left behind.
+    NRMAHarvesterConfiguration* config = [self makeHarvestConfig];
+    [[NSUserDefaults standardUserDefaults] setValue:[config asDictionary] forKey:kNRMAHarvesterConfigurationStoreKey];
+    [[NSUserDefaults standardUserDefaults] setValue:[[NRMAAgentConfiguration connectionInformation] toApplicationIdentifier]
+                                              forKey:kNRMAApplicationIdentifierKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+
+    // Record every request's URL instead of outright rejecting network calls:
+    // once CONNECTED, -execute immediately fires a real (legitimate) data harvest,
+    // so the only thing that would prove the shortcut actually fired is that
+    // /connect specifically was never hit, not that no network activity occurred.
+    NSMutableArray<NSURL*>* requestedURLs = [NSMutableArray array];
+    NSHTTPURLResponse* response = [[NSHTTPURLResponse alloc] initWithURL:[NSURL URLWithString:@"https://staging-mobile-collector.newrelic.com"]
+                                                                statusCode:200
+                                                               HTTPVersion:@"1.1"
+                                                              headerFields:nil];
+    NSData* responseData = [NSJSONSerialization dataWithJSONObject:[config asDictionary] options:0 error:nil];
+
+    id mockNSURLSession = [OCMockObject mockForClass:NSURLSession.class];
+    [[[mockNSURLSession stub] classMethod] andReturn:mockNSURLSession];
+    id mockUploadTask = [OCMockObject mockForClass:NSURLSessionUploadTask.class];
+    __block void (^completionHandler)(NSData*, NSURLResponse*, NSError*);
+    [[[[mockNSURLSession stub] andReturn:mockUploadTask] andDo:^(NSInvocation* invoke) {
+        __unsafe_unretained NSURLRequest* request;
+        [invoke getArgument:&request atIndex:2];
+        [requestedURLs addObject:request.URL];
+        [invoke getArgument:&completionHandler atIndex:4];
+    }] uploadTaskWithRequest:OCMOCK_ANY fromData:OCMOCK_ANY completionHandler:OCMOCK_ANY];
+    [[[mockUploadTask stub] andDo:^(NSInvocation *invoke) {
+        completionHandler(responseData, response, nil);
+    }] resume];
+    harvester.connection.harvestSession = mockNSURLSession;
+
+    [harvester execute]; // uninitialized -> disconnected
+    NRMAWaitForHarvesterToLeaveState(harvester, NRMA_HARVEST_UNINITIALIZED);
+    XCTAssertEqual(harvester.currentState, NRMA_HARVEST_DISCONNECTED, @"expected disconnected");
+
+    [harvester execute]; // disconnected -> connected, via the cached-config shortcut
+    NRMAWaitForHarvesterToLeaveState(harvester, NRMA_HARVEST_DISCONNECTED);
+    XCTAssertEqual(harvester.currentState, NRMA_HARVEST_CONNECTED, @"a valid cached configuration should take the shortcut straight to connected");
+
+    for (NSURL* url in requestedURLs) {
+        XCTAssertFalse([url.path containsString:kNRMA_Collector_connect_url],
+                       @"the cached-config shortcut must not hit /connect: %@", url);
+    }
+
+    XCTAssertEqual(NRMA_getAccountId(), (uint64_t)config.data_token.clusterAgentId,
+                   @"the cached-config shortcut must prime the crash handler's account id mirror");
+    XCTAssertEqual(NRMA_getAgentId(), (uint64_t)config.data_token.realAgentId,
+                   @"the cached-config shortcut must prime the crash handler's agent id mirror");
+}
+
+- (void) testDisconnectedCachedConfigShortcutFlushesPersistedHandledExceptions
+{
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:kNRMAConnectionInformationKey];
+
+    NRMAHarvesterConfiguration* config = [self makeHarvestConfig];
+    [[NSUserDefaults standardUserDefaults] setValue:[config asDictionary] forKey:kNRMAHarvesterConfigurationStoreKey];
+    [[NSUserDefaults standardUserDefaults] setValue:[[NRMAAgentConfiguration connectionInformation] toApplicationIdentifier]
+                                              forKey:kNRMAApplicationIdentifierKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+
+    harvester.connection.harvestSession = [self makeMockURLSession];
+
+    // -flushPersistedHandledExceptions reaches through the shared agent instance
+    // to find the handled-exceptions controller, mirroring how the existing
+    // -handleSessionReplayConfigurationUpdate reaches -sessionReplayStart. Swap in
+    // a bare instance holding a mock controller so we can verify -onHarvest fires.
+    id mockNewRelicInternals = [OCMockObject mockForClass:[NewRelicAgentInternal class]];
+    NewRelicAgentInternal* bareAgent = [[NewRelicAgentInternal alloc] init];
+    id mockHandledExceptions = [OCMockObject mockForClass:[NRMAHandledExceptions class]];
+    bareAgent.handledExceptionsController = mockHandledExceptions;
+    [[[[mockNewRelicInternals stub] classMethod] andReturn:bareAgent] sharedInstance];
+
+    [[mockHandledExceptions expect] onHarvest];
+
+    [harvester execute]; // uninitialized -> disconnected
+    NRMAWaitForHarvesterToLeaveState(harvester, NRMA_HARVEST_UNINITIALIZED);
+
+    [harvester execute]; // disconnected -> connected, via the cached-config shortcut
+    NRMAWaitForHarvesterToLeaveState(harvester, NRMA_HARVEST_DISCONNECTED);
+    XCTAssertEqual(harvester.currentState, NRMA_HARVEST_CONNECTED, @"a valid cached configuration should take the shortcut straight to connected");
+
+    [mockHandledExceptions verify];
+
+    [mockNewRelicInternals stopMocking];
+}
+
 - (void) testUninitializedToDisabled
 {
     id mockNSURLSession = [self makeMockURLSessionResponseError:[NSError errorWithDomain:@"" code:403 userInfo:@{@"Error reason": @"Invalid Input"}] statusCode:403];
@@ -1225,5 +1355,105 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
     [mockHarvester stopMocking];
     [mockConnection stopMocking];
 }
+
+#if !TARGET_OS_TV && !TARGET_OS_WATCH
+// On a cold launch the cached-config shortcut applies the session replay config before
+// +startWithApplicationToken: has assigned the shared agent, so the harvester's
+// -sessionReplayStart is lost. These drive the agent's catch-up directly.
+- (NewRelicAgentInternal*) makeAgentWithSessionReplay:(id)sessionReplay
+{
+    NewRelicAgentInternal* agent = [[NewRelicAgentInternal alloc] init];
+    [agent setValue:agentConfig forKey:@"agentConfiguration"];
+    [agent setValue:sessionReplay forKey:@"sessionReplay"];
+    agent.sessionReplaySampleSeed = 1.0;
+    return agent;
+}
+
+- (NRMAHarvesterConfiguration*) makeSessionReplayEnabledConfig
+{
+    NRMAHarvesterConfiguration* config = [self makeHarvestConfig];
+    config.session_replay_enabled = YES;
+    return config;
+}
+
+- (void) testSessionReplayStartIfMissedStartsReplayTheHarvesterCouldNotReach
+{
+    id mockHarvestController = [OCMockObject mockForClass:[NRMAHarvestController class]];
+    [[[[mockHarvestController stub] classMethod] andReturn:[self makeSessionReplayEnabledConfig]] configuration];
+
+    id mockSessionReplay = [OCMockObject mockForClass:[SessionReplayManager class]];
+    [[mockSessionReplay expect] startIfNotRunningWith:SessionReplayRecordingModeFull];
+
+    [[self makeAgentWithSessionReplay:mockSessionReplay] sessionReplayStartIfMissed];
+
+    [mockSessionReplay verify];
+    [mockSessionReplay stopMocking];
+    [mockHarvestController stopMocking];
+}
+
+- (void) waitForRecordingMode:(SessionReplayRecordingMode)mode of:(SessionReplayManager*)manager
+{
+    NSPredicate* reached = [NSPredicate predicateWithBlock:^BOOL(id object, NSDictionary* bindings) {
+        return [manager getCurrentRecordingMode] == mode;
+    }];
+    [self waitForExpectations:@[[[XCTNSPredicateExpectation alloc] initWithPredicate:reached object:nil]] timeout:5];
+}
+
+// At launch the harvester's start and the catch-up can both land. Whichever runs second must
+// not reset a replay that has meanwhile moved from error to full mode.
+- (void) testSessionReplayStartIfNotRunningKeepsTheModeOfARunningReplay
+{
+    SessionReplayReporter* reporter = [[SessionReplayReporter alloc] initWithApplicationToken:@"token" url:@"mobile-collector.newrelic.com"];
+    SessionReplayManager* manager = [[SessionReplayManager alloc] initWithReporter:reporter url:@"mobile-collector.newrelic.com"];
+    [manager startFromManual:NO with:SessionReplayRecordingModeError];
+    [self waitForRecordingMode:SessionReplayRecordingModeError of:manager];
+    [manager onError:nil];
+    [self waitForRecordingMode:SessionReplayRecordingModeFull of:manager];
+
+    [manager startIfNotRunningWith:SessionReplayRecordingModeError];
+    // Each drains the queue once: first the start, then any mode change it queued.
+    [manager stop];
+    [manager stop];
+
+    XCTAssertEqual([manager getCurrentRecordingMode], SessionReplayRecordingModeFull);
+}
+
+- (void) testSessionReplayStartIfMissedWaitsForConnectWhenTheStoredConfigIsForAnotherToken
+{
+    NRMAHarvesterConfiguration* config = [self makeSessionReplayEnabledConfig];
+    config.application_token = @"another-app-token";
+    id mockHarvestController = [OCMockObject mockForClass:[NRMAHarvestController class]];
+    [[[[mockHarvestController stub] classMethod] andReturn:config] configuration];
+
+    // Strict: the harvester is still connecting and will apply the collector's config itself.
+    id mockSessionReplay = [OCMockObject mockForClass:[SessionReplayManager class]];
+
+    XCTAssertNoThrow([[self makeAgentWithSessionReplay:mockSessionReplay] sessionReplayStartIfMissed]);
+
+    [mockSessionReplay stopMocking];
+    [mockHarvestController stopMocking];
+}
+
+- (void) testSessionReplayStartIfMissedWaitsForForegroundOnABackgroundLaunch
+{
+    id mockHarvestController = [OCMockObject mockForClass:[NRMAHarvestController class]];
+    [[[[mockHarvestController stub] classMethod] andReturn:[self makeSessionReplayEnabledConfig]] configuration];
+    // The test bundle has no host app, so there's no shared application to partially mock.
+    UIApplicationState background = UIApplicationStateBackground;
+    id application = [OCMockObject niceMockForClass:[UIApplication class]];
+    [[[application stub] andReturnValue:OCMOCK_VALUE(background)] applicationState];
+    id mockApplication = [OCMockObject mockForClass:[UIApplication class]];
+    [[[[mockApplication stub] classMethod] andReturn:application] sharedApplication];
+
+    // Strict: the harvester starts replay once the app comes to the foreground.
+    id mockSessionReplay = [OCMockObject mockForClass:[SessionReplayManager class]];
+
+    XCTAssertNoThrow([[self makeAgentWithSessionReplay:mockSessionReplay] sessionReplayStartIfMissed]);
+
+    [mockSessionReplay stopMocking];
+    [mockApplication stopMocking];
+    [mockHarvestController stopMocking];
+}
+#endif
 
 @end

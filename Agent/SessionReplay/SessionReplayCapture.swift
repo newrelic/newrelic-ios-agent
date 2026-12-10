@@ -21,7 +21,7 @@ class SessionReplayCapture {
         // Bound the lifetime of every autoreleased UIKit / CF object touched
         // during the walk to a single frame so we don't drag stale references
         // across view-controller tear-downs. NR-566282.
-        return autoreleasepool {
+        return autoreleasepool { ViewDetails.withAncestorClipCache {
             let effectiveViewController = findRootViewController(rootView: rootView)
             var rootViewControllerID:String?
             if let rootViewController = effectiveViewController {
@@ -42,7 +42,7 @@ class SessionReplayCapture {
             setNextIdRecursively(for: &rootThingy)
 
             return SessionReplayFrame(date: Date(), views: rootThingy, rootViewControllerId: rootViewControllerID, rootSwiftUIViewId: rootSwiftUIViewID, size: rootView.frame.size, layoutContainerViewCount: layoutContainerViewCount, navigationStackDepth: navigationStackDepth)
-        }
+        } }
     }
     
     private func buildViewTree(for currentView: UIView, into parentThingy: inout any SessionReplayViewThingy, rootSwiftUIViewID: inout Int?) {
@@ -52,6 +52,9 @@ class SessionReplayCapture {
             for subview in currentView.subviews {
                 if shouldRecord(view: subview) {
                     var childThingy = findRecorderForView(view: subview)
+                    // The node it's recorded under, which isn't its superview when that was
+                    // skipped. Incremental adds and removes have to name the same parent.
+                    childThingy.viewDetails.parentId = parentThingy.viewDetails.viewId
                     if childThingy.viewDetails.isVisible {
                         buildViewTree(for: subview, into: &childThingy, rootSwiftUIViewID: &rootSwiftUIViewID)
                         parentThingy.subviews.append(childThingy)
@@ -101,7 +104,8 @@ class SessionReplayCapture {
                                                        maskAllImages: currentView.maskAllImages,
                                                        maskAllUserTouches: currentView.maskAllUserTouches,
                                                        blockView: currentView.blockView,
-                                                       sessionReplayIdentifier: currentView.swiftUISessionReplayIdentifier
+                                                       sessionReplayIdentifier: currentView.swiftUISessionReplayIdentifier,
+                                                       inheritedMaskState: currentView.sessionReplayMaskState
             )
             
             let context = SwiftUIContext(frame: parentThingy.viewDetails.frame, clip: parentThingy.viewDetails.clip)
@@ -133,6 +137,7 @@ class SessionReplayCapture {
         // Handle UITextField custom text overlay
         if parentThingy.shouldRecordSubviewsComputed, let textView = currentView as? UITextField {
             let textViewThingy = CustomTextThingy(view: textView, viewDetails: ViewDetails(view: currentView))
+            textViewThingy.viewDetails.parentId = parentThingy.viewDetails.viewId
             parentThingy.subviews.append(textViewThingy)
         }
         // Count UILayoutContainerViews if we're inside a UIPanelControllerContentView
@@ -189,35 +194,48 @@ class SessionReplayCapture {
     }
     
     private func findRecorderForView(view originalView: UIView) -> any SessionReplayViewThingy {
+        let viewDetails = ViewDetails(view: originalView)
+
+        // A blocked view is recorded as an empty black box (with no subviews), so none of its
+        // content (text, images) is ever read. This matches the Android agent.
+        if viewDetails.blockView == true {
+            return UIViewThingy(view: originalView, viewDetails: viewDetails)
+        }
+
         switch originalView {
         case let view as UILabel:
-            return UILabelThingy(view: view, viewDetails: ViewDetails(view: view))
+            return UILabelThingy(view: view, viewDetails: viewDetails)
         case let imageView as UIImageView:
-            return UIImageViewThingy(view: imageView, viewDetails: ViewDetails(view: imageView))
-            
+            return UIImageViewThingy(view: imageView, viewDetails: viewDetails)
+
         case let textField as UITextField:
-            return UITextFieldThingy(view: textField, viewDetails: ViewDetails(view: textField))
-            
+            return UITextFieldThingy(view: textField, viewDetails: viewDetails)
+
         case let textView as UITextView:
-            return UITextViewThingy(view: textView, viewDetails: ViewDetails(view: textView))
-            
+            return UITextViewThingy(view: textView, viewDetails: viewDetails)
+
         case let visualEffectView as UIVisualEffectView:
-            return UIVisualEffectViewThingy(view: visualEffectView, viewDetails: ViewDetails(view: visualEffectView))
+            return UIVisualEffectViewThingy(view: visualEffectView, viewDetails: viewDetails)
 
         #if os(iOS)
         case let datePicker as UIDatePicker:
-            return UIDatePickerThingy(view: datePicker, viewDetails: ViewDetails(view: datePicker))
+            return UIDatePickerThingy(view: datePicker, viewDetails: viewDetails)
 
         case let switchControl as UISwitch:
-            return UISwitchThingy(view: switchControl, viewDetails: ViewDetails(view: switchControl))
+            return UISwitchThingy(view: switchControl, viewDetails: viewDetails)
         #endif
 
         default:
             if let rctParagraphClass = NSClassFromString(RCTParagraphComponentView),
                originalView.isKind(of: rctParagraphClass) {
-                return UILabelThingy(view: originalView, viewDetails: ViewDetails(view: originalView))
+                return UILabelThingy(view: originalView, viewDetails: viewDetails)
+            } else if let rctTextViewClass = NSClassFromString(RCTTextViewLegacy),
+                      originalView.isKind(of: rctTextViewClass) {
+                return UILabelThingy(view: originalView, viewDetails: viewDetails)
+            } else if ReactNativeStyle.isSVGView(originalView) {
+                return UIImageViewThingy(svgView: originalView, viewDetails: viewDetails)
             } else {
-                return UIViewThingy(view: originalView, viewDetails: ViewDetails(view: originalView))
+                return UIViewThingy(view: originalView, viewDetails: viewDetails)
             }
         }
     }

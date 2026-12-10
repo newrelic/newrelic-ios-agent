@@ -285,7 +285,8 @@ static long long _accountId;
             //application text mask - true
             //image placeholders - true
             //hide taps and touches - false
-            if (self.session_replay_mode == SessionReplayMaskingModeDefault){
+            //Compare by value: a collector-supplied or stored mode is never the SessionReplayMaskingModeDefault instance.
+            if ([SessionReplayMaskingModeDefault isEqual:self.session_replay_mode]){
                 self.session_replay_maskApplicationText = YES;
                 self.session_replay_maskUserInputText = YES;
                 self.session_replay_maskAllImages = YES;
@@ -356,6 +357,12 @@ static long long _accountId;
                     rule.name = names;
                     if (![rule.operatorName isKindOfClass:[NSString class]]) {
                         rule.operatorName = nil;
+                    }
+                    // Rules are always matched for equality; the operator is only stored and re-serialized.
+                    // Surface any other operator instead of silently treating it as "equals".
+                    if (rule.operatorName != nil && [rule.operatorName caseInsensitiveCompare:@"equals"] != NSOrderedSame) {
+                        NRLOG_AGENT_WARNING(@"Session replay custom masking rule operator \"%@\" is not supported; the rule is matched with \"equals\": %@",
+                                            rule.operatorName, ruleObject);
                     }
                     [self.session_replay_customRules addObject:rule];
                 }

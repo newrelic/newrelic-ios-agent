@@ -21,6 +21,23 @@ See the [XCFramework agent release notes](https://docs.newrelic.com/docs/release
   ```
 See Swift Package Manager agent installation [instructions](https://docs.newrelic.com/docs/mobile-monitoring/new-relic-mobile-ios/installation/spm-installation/) for more info.
 
+### CocoaPods
+CocoaPods trunk is read-only, so releases after 7.7.11 aren't on trunk. Point your `Podfile` at the podspec in the release's tag, replacing `X.Y.Z` with the version:
+
+```ruby
+pod 'NewRelicAgent', :podspec => 'https://raw.githubusercontent.com/newrelic/newrelic-ios-agent/X.Y.Z/NewRelicAgent.podspec'
+```
+
+The podspec carries the zip's `:sha256`, which `pod install` checks after downloading.
+
+### Verifying a download
+Each GitHub Release from 7.7.8 on has a `SHA256SUMS` asset with the zip's sha256, and the same hash is the `checksum` in that release's `Package.swift`. For releases after 7.7.11, the zip also has a build provenance attestation from this repo's `main.yml` workflow:
+
+```sh
+shasum -a 256 -c SHA256SUMS
+gh attestation verify NewRelic_XCFramework_Agent_X.Y.Z.zip --repo newrelic/newrelic-ios-agent
+```
+
 View the docs for more installation methods.
 
 ## Getting Started
@@ -110,7 +127,7 @@ The run-symbol-tool Run script must be added to your app's Xcode project build p
 
 ## Links
 - [newrelic-ios-agent-spm](https://github.com/newrelic/newrelic-ios-agent-spm) Released Swift packages are published here. 
-- [modular-crash-reporter-ios (aka PLCrashReporter)](https://github.com/microsoft/plcrashreporter) Crash reporting brought in as a submodule using this library.
+- [modular-crash-reporter-ios (aka PLCrashReporter)](https://github.com/microsoft/plcrashreporter) Crash reporting library, vendored in `modular-crash-reporter-ios/` from release 1.12.2. Only the `CrashReporter iOS` and `CrashReporter tvOS` static library targets and their sources are kept, with the deployment targets raised to 15.0.
 
 ## Support
 

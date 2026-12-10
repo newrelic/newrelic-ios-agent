@@ -116,6 +116,15 @@ class MainCoordinator: Coordinator {
 #endif
     }
     
+    // Pushes the SwiftUI masking page directly (skipping the SwiftUI list) for unattended runs.
+    func showSwiftUIMaskingView() {
+#if os(iOS)
+        if #available(iOS 15.0, *) {
+            navigationController.pushViewController(UIHostingController(rootView: MaskingView()), animated: true)
+        }
+#endif
+    }
+
     func showSwiftUICustomerView() {
 #if os(iOS)
         if #available(iOS 15.0, *) {
@@ -156,6 +165,12 @@ class MainCoordinator: Coordinator {
 #if os(iOS)
         let tintedImagesViewController = ViewControllerProvider.tintedImagesViewController
         navigationController.pushViewController(tintedImagesViewController, animated: true)
+#endif
+    }
+
+    func showWebViewTerminationCrashReproViewController() {
+#if os(iOS)
+        navigationController.pushViewController(ViewControllerProvider.webViewTerminationCrashReproViewController, animated: true)
 #endif
     }
 

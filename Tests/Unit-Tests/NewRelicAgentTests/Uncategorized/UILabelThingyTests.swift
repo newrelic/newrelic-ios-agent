@@ -1,4 +1,5 @@
 import Foundation
+import ObjectiveC
 import Testing
 import UIKit
 
@@ -211,6 +212,69 @@ struct UILabelThingyTests {
         parent.addSubview(child)
         let overrides = ViewDetails.directSetMaskingOverrides(view: child, isDefaultMode: true)
         #expect(overrides.maskAllImages == nil)
+    }
+
+    // MARK: - Parent masking takes priority over child unmask
+
+    @Test func `Masked parent wins over own unmask override`() {
+        #expect(ViewDetails.resolveMaskOverride(own: false, parent: true) == true)
+        #expect(ViewDetails.resolveMaskOverride(own: nil, parent: true) == true)
+        #expect(ViewDetails.resolveMaskOverride(own: true, parent: true) == true)
+    }
+
+    @Test func `Child mask still applies inside unmasked parent`() {
+        #expect(ViewDetails.resolveMaskOverride(own: true, parent: false) == true)
+        #expect(ViewDetails.resolveMaskOverride(own: false, parent: false) == false)
+        #expect(ViewDetails.resolveMaskOverride(own: nil, parent: false) == false)
+        #expect(ViewDetails.resolveMaskOverride(own: false, parent: nil) == false)
+        #expect(ViewDetails.resolveMaskOverride(own: nil, parent: nil) == nil)
+    }
+
+    // Local-list / direct-set path: a child that sets its own unmask under a masked
+    // parent resolves to masked for every override, in Custom mode.
+    @Test func `UIKit child unmask under masked parent stays masked`() {
+        let parent = UIView()
+        parent.maskApplicationText = true
+        parent.maskUserInputText = true
+        parent.maskAllImages = true
+        parent.maskAllUserTouches = true
+        let child = UILabel()
+        child.maskApplicationText = false
+        child.maskUserInputText = false
+        child.maskAllImages = false
+        child.maskAllUserTouches = false
+        parent.addSubview(child)
+        let overrides = ViewDetails.directSetMaskingOverrides(view: child, isDefaultMode: false)
+        #expect(overrides.maskApplicationText == true)
+        #expect(overrides.maskUserInputText == true)
+        #expect(overrides.maskAllImages == true)
+        #expect(overrides.maskAllUserTouches == true)
+    }
+
+    // SwiftUI NRConditionalMaskView sets the same properties on its hosting view, so a
+    // nested unmask beneath a masked ancestor (several levels up the chain, with the
+    // mask state propagated down) is still masked.
+    @Test func `Nested SwiftUI-style unmask under masked ancestor stays masked`() {
+        let root = UIView()
+        root.maskApplicationText = true
+        let middle = UIView()
+        middle.maskApplicationText = true // propagated from root during capture
+        let leaf = UIView()
+        leaf.maskApplicationText = false
+        root.addSubview(middle)
+        middle.addSubview(leaf)
+        let overrides = ViewDetails.directSetMaskingOverrides(view: leaf, isDefaultMode: false)
+        #expect(overrides.maskApplicationText == true)
+    }
+
+    @Test func `UIKit child mask under unmasked parent is honored`() {
+        let parent = UIView()
+        parent.maskApplicationText = false
+        let child = UIView()
+        child.maskApplicationText = true
+        parent.addSubview(child)
+        let overrides = ViewDetails.directSetMaskingOverrides(view: child, isDefaultMode: false)
+        #expect(overrides.maskApplicationText == true)
     }
 
     // End-to-end: a masked ViewDetails (as produced when the guard forces masking)
@@ -554,5 +618,128 @@ struct UILabelThingyTests {
         let details = makeViewDetails(isMasked: false)
         let thingy = UILabelThingy(viewDetails: details, attributedText: attrString)
         #expect(thingy.isItalic)
+    }
+
+    // MARK: - React Native text views (RCTTextView / RCTParagraphComponentView)
+    //
+    // Neither class exists outside a React Native runtime, so these synthesize
+    // a same-named UIView subclass at the Objective-C runtime level — matching
+    // the shape `isKind(of:)`/KVC detection in UILabelThingy's `init(view: UIView,
+    // viewDetails:)` actually sees: an object-type ivar, optionally exposed
+    // through a real getter method.
+
+    @Test func `RCTTextView legacy architecture unmasked`() {
+        let view = RCTRuntimeTestClass.makeInstance(named: RCTTextViewLegacy, ivarName: "_textStorage", getterSelectorName: nil)
+
+        let font = UIFont(name: "Arial", size: 16) ?? UIFont.systemFont(ofSize: 16)
+        let color = UIColor.red
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        let attrString = NSAttributedString(string: "Legacy RN Text", attributes: [
+            .font: font,
+            .foregroundColor: color,
+            .paragraphStyle: paragraph
+        ])
+        let textStorage = NSTextStorage(attributedString: attrString)
+        RCTRuntimeTestClass.setIvar(on: view, ivarName: "_textStorage", value: textStorage)
+
+        let details = makeViewDetails(isMasked: false)
+        let thingy = UILabelThingy(view: view, viewDetails: details)
+
+        #expect(thingy.labelText == "Legacy RN Text")
+        #expect(thingy.fontSize == 16)
+        #expect(thingy.textColor == color)
+        #expect(thingy.textAlignment == "center")
+    }
+
+    @Test func `RCTTextView legacy architecture masked`() {
+        let view = RCTRuntimeTestClass.makeInstance(named: RCTTextViewLegacy, ivarName: "_textStorage", getterSelectorName: nil)
+
+        let attrString = NSAttributedString(string: "SecretText")
+        let textStorage = NSTextStorage(attributedString: attrString)
+        RCTRuntimeTestClass.setIvar(on: view, ivarName: "_textStorage", value: textStorage)
+
+        let details = makeViewDetails(isMasked: true)
+        let thingy = UILabelThingy(view: view, viewDetails: details)
+
+        #expect(thingy.labelText == String(repeating: "*", count: attrString.string.count))
+        #expect(thingy.isMasked)
+    }
+
+    @Test func `RCTParagraphComponentView Fabric architecture unmasked`() {
+        let view = RCTRuntimeTestClass.makeInstance(named: RCTParagraphComponentView, ivarName: "_attributedText", getterSelectorName: "attributedText")
+
+        let font = UIFont(name: "Arial", size: 18) ?? UIFont.systemFont(ofSize: 18)
+        let color = UIColor.blue
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .right
+        let attrString = NSAttributedString(string: "Fabric RN Text", attributes: [
+            .font: font,
+            .foregroundColor: color,
+            .paragraphStyle: paragraph
+        ])
+        RCTRuntimeTestClass.setIvar(on: view, ivarName: "_attributedText", value: attrString)
+
+        let details = makeViewDetails(isMasked: false)
+        let thingy = UILabelThingy(view: view, viewDetails: details)
+
+        #expect(thingy.labelText == "Fabric RN Text")
+        #expect(thingy.fontSize == 18)
+        #expect(thingy.textColor == color)
+        #expect(thingy.textAlignment == "right")
+    }
+
+    @Test func `RCTParagraphComponentView Fabric architecture masked`() {
+        let view = RCTRuntimeTestClass.makeInstance(named: RCTParagraphComponentView, ivarName: "_attributedText", getterSelectorName: "attributedText")
+
+        let attrString = NSAttributedString(string: "SecretText")
+        RCTRuntimeTestClass.setIvar(on: view, ivarName: "_attributedText", value: attrString)
+
+        let details = makeViewDetails(isMasked: true)
+        let thingy = UILabelThingy(view: view, viewDetails: details)
+
+        #expect(thingy.labelText == String(repeating: "*", count: attrString.string.count))
+        #expect(thingy.isMasked)
+    }
+}
+
+/// Synthesizes a UIView subclass at the Objective-C runtime level, under a
+/// given class name, with a single object-type ivar — optionally exposed
+/// through a real getter method (needed for classes whose extraction code
+/// gates on `responds(to:)` rather than reading the ivar directly via KVC).
+private enum RCTRuntimeTestClass {
+    static func makeInstance(named className: String, ivarName: String, getterSelectorName: String?) -> UIView {
+        let cls: AnyClass
+        if let existing = NSClassFromString(className) {
+            cls = existing
+        } else {
+            guard let newClass = objc_allocateClassPair(UIView.self, className, 0) else {
+                fatalError("Could not allocate class pair for \(className)")
+            }
+            let size = MemoryLayout<AnyObject>.size
+            let alignment = UInt8(log2(Double(MemoryLayout<AnyObject>.alignment)))
+            guard class_addIvar(newClass, ivarName, size, alignment, "@") else {
+                fatalError("Could not add ivar \(ivarName) to \(className)")
+            }
+
+            if let getterSelectorName, let ivar = class_getInstanceVariable(newClass, ivarName) {
+                let getter: @convention(block) (AnyObject) -> AnyObject? = { obj in
+                    object_getIvar(obj, ivar) as AnyObject?
+                }
+                class_addMethod(newClass, Selector(getterSelectorName), imp_implementationWithBlock(getter), "@@:")
+            }
+
+            objc_registerClassPair(newClass)
+            cls = newClass
+        }
+
+        return (cls as! UIView.Type).init(frame: .zero)
+    }
+
+    static func setIvar(on view: UIView, ivarName: String, value: AnyObject) {
+        guard let ivar = class_getInstanceVariable(object_getClass(view), ivarName) else {
+            fatalError("Missing ivar \(ivarName)")
+        }
+        object_setIvar(view, ivar, value)
     }
 }
