@@ -2,7 +2,7 @@
 
 Date: 2026-09-18
 Status: Design approved, implementation not started
-Feature under test: `NRFeatureFlag_AutomaticSwiftUIViews` / `Agent/MobileViews/SwiftUIScreenResolver.swift`
+Feature under test: `NRFeatureFlag_AutomaticMobileViews` / `Agent/MobileViews/SwiftUIScreenResolver.swift`
 
 ## 1. Problem
 
@@ -173,7 +173,7 @@ It sets:
 
 - a corpus application token,
 - `[NRLogger setLogTargets:NRLogTargetConsole|NRLogTargetFile]` and verbose level,
-- `NRFeatureFlag_AutomaticMobileViews | NRFeatureFlag_AutomaticSwiftUIViews` explicitly rather
+- `NRFeatureFlag_AutomaticMobileViews` explicitly rather
   than relying on defaults, so the corpus states what it is measuring.
 
 ### 5.4 `SwiftUIScreenOutcome`

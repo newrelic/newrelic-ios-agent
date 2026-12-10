@@ -8,8 +8,7 @@
 //  from SwiftUIScreenResolver resolving the host's content type at viewDidAppear: time.
 //
 //  Enable with:
-//      NewRelic.enableFeatures([.NRFeatureFlag_AutomaticSwiftUIViews])
-//  (AutomaticMobileViews must also be on; it is on by default.)
+//      NewRelic.enableFeatures([.NRFeatureFlag_AutomaticMobileViews])
 //
 //  Each screen covers one of the presentation idioms a runtime probe found erases its content
 //  type in the hosting controller's class name, so each is a different test of the resolver:

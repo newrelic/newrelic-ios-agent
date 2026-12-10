@@ -63,21 +63,20 @@ MobileView capture depends on these `NRMAFeatureFlags` (defaults are from `Agent
 | Flag | Default | Controls |
 | --- | --- | --- |
 | `NRFeatureFlag_NewEventSystem` | Off | The new event pipeline. Every sample app turns it on. |
-| `NRFeatureFlag_AutomaticMobileViews` | On | Automatic UIKit capture (the swizzle), and the gate for automatic SwiftUI capture. |
-| `NRFeatureFlag_AutomaticSwiftUIViews` | On | Automatic SwiftUI naming by reflecting into hosting controllers. Needs `AutomaticMobileViews`. |
+| `NRFeatureFlag_AutomaticMobileViews` | On | Automatic UIKit capture (the swizzle), and automatic SwiftUI naming by reflecting into hosting controllers. |
 | `NRFeatureFlag_ManualMobileViews` | Off | `setCurrentView:attributes:`, manual load start, and marks on manual views. **Events whose `uiFramework` is manual are dropped while this is off.** |
 
 Some header docs and in-app comments still use the old names (`NRFeatureFlag_AutomaticViews` / `ManualViews`) or say both flags are off by default. Trust the enum.
 
 Each app turns on these flags:
 
-| App | NewEventSystem | AutomaticMobileViews | AutomaticSwiftUIViews | ManualMobileViews |
-| --- | :-: | :-: | :-: | :-: |
-| NRTestApp | ✅ | ✅ | ✅ | ✅ |
-| ExpensesTracker | ✅ | ✅ | ✅ | ✅ |
-| HomeSearch | ✅ | ✅ | ✅ | ❌ (commented out) |
-| isowords | ✅ \* | ✅ \* | ✅ \* | ❌ |
-| SyncUps | ✅ \* | ✅ \* | ✅ \* | ❌ |
+| App | NewEventSystem | AutomaticMobileViews | ManualMobileViews |
+| --- | :-: | :-: | :-: |
+| NRTestApp | ✅ | ✅ | ✅ |
+| ExpensesTracker | ✅ | ✅ | ✅ |
+| HomeSearch | ✅ | ✅ | ❌ (commented out) |
+| isowords | ✅ \* | ✅ \* | ❌ |
+| SyncUps | ✅ \* | ✅ \* | ❌ |
 
 \* Only with the temporary capture edits described below. As committed, isowords and SyncUps turn on no flags.
 
@@ -195,7 +194,7 @@ SwiftUI rows, under **SwiftUI** (`NRTestApp/SwiftUI/`):
 
 ### Configuration (`ExpensesTracker/App/NewRelicConfig.swift`)
 
-- Flags: `NewEventSystem`, `LogReporting`, `AutomaticMobileViews`, `ManualMobileViews`, `AutomaticSwiftUIViews`.
+- Flags: `NewEventSystem`, `LogReporting`, `AutomaticMobileViews`, `ManualMobileViews`.
 - Settings: buffer time 30 s, pool size 2000, debug logging, `setUserId`, log attributes, and a startup interaction.
 - `NR_MODE`:
   - `capture` starts the in-app `NRCollectorStub` on `localhost:8080`, which prints each harvest to the console.
@@ -220,7 +219,7 @@ SwiftUI rows, under **SwiftUI** (`NRTestApp/SwiftUI/`):
 
 ## HomeSearch
 
-**What it is:** a **pure SwiftUI** real-estate search app with local fixtures (`Data/listings.json`). It is structured the way a normal production SwiftUI app is. It is the main test bed for **automatic SwiftUI naming**, `NRFeatureFlag_AutomaticSwiftUIViews`.
+**What it is:** a **pure SwiftUI** real-estate search app with local fixtures (`Data/listings.json`). It is structured the way a normal production SwiftUI app is. It is the main test bed for **automatic SwiftUI naming**, part of `NRFeatureFlag_AutomaticMobileViews`.
 
 **Location:** `Test Harness/HomeSearch` in `newrelic-ios-agent`. There is no README.
 
@@ -241,7 +240,7 @@ SwiftUI rows, under **SwiftUI** (`NRTestApp/SwiftUI/`):
 
 ### Configuration (`HomeSearch/App/NewRelicConfig.swift`)
 
-- Flags: `NewEventSystem`, `AutomaticMobileViews`, `AutomaticSwiftUIViews`. `ManualMobileViews` is commented out.
+- Flags: `NewEventSystem`, `AutomaticMobileViews`. `ManualMobileViews` is commented out.
 - Buffer time 30 s.
 - `NR_MODE` capture / live work the same way as in ExpensesTracker. The mode is read from the environment **or** from UserDefaults, so the launch argument `-NR_MODE capture` works. **Always pass it for local testing.** A token is configured locally, so the default is live, even though the file's header comment says capture.
 - In capture mode, look for `[HomeSearch/collector] listening on localhost:8080` and `┌─ harvest ─` in the log:
@@ -304,7 +303,7 @@ An older snapshot of HomeSearch that links the agent through **remote SPM** (`mo
 The pushed `mobile-views-2` (`0d6b728f`) still points `Package.swift` at the **7.7.7 release binary**, which has no MobileView support. As checked in, the app emits **zero** MobileView events. To capture (back up first, restore afterwards):
 
 1. `App/iOS/App.swift`: set the collector and crash addresses to `"localhost:8080"`.
-2. `App/iOS/App.swift`: add `NewRelic.enableFeatures([.NRFeatureFlag_NewEventSystem, .NRFeatureFlag_AutomaticMobileViews, .NRFeatureFlag_AutomaticSwiftUIViews])` and `NewRelic.setMaxEventBufferTime(30)`.
+2. `App/iOS/App.swift`: add `NewRelic.enableFeatures([.NRFeatureFlag_NewEventSystem, .NRFeatureFlag_AutomaticMobileViews])` and `NewRelic.setMaxEventBufferTime(30)`.
 3. `project.pbxproj`: replace the `XCRemoteSwiftPackageReference` with an `XCLocalSwiftPackageReference` that points at your local `newrelic-ios-agent` checkout.
 
 Afterwards, check `git diff --cached` as well as `git diff`. On one run the temporary edits got staged.
