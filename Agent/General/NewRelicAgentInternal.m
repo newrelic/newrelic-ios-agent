@@ -768,6 +768,8 @@ static NSString* kNRMAAnalyticsInitializationLock = @"AnalyticsInitializationLoc
     }
     if (configuration.has_session_replay_config) {
         [self sessionReplayStart];
+        // The harvester's configuration post went to nil along with its start.
+        [self publishSessionReplayConfiguration];
     }
 #endif
 }

@@ -1523,11 +1523,55 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
     id mockSessionReplay = [OCMockObject mockForClass:[SessionReplayManager class]];
     [[mockSessionReplay expect] startIfNotRunningWith:SessionReplayRecordingModeFull];
     [[[mockSessionReplay stub] andReturnValue:@NO] externalCaptureSource];
+    [[mockSessionReplay expect] publishSessionConfiguration];
 
     [[self makeAgentWithSessionReplay:mockSessionReplay] sessionReplayStartIfMissed];
 
     [mockSessionReplay verify];
     [mockSessionReplay stopMocking];
+    [mockHarvestController stopMocking];
+}
+
+// The harvester's posts were lost along with its start, so an external source that read the
+// getter before the catch-up ran would otherwise never hear that session's mode.
+- (void) testSessionReplayStartIfMissedAnnouncesTheSession
+{
+    id mockHarvestController = [OCMockObject mockForClass:[NRMAHarvestController class]];
+    [[[[mockHarvestController stub] classMethod] andReturn:[self makeSessionReplayEnabledConfig]] configuration];
+
+    SessionReplayReporter* reporter = [[SessionReplayReporter alloc] initWithApplicationToken:@"token" url:@"mobile-collector.newrelic.com"];
+    SessionReplayManager* manager = [[SessionReplayManager alloc] initWithReporter:reporter url:@"mobile-collector.newrelic.com"];
+    agentConfig.sessionIdentifier = @"launch-session";
+    NewRelicAgentInternal* agent = [self makeAgentWithSessionReplay:manager];
+    id mockNewRelicInternals = [OCMockObject mockForClass:[NewRelicAgentInternal class]];
+    [[[[mockNewRelicInternals stub] classMethod] andReturn:agent] sharedInstance];
+
+    NSMutableArray<NSNotification*>* posts = [NSMutableArray array];
+    id sessionStartObserver = [[NSNotificationCenter defaultCenter] addObserverForName:kNRSessionReplaySessionDidStartNotification
+                                                                                object:nil
+                                                                                 queue:nil
+                                                                            usingBlock:^(NSNotification* note) {
+        [posts addObject:note];
+    }];
+    XCTestExpectation* posted = [self expectationForNotification:kNRSessionReplayConfigurationDidChangeNotification
+                                                          object:nil
+                                                         handler:^BOOL(NSNotification* note) {
+        [posts addObject:note];
+        return YES;
+    }];
+
+    [agent sessionReplayStartIfMissed];
+    [self waitForExpectations:@[posted] timeout:5.0];
+    [[NSNotificationCenter defaultCenter] removeObserver:sessionStartObserver];
+
+    XCTAssertEqualObjects([posts valueForKey:@"name"], (@[kNRSessionReplaySessionDidStartNotification,
+                                                         kNRSessionReplayConfigurationDidChangeNotification]));
+    NSDictionary* configuration = posts.lastObject.userInfo;
+    XCTAssertEqualObjects(posts.firstObject.userInfo, (@{@"sessionId": @"launch-session", @"config": configuration}));
+    XCTAssertEqualObjects(configuration[@"recordingMode"], @"full");
+
+    [manager stop];
+    [mockNewRelicInternals stopMocking];
     [mockHarvestController stopMocking];
 }
 
