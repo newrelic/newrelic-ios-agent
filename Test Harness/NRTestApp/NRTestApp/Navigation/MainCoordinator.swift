@@ -168,6 +168,12 @@ class MainCoordinator: Coordinator {
 #endif
     }
 
+    func showWebViewTerminationCrashReproViewController() {
+#if os(iOS)
+        navigationController.pushViewController(ViewControllerProvider.webViewTerminationCrashReproViewController, animated: true)
+#endif
+    }
+
     func showSignOutCrashReproViewController() {
 #if os(iOS)
         let signOutVC = ViewControllerProvider.signOutCrashReproViewController

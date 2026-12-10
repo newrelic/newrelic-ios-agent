@@ -364,7 +364,10 @@ public class SessionReplayReporter: NSObject {
         catch {
             NRLOG_AGENT_DEBUG("Failed to retrieve session attributes: \(error)")
         }
-        
+
+        // Last, so agent-owned referrer keys win, as on every other producer.
+        Self.addReferrerAttributes(to: &attributes)
+
         let attributesString = attributes.map { key, value in
             return "\(key)=\(value)"
         }.joined(separator: "&")
@@ -381,6 +384,17 @@ public class SessionReplayReporter: NSObject {
         ]
 
         return urlComponents?.url
+    }
+
+    /// Referrer attributes, joining a replay chunk to the screen it was cut on. Baked into the upload
+    /// URL, which retries, offline storage and next-launch recovery reuse, so the chunk keeps that view.
+    static func addReferrerAttributes(to attributes: inout [String: String]) {
+        guard let referrer = NRMAViewContext.mergeReferrerAttributes(into: nil) else { return }
+        for (key, value) in referrer {
+            if let stringValue = value as? String {
+                attributes[key] = stringValue
+            }
+        }
     }
 }
 

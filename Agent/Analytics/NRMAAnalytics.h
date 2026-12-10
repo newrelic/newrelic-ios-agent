@@ -28,6 +28,13 @@
 
 - (BOOL) addCustomEvent:(NSString*)eventType
          withAttributes:(NSDictionary*)attributes;
+
+/*
+ * MobileView and MobileViewTiming are reserved event types, which -addCustomEvent: refuses.
+ * Call through NRMobileViewEmitter (MobileViewEmitter.swift), which owns the schema.
+ */
+- (BOOL) addMobileViewEventWithAttributes:(NSDictionary*)attributes;
+- (BOOL) addViewTimingEventWithAttributes:(NSDictionary*)attributes;
 - (BOOL) addNetworkRequestEvent:(NRMANetworkRequestData *)requestData withResponse:(NRMANetworkResponseData *)responseData withNRMAPayload:(NRMAPayload *)payload;
 - (BOOL) addHTTPErrorEvent:(NRMANetworkRequestData *)requestData withResponse:(NRMANetworkResponseData *)responseData withNRMAPayload:(NRMAPayload *)payload;
 - (BOOL) addNetworkErrorEvent:(NRMANetworkRequestData *)requestData withResponse:(NRMANetworkResponseData *)responseData withNRMAPayload:(NRMAPayload*)payload;

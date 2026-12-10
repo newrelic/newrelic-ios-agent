@@ -37,11 +37,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                                  // MobileViews: automatic UIKit/SwiftUI tracking + the manual
                                  // setCurrentView API (both disabled by default in the agent).
                                  NRMAFeatureFlags.NRFeatureFlag_AutomaticMobileViews,
-                                 NRMAFeatureFlags.NRFeatureFlag_ManualMobileViews,
-                                 // Automatic SwiftUI screens, with no .NRMobileView(...) in the
-                                 // app. Exercised by AutoInstrumentedDemoView, whose screens use
-                                 // no New Relic API at all.
-                                 NRMAFeatureFlags.NRFeatureFlag_AutomaticSwiftUIViews])
+                                 NRMAFeatureFlags.NRFeatureFlag_ManualMobileViews])
         
         // Note: Disabled by default. Enable or disable (default) flag to enable background reporting.
 //        // NewRelic.enableFeatures([NRMAFeatureFlags.NRFeatureFlag_BackgroundReporting])
@@ -54,7 +50,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
        // NewRelic.replaceDeviceIdentifier("myDeviceId")
         
-        NewRelic.addSessionReplayMaskedAccessibilityIdentifier("my-secret-id")
+        NewRelic.addSessionReplayMaskedAccessibilityIdentifier("GenericMaskedLabel")
         NewRelic.addSessionReplayMaskedAccessibilityIdentifier("masked-1")
         NewRelic.addSessionReplayMaskedAccessibilityIdentifier("masked-2")
         NewRelic.addSessionReplayMaskedAccessibilityIdentifier("my-masked-id")
@@ -65,6 +61,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
         NewRelic.addSessionReplayMaskViewClass("SecureLabel")
         NewRelic.addSessionReplayUnmaskViewClass("UnsecureLabel")
+        NewRelic.addSessionReplayMaskViewClass("ModuleMaskedLabel")
+        NewRelic.addSessionReplayUnmaskViewClass("ModuleUnmaskedLabel")
 
         NewRelic.setMaxEventPoolSize(5000)
         NewRelic.setMaxEventBufferTime(60)
@@ -114,6 +112,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         NewRelic.logVerbose("NewRelic.start was called.")
 
         runCoreDataCrashReproIfRequested()
+        runWebViewDeallocCrashReproIfRequested()
         runHexOOMReproIfRequested()
         runMobileViewBackgroundScenarioIfRequested()
 

@@ -186,6 +186,14 @@ static NSString* __deviceIdentifierReplacement = NULL;
     return ([NRMAFlags featureFlags] & NRFeatureFlag_AutoCollectLogs) != 0;
 }
 
++ (BOOL) shouldEnableAutomaticMobileViews {
+    return ([NRMAFlags featureFlags] & NRFeatureFlag_AutomaticMobileViews) != 0;
+}
+
++ (BOOL) shouldEnableManualMobileViews {
+    return ([NRMAFlags featureFlags] & NRFeatureFlag_ManualMobileViews) != 0;
+}
+
 + (NSArray<NSString*>*) namesForFlags:(NRMAFeatureFlags)flags {
     NSMutableArray *retArray = [NSMutableArray array];
     if ((flags & NRFeatureFlag_InteractionTracing) == NRFeatureFlag_InteractionTracing) {
@@ -251,7 +259,13 @@ static NSString* __deviceIdentifierReplacement = NULL;
     if ((flags & NRFeatureFlag_AutoCollectLogs) == NRFeatureFlag_AutoCollectLogs) {
         [retArray addObject:@"AutoCollectLogs"];
     }
-    
+    if ((flags & NRFeatureFlag_AutomaticMobileViews) == NRFeatureFlag_AutomaticMobileViews) {
+        [retArray addObject:@"AutomaticViews"];
+    }
+    if ((flags & NRFeatureFlag_ManualMobileViews) == NRFeatureFlag_ManualMobileViews) {
+        [retArray addObject:@"ManualViews"];
+    }
+
     return retArray;
 }
 
