@@ -124,8 +124,6 @@ enum NewRelicConfig {
             NRMAFeatureFlags.NRFeatureFlag_AutomaticMobileViews,
             // The manual NewRelic.setCurrentView(_:attributes:) API, used by the Saved tab.
             //NRMAFeatureFlags.NRFeatureFlag_ManualMobileViews
-            NRMAFeatureFlags.NRFeatureFlag_AutomaticSwiftUIViews,
-
         ])
     }
 }
