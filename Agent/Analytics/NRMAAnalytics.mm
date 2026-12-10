@@ -29,8 +29,10 @@
 #import "NRMARequestEvent.h"
 #import "NRMAInteractionEvent.h"
 #import "NRMAUserActionEvent.h"
+#import "NRMAViewEvent.h"
 #import "NRMAPayload.h"
 #import "NRMANetworkErrorEvent.h"
+#import <NewRelic/NewRelic-Swift.h>
 #import "NRMASAM.h"
 #import "NRMAAttributeValidator.h"
 #import "NRMASessionEvent.h"
@@ -370,7 +372,13 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
                 [event addAttribute:key value:requestData.trackedHeaders[key]];
             }
         }
-        
+
+        // Referrer attributes, joining the request to its screen.
+        NSDictionary<NSString *, id> *referrerAttrs = [NRMAMobileViews mergeReferrerAttributesInto:nil];
+        for (NSString *key in referrerAttrs) {
+            [event addAttribute:key value:referrerAttrs[key]];
+        }
+
         return [_eventManager addEvent:[event autorelease]];
     } @catch (NSException *exception) {
         NRLOG_AGENT_ERROR(@"Failed to add Network Event.: %@", exception.reason);
@@ -506,11 +514,32 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
                 [event addAttribute:key value:requestData.trackedHeaders[key]];
             }
         }
-        
+
+        // Referrer attributes; covers both network and HTTP MobileRequestErrors.
+        NSDictionary<NSString *, id> *referrerAttrs = [NRMAMobileViews mergeReferrerAttributesInto:nil];
+        for (NSString *key in referrerAttrs) {
+            [event addAttribute:key value:referrerAttrs[key]];
+        }
+
         return event;
     } @catch (NSException *exception) {
         NRLOG_AGENT_ERROR(@"Failed to add Network Event.: %@", exception.reason);
     }
+}
+
+// Old-event-system counterpart of the referrer loop in the new-system request builders above.
++ (std::map<std::string, std::string>) referrerAttributesForLegacyEvent {
+    std::map<std::string, std::string> attributes;
+    NSDictionary<NSString *, id> *referrer = [NRMAMobileViews mergeReferrerAttributesInto:nil];
+    for (NSString *key in referrer) {
+        id value = referrer[key];
+        const char *k = key.UTF8String;
+        const char *v = [value isKindOfClass:[NSString class]] ? ((NSString *)value).UTF8String : NULL;
+        if (k != NULL && v != NULL) {
+            attributes[k] = v;
+        }
+    }
+    return attributes;
 }
 
 // Old Event System
@@ -520,7 +549,7 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
     if ([NRMAFlags shouldEnableNetworkRequestEvents]) {
         NewRelic::NetworkRequestData* networkRequestData = [requestData getNetworkRequestData];
         NewRelic::NetworkResponseData* networkResponseData = [responseData getNetworkResponseData];
-        return _analyticsController->addRequestEvent(*networkRequestData, *networkResponseData, std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus]);
+        return _analyticsController->addRequestEvent(*networkRequestData, *networkResponseData, std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus], [NRMAAnalytics referrerAttributesForLegacyEvent]);
     }
     return NO;
 }
@@ -533,7 +562,7 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
         NewRelic::NetworkRequestData* networkRequestData = [requestData getNetworkRequestData];
         NewRelic::NetworkResponseData* networkResponseData = [responseData getNetworkResponseData];
 
-        return _analyticsController->addNetworkErrorEvent(*networkRequestData, *networkResponseData,std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus]);
+        return _analyticsController->addNetworkErrorEvent(*networkRequestData, *networkResponseData,std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus], [NRMAAnalytics referrerAttributesForLegacyEvent]);
     }
 
     return NO;
@@ -547,7 +576,7 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
         NewRelic::NetworkRequestData* networkRequestData = [requestData getNetworkRequestData];
         NewRelic::NetworkResponseData* networkResponseData = [responseData getNetworkResponseData];
 
-        return _analyticsController->addHTTPErrorEvent(*networkRequestData, *networkResponseData, std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus]);
+        return _analyticsController->addHTTPErrorEvent(*networkRequestData, *networkResponseData, std::move(payload), [self checkOfflineStatus], [self checkBackgroundStatus], [NRMAAnalytics referrerAttributesForLegacyEvent]);
     }
     return NO;
 }
@@ -847,6 +876,71 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
             return NO;
         } catch (...) {
             NRLOG_AGENT_ERROR(@"Failed to add event named: %@.\nPossible due to reserved word conflict.",name);
+            return NO;
+        }
+        return NO;
+    }
+}
+
+
+- (BOOL) addMobileViewEventWithAttributes:(NSDictionary*)attributes {
+    return [self addViewEventOfType:kNRMA_RET_mobileView withAttributes:attributes];
+}
+
+- (BOOL) addViewTimingEventWithAttributes:(NSDictionary*)attributes {
+    return [self addViewEventOfType:kNRMA_RET_mobileViewTiming withAttributes:attributes];
+}
+
+// Both view event types, on both event systems. Mirrors -addBreadcrumb:withAttributes:.
+- (BOOL) addViewEventOfType:(NSString*)eventType withAttributes:(NSDictionary*)attributes {
+    if (eventType.length == 0) {
+        NRLOG_AGENT_ERROR(@"View event must have an event type.");
+        return NO;
+    }
+
+    if([NRMAFlags shouldEnableNewEventSystem]){
+        int64_t timestamp = [NRMAAnalytics currentTimeMillis];
+        NSTimeInterval sessionElapsed = [[NSDate date] timeIntervalSinceDate:_sessionStartTime];
+        NRMAViewEvent* event = [[NRMAViewEvent alloc] initWithEventType:eventType
+                                                              timestamp:timestamp
+                                            sessionElapsedTimeInSeconds:sessionElapsed
+                                                 withAttributeValidator:_attributeValidator];
+        if (event == nil) {
+            NRLOG_AGENT_ERROR(@"Unable to create %@ event", eventType);
+            return NO;
+        }
+
+        // NRMAMobileEvent's initializer stamps offline/background; the legacy path does it by hand.
+        [attributes enumerateKeysAndObjectsUsingBlock:^(id  _Nonnull key, id  _Nonnull obj, BOOL * _Nonnull stop) {
+            [event addAttribute:key value:obj];
+        }];
+
+        return [_eventManager addEvent:[event autorelease]];
+    } else {
+        try {
+            auto event = [eventType isEqualToString:kNRMA_RET_mobileViewTiming]
+                       ? _analyticsController->newViewTimingEvent()
+                       : _analyticsController->newMobileViewEvent();
+
+            if (event == nullptr) {
+                NRLOG_AGENT_ERROR(@"Unable to create %@ event", eventType);
+                return NO;
+            }
+
+            if ([self event:event withAttributes:attributes]) {
+                if([self checkOfflineStatus]){
+                    event->addAttribute(kNRMA_Attrib_offline.UTF8String, @YES.boolValue);
+                }
+                if([self checkBackgroundStatus]){
+                    event->addAttribute(kNRMA_Attrib_background.UTF8String, @YES.boolValue);
+                }
+                return [self recordLegacyEventResult:_analyticsController->addEventWithMetrics(event)];
+            }
+        } catch (std::exception& e){
+            NRLOG_AGENT_ERROR(@"Failed to add %@ event: %s", eventType, e.what());
+            return NO;
+        } catch (...) {
+            NRLOG_AGENT_ERROR(@"Failed to add %@ event.", eventType);
             return NO;
         }
         return NO;
@@ -1293,7 +1387,9 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
              kNRMA_RET_mobileRequest,
              kNRMA_RET_mobileRequestError,
              kNRMA_RET_mobileSession,
-             kNRMA_RET_mobileBreadcrumb];
+             kNRMA_RET_mobileBreadcrumb,
+             kNRMA_RET_mobileView,
+             kNRMA_RET_mobileViewTiming];
 }
 
 + (NSArray<NSString*>*) reservedKeywords {
