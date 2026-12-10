@@ -137,7 +137,7 @@ internal final class NRMAWebViewPresence {
     // MARK: - Measuring
 
     /// Looked up at runtime: the agent does not link WebKit, and tvOS has no WKWebView.
-    static let webViewClass: AnyClass? = NSClassFromString("WKWebView")
+    private static let webViewClass: AnyClass? = NSClassFromString("WKWebView")
 
     private static func area(_ rect: CGRect) -> CGFloat {
         (rect.isNull || rect.isEmpty) ? 0 : rect.width * rect.height

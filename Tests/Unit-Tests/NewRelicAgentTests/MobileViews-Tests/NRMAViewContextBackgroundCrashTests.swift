@@ -182,20 +182,42 @@ final class NRMAViewContextBackgroundCrashTests: XCTestCase {
 
     // MARK: - UIKit: abandoned interactive pop
 
-    // The cancelled pop re-sends viewDidAppear: with no viewDidDisappear: in between.
-    func testRepeatedViewDidAppearContinuesTheOpenVisit() {
+    private func openVisitIds() -> [String] {
+        NRMAViewContext.crashedVisitEvents(endingAt: Date().timeIntervalSince1970 * 1000, sessionStartMs: 0,
+                                           excludingEventsIn: nil)
+            .compactMap { $0[NRViewAttribute.viewInstanceId] as? String }
+    }
+
+    // The cancelled pop: viewWillDisappear:, then viewDidAppear: again, with no viewDidDisappear:.
+    func testAbandonedPopContinuesTheOpenVisit() {
         let detail = appear(NRMABgDetailScreen.self)
         let instanceId = live()["currentViewInstanceId"] as? String
         XCTAssertNotNil(instanceId)
         let stackDepth = NRMAViewContext.shared.visibleViewCountForTesting
 
+        detail.viewWillDisappear(false)
         detail.viewDidAppear(false)
 
         XCTAssertEqual(live()["currentViewInstanceId"] as? String, instanceId, "a second visit was opened")
         XCTAssertEqual(NRMAViewContext.shared.visibleViewCountForTesting, stackDepth)
-        let crashed = NRMAViewContext.crashedVisitEvents(endingAt: Date().timeIntervalSince1970 * 1000,
-                                                         sessionStartMs: 0, excludingEventsIn: nil)
-        XCTAssertEqual(crashed.compactMap { $0[NRViewAttribute.viewInstanceId] as? String }, [instanceId!])
+        XCTAssertEqual(openVisitIds(), [instanceId!])
+    }
+
+    // viewDidDisappear: never reached the agent (an override not calling super): the next appearance
+    // ends the stale visit and opens a fresh one, rather than staying stuck in the first.
+    func testAppearanceAfterAMissedDisappearanceOpensAFreshVisit() {
+        let detail = appear(NRMABgDetailScreen.self)
+        let staleId = live()["currentViewInstanceId"] as? String
+        XCTAssertNotNil(staleId)
+        let stackDepth = NRMAViewContext.shared.visibleViewCountForTesting
+
+        detail.viewDidAppear(false)
+
+        let freshId = live()["currentViewInstanceId"] as? String
+        XCTAssertNotNil(freshId)
+        XCTAssertNotEqual(freshId, staleId)
+        XCTAssertEqual(NRMAViewContext.shared.visibleViewCountForTesting, stackDepth)
+        XCTAssertEqual(openVisitIds(), [freshId!])
     }
 
     // MARK: - UIKit: one screen on top (List pushed to Detail)

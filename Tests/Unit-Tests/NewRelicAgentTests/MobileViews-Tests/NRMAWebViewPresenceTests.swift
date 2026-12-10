@@ -358,26 +358,35 @@ final class NRMAWebViewPresenceTests: XCTestCase {
         XCTAssertEqual(method_getImplementation(initMethod), before)
     }
 
-    // Cost of one appear/disappear sample over a deep native hierarchy.
+    // Cost of one appear/disappear sample over 1000 native views: a 500-deep chain (the web view at its
+    // bottom, so its visibility walk climbs all of it) plus 500 siblings.
     func testMeasuringADeepHierarchyIsCheap() {
         let root: UIView = screen.view
-        var parent = root
+        var deepest = root
         for i in 0..<1000 {
             let view = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
-            // Half nested, half siblings: deep and wide.
-            (i % 2 != 0 ? parent : root).addSubview(view)
-            if i % 2 == 0 { parent = view }
+            if i % 2 == 0 {
+                deepest.addSubview(view)
+                deepest = view
+            } else {
+                root.addSubview(view)
+            }
         }
-        webView(at: CGRect(x: 0, y: 0, width: 400, height: 100), in: parent)
+        webView(at: CGRect(x: 0, y: 0, width: 400, height: 100), in: deepest)
 
-        let iterations = 200
-        let start = CACurrentMediaTime()
-        for _ in 0..<iterations {
-            XCTAssertTrue(NRMAWebViewPresence.measureWebViews(in: screen).containsWebView)
+        // Fastest batch, not the mean: on a loaded CI runner the mean swung 0.55 -> 6.2 ms between runs
+        // of the same code. Preemption only adds time, so the fastest batch is the code's own cost.
+        let batches = 10, samplesPerBatch = 20
+        var fastestMs = Double.infinity
+        for _ in 0..<batches {
+            let start = CACurrentMediaTime()
+            for _ in 0..<samplesPerBatch {
+                XCTAssertTrue(NRMAWebViewPresence.measureWebViews(in: screen).containsWebView)
+            }
+            fastestMs = min(fastestMs, (CACurrentMediaTime() - start) * 1000.0 / Double(samplesPerBatch))
         }
-        let perSampleMs = (CACurrentMediaTime() - start) * 1000.0 / Double(iterations)
-        NSLog("NRMAWebViewPresence.measureWebViews, 1000-view hierarchy: %.3f ms per sample", perSampleMs)
-        // Loose for unoptimized simulator builds on shared CI; the on-device budget is 1 ms a visit.
-        XCTAssertLessThan(perSampleMs, 5.0)
+        NSLog("NRMAWebViewPresence.measureWebViews, 1000-view hierarchy: %.3f ms per sample (fastest batch)", fastestMs)
+        // Loose for unoptimized simulator builds; the on-device budget is 1 ms a visit.
+        XCTAssertLessThan(fastestMs, 5.0)
     }
 }

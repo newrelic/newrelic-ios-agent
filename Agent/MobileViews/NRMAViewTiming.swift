@@ -41,7 +41,7 @@ internal final class NRMAViewTiming {
     static let shared = NRMAViewTiming()
 
     /// Agent-owned: construction start → visible. Reserved so the series stays comparable across apps.
-    static let initialDisplayName = "timeToInitialDisplay"
+    private static let initialDisplayName = "timeToInitialDisplay"
 
     /// Customer timings per view instance (agent-owned are exempt). The default buffer holds 1000
     /// events, so markViewTiming: in cellForRowAtIndexPath: would otherwise evict real events.

@@ -93,6 +93,9 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
     /// Set after an appear/disappear cycle. Since @State resets on rebuild, true at onAppear means
     /// SwiftUI preserved this view and there is no construction to time.
     @State private var hasAppearedBefore: Bool = false
+    /// Backgrounding closed this view's open visit, so foregrounding reopens it. Views still in the graph
+    /// but off screen (pushed past, unselected tabs) hear the notifications too and must not reopen.
+    @State private var closedByBackground = false
 
     @State private var loadOutcome: NRViewLoadOutcome?
     /// Captured at onAppear: by onDisappear the context's previous view is this screen itself.
@@ -122,6 +125,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
             .onDisappear {
                 // A visit that never opened (host never found) has nothing to report.
                 pendingAppearTime = nil
+                closedByBackground = false
                 closeVisit(at: NRMAViewContext.monotonicNow())
 
                 hasAppearedBefore = true
@@ -131,7 +135,11 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
                 referrerInstanceId = nil
             }
             .modifier(NRMobileViewBackgroundBridge(
-                onBackground: { closeVisit(at: NRMAViewContext.monotonicNow(), departure: .background) },
+                onBackground: {
+                    if closeVisit(at: NRMAViewContext.monotonicNow(), departure: .background) {
+                        closedByBackground = true
+                    }
+                },
                 onForeground: { reopenVisit(at: NRMAViewContext.monotonicNow()) }))
     }
 
@@ -168,6 +176,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
     private func openVisit(at now: Double) {
         // onAppear without onDisappear (as UIKit's abandoned pop): the open visit goes on.
         guard appearTime == nil else { return }
+        closedByBackground = false
         guard let viewName = viewName else { return }
         guard NRMobileViewGate.shouldRecord(viewName: viewName) else { return }
 
@@ -184,7 +193,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
             instanceId: id,
             appearTime: now,
             loadStartTime: loadStart,
-            platform: "SwiftUI")
+            platform: NRViewFramework.swiftUI.rawValue)
 
         // One value, so loadTimeMs and loadTimeUnavailableReason are never both set or both missing.
         loadOutcome = hasAppearedBefore
@@ -193,8 +202,8 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
 
         // Read right after the transition; at emit time it would name whatever replaced this screen.
         let referrer = NRMAViewContext.shared.previousViewAttributes()
-        referrerName       = referrer["previousView"] as? String
-        referrerInstanceId = referrer["previousViewInstanceId"] as? String
+        referrerName       = referrer[NRViewAttribute.previousView] as? String
+        referrerInstanceId = referrer[NRViewAttribute.previousViewInstanceId] as? String
 
         // Out-of-the-box baseline sharing customer marks' origin. Derived from what the transition
         // recorded, and a no-op when no load start was vouched for.
@@ -234,11 +243,13 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
     ///
     /// `.background` leaves current/previous view unchanged instead of uncovering what lay beneath, so
     /// which view hears the notification first cannot change what background events and crashes carry.
-    private func closeVisit(at endTime: Double, departure: NRMAViewDeparture = .unknown) {
-        guard let viewName = viewName else { return }
-        guard NRMobileViewGate.shouldRecord(viewName: viewName) else { return }
+    /// Returns whether a visit was open to close.
+    @discardableResult
+    private func closeVisit(at endTime: Double, departure: NRMAViewDeparture = .unknown) -> Bool {
+        guard let viewName = viewName else { return false }
+        guard NRMobileViewGate.shouldRecord(viewName: viewName) else { return false }
 
-        guard let appeared = appearTime, let id = instanceId else { return }
+        guard let appeared = appearTime, let id = instanceId else { return false }
 
         let timeVisibleMs = NRMAViewContext.millisecondsBetween(appeared, and: endTime)
         record(viewName: viewName, instanceId: id, timeVisibleMs: timeVisibleMs,
@@ -252,6 +263,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
         appearTime = nil
         instanceId = nil
         loadOutcome = nil
+        return true
     }
 
     /// Opens a new visit for a view still on screen after foregrounding; SwiftUI does not re-fire
@@ -260,7 +272,8 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
         guard let viewName = viewName else { return }
         guard NRMobileViewGate.shouldRecord(viewName: viewName) else { return }
         // Only reopen what backgrounding closed.
-        guard appearTime == nil, instanceId == nil else { return }
+        guard closedByBackground, appearTime == nil, instanceId == nil else { return }
+        closedByBackground = false
 
         let id = UUID().uuidString
         appearTime  = startTime
@@ -273,7 +286,7 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
             instanceId: id,
             appearTime: startTime,
             loadStartTime: nil,
-            platform: "SwiftUI")
+            platform: NRViewFramework.swiftUI.rawValue)
         noteOpenVisit()
     }
 
