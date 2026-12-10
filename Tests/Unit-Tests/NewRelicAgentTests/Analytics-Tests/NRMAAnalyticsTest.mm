@@ -30,7 +30,6 @@
 #import "NRMAConnectInformation.h"
 #import "NRMAApplicationInformation.h"
 #import "Constants.h"
-#import "NRMAViewContext.h"
 
 // Exposes the private method under test without going through a full
 // network-dependent agent enable/connect cycle.
