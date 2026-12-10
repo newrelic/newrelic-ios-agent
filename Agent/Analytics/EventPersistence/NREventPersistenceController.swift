@@ -27,14 +27,14 @@ public class NREventPersistenceController: NSObject {
 
     // UUIDs staged for an outgoing harvest, dropped only once that harvest succeeds.
     private var pendingConfirmationUUIDs: Set<String> = []
-    // Recovered events, bucketed by the realAgentId of the session they were recorded in
-    // (saved with its manifest) -- ingest resolves appVersion from data_token's
-    // server-side mapping only, ignoring JSON attributes and header overrides, so every
-    // bucket ships in its own upload stamped with that historical token. Keyed by
-    // eventUUID, not a plain array, so a record re-discovered by a later sweep (this is
-    // a process-wide singleton that outlives a harvester restart) overwrites its entry
-    // instead of duplicating it -- see the Hex in-flight-dedup fix for the same pattern.
-    private var pendingGroupedUploads: [UInt64: [String: [String: Any]]] = [:]
+    // Recovered events awaiting `takeRecoveredEventsForHarvest`, keyed by eventUUID. Carries
+    // the app version and agent ID of the session each was recorded under.
+    private struct StagedEvent {
+        let json: [String: Any]
+        let appVersion: String?
+        let realAgentId: UInt64
+    }
+    private var stagedRecovered: [String: StagedEvent] = [:]
     private let stateLock = NSLock()
 
     public override convenience init() {
@@ -79,16 +79,14 @@ public class NREventPersistenceController: NSObject {
 
     // MARK: - Replay
 
-    /// Recovers every persisted event (resolving attributes via `resolveAttributes`) and
-    /// stages it for a dedicated per-realAgentId upload via `pendingGroupedRecoveryUploads()`.
-    /// `excludingSessionId` skips that session's events, left for the crash path to claim
-    /// instead. Always returns `[]` -- recovered events never ride the regular harvest
-    /// buffer; see `pendingGroupedUploads`'s doc comment for why.
-    @discardableResult
+    /// Recovers every persisted event (resolving attributes via `resolveAttributes`) and stages
+    /// it for `takeRecoveredEventsForHarvest(appVersion:realAgentId:)`, which runs once the
+    /// session's connect has settled on its data_token. `excludingSessionId` skips that
+    /// session's events, left for the crash path to claim instead.
     @objc(recoverPersistedEventsStagingForHarvestExcludingSessionId:)
-    public func recoverPersistedEventsStagingForHarvest(excludingSessionId: String? = nil) -> [[String: Any]] {
-        guard NRMAFlags.shouldEnableEventPersistence() else { return [] }
-        guard eventStore.hasPersistedRecords() else { return [] }
+    public func recoverPersistedEventsStagingForHarvest(excludingSessionId: String? = nil) {
+        guard NRMAFlags.shouldEnableEventPersistence() else { return }
+        guard eventStore.hasPersistedRecords() else { return }
 
         // This sweep can run again mid-process (foreground, startNewSessionForUserId:,
         // 4-hour restart) while an earlier harvest still has one of these events
@@ -100,22 +98,14 @@ public class NREventPersistenceController: NSObject {
         stateLock.unlock()
 
         let records = eventStore.fetchAll().filter { $0.sessionId != excludingSessionId && !inFlightUUIDs.contains($0.eventUUID) }
-        guard !records.isEmpty else { return [] }
+        guard !records.isEmpty else { return }
         NRLOG_AGENT_DEBUG("NREventPersistence: recovering \(records.count) persisted event(s) from a previous session")
 
-        var grouped: [UInt64: [String: [String: Any]]] = [:]
+        var staged: [String: StagedEvent] = [:]
         for record in records {
-            // Every event in a session shares that session's realAgentId, applied here from the
-            // ID saved with its manifest once connect succeeded -- events don't carry one, as
-            // they may have been recorded before the first connect.
-            let realAgentId = sessionStore.savedRealAgentId(forSessionId: record.sessionId)
-            guard realAgentId > 0 else { continue }
-
-            let sessionAttributes = resolveAttributes(for: record)
-
             // Session attributes first, then the event's own fields on top -- otherwise
             // a recovered custom event would ship as an empty shell.
-            var json = sessionAttributes
+            var json = resolveAttributes(for: record)
             for (key, value) in record.attributes {
                 json[key] = value
             }
@@ -123,45 +113,53 @@ public class NREventPersistenceController: NSObject {
             json[kNRMA_RA_timestamp] = record.timestamp
             json[kNRMA_RA_eventType] = record.eventType
             json[kNRMA_RA_sessionId] = record.sessionId
-
-            grouped[realAgentId, default: [:]][record.eventUUID] = json
+            staged[record.eventUUID] = StagedEvent(json: json,
+                                                    appVersion: sessionStore.savedAppVersion(forSessionId: record.sessionId),
+                                                    realAgentId: sessionStore.savedRealAgentId(forSessionId: record.sessionId))
         }
 
         stateLock.lock()
-        for (realAgentId, entries) in grouped {
-            // Merge, not append -- see pendingGroupedUploads's doc comment.
-            pendingGroupedUploads[realAgentId, default: [:]].merge(entries) { _, new in new }
-        }
+        // Merge, not append -- a record re-discovered by a later sweep overwrites its entry.
+        stagedRecovered.merge(staged) { _, new in new }
+        // Pending from here on, so a later sweep skips them until a harvest confirms them.
+        pendingConfirmationUUIDs.formUnion(staged.keys)
         stateLock.unlock()
-
-        return []
     }
 
-    /// Hands back every recovered bucket, grouped by originating realAgentId, for a
-    /// dedicated per-token upload -- clears internal state on read. Callers confirm each
-    /// bucket via `confirmGroupedRecoveryUploadSucceeded(eventUUIDs:)`; an unconfirmed
-    /// bucket stays persisted and is picked up again by the next sweep.
-    @objc public func pendingGroupedRecoveryUploads() -> [[String: Any]] {
+    /// Hands back the staged events that can be sent now, ready for
+    /// `NRMAHarvestController +addRecoveredAnalyticsEvents:`; clears the staging. Ingest takes
+    /// appVersion from the harvest's data_token, not from any attribute, so an event can only
+    /// be sent if its origin session ran the same app version *and* was harvested under the same
+    /// agent ID as the running app. Every other event is deleted -- including one whose version
+    /// or agent ID is unknown (no manifest, or one that didn't record the version) -- and counted
+    /// in the DroppedAppUpdate metric. Mirrors the Android agent.
+    @objc(takeRecoveredEventsForHarvestWithAppVersion:realAgentId:)
+    public func takeRecoveredEventsForHarvest(appVersion: String, realAgentId: UInt64) -> [[String: Any]] {
         stateLock.lock()
-        let grouped = pendingGroupedUploads
-        pendingGroupedUploads.removeAll()
+        let staged = stagedRecovered
+        stagedRecovered.removeAll()
         stateLock.unlock()
-        return grouped.map { realAgentId, entries in
-            [
-                "realAgentId": NSNumber(value: realAgentId),
-                "eventUUIDs": Array(entries.keys),
-                "events": Array(entries.values)
-            ]
-        }
-    }
+        guard !staged.isEmpty else { return [] }
 
-    /// Deletes the persisted copies of a grouped bucket once its dedicated upload is
-    /// confirmed successful. Independent of `confirmLastRecoveryHarvestSucceeded` since a
-    /// grouped bucket's upload can succeed or fail independently of the regular harvest.
-    @objc(confirmGroupedRecoveryUploadSucceededWithEventUUIDs:)
-    public func confirmGroupedRecoveryUploadSucceeded(eventUUIDs: [String]) {
-        guard !eventUUIDs.isEmpty else { return }
-        eventStore.delete(eventUUIDs: eventUUIDs)
+        var sendable: [[String: Any]] = []
+        var droppedUUIDs: [String] = []
+        for (uuid, event) in staged {
+            if event.appVersion == appVersion, event.realAgentId > 0, event.realAgentId == realAgentId {
+                sendable.append(event.json)
+            } else {
+                droppedUUIDs.append(uuid)
+            }
+        }
+
+        if !droppedUUIDs.isEmpty {
+            NRLOG_AGENT_WARNING("NREventPersistence: dropped \(droppedUUIDs.count) persisted event(s) recorded under another app version or agentId")
+            NRMASupportMetricHelper.enqueueEventPersistenceDroppedAppUpdateMetric(withCount: UInt(droppedUUIDs.count))
+            stateLock.lock()
+            pendingConfirmationUUIDs.subtract(droppedUUIDs)
+            stateLock.unlock()
+            eventStore.delete(eventUUIDs: droppedUUIDs)
+        }
+        return sendable
     }
 
     /// Manifest found -> its sessionAttributes. Missing/corrupt -> empty (graceful
@@ -245,6 +243,14 @@ public class NREventPersistenceController: NSObject {
         eventStore.delete(eventUUIDs: Array(uuids))
     }
 
+    /// Forgets which events are pending confirmation, so the next sweep sees the disk afresh.
+    /// For tests that re-sweep the same store.
+    @objc public func clearPendingConfirmationForTesting() {
+        stateLock.lock()
+        pendingConfirmationUUIDs.removeAll()
+        stateLock.unlock()
+    }
+
     // MARK: - Purge
 
     /// Deletes the whole event cache -- every session's events and manifest -- and forgets
@@ -253,7 +259,7 @@ public class NREventPersistenceController: NSObject {
     @objc public func purgeAll() {
         stateLock.lock()
         pendingConfirmationUUIDs.removeAll()
-        pendingGroupedUploads.removeAll()
+        stagedRecovered.removeAll()
         stateLock.unlock()
         sessionStore.discardLiveSession()
         eventStore.deleteAll()

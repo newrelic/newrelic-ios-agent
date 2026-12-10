@@ -105,7 +105,6 @@ extension AppDelegate {
             let repro = WebViewTerminationCrashRepro { NSLog("[NRTestApp] %@", $0) }
             repro.run { _ in withExtendedLifetime(repro) {} }
         }
-#endif
     }
 
     // Headless driver for GitHub issue #884 / NR-614312: the reporter's suggested

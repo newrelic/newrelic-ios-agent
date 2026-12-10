@@ -321,6 +321,21 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
     return connectionInfo;
 }
 
+// Adds the events recovered from previous sessions (staged at session start) to the harvest
+// data. Only those recorded under this app version and the agentId of `configuration`'s
+// data_token are sent; the rest are deleted -- ingest takes appVersion from the data_token.
+- (void) addRecoveredEventsForConfiguration:(NRMAHarvesterConfiguration*)configuration
+{
+    if (![NRMAFlags shouldEnableEventPersistence]) return;
+    NSArray* recoveredEvents = [[NREventPersistenceController shared]
+                                takeRecoveredEventsForHarvestWithAppVersion:[NRMAAgentConfiguration connectionInformation].applicationInformation.appVersion ?: @""
+                                                                realAgentId:(uint64_t)configuration.data_token.realAgentId];
+    if (recoveredEvents.count > 0) {
+        NRLOG_AGENT_VERBOSE(@"NREventPersistence: adding %lu recovered event(s) to harvest data", (unsigned long)recoveredEvents.count);
+        [NRMAHarvestController addRecoveredAnalyticsEvents:recoveredEvents];
+    }
+}
+
 - (void) saveHarvesterConfiguration:(NRMAHarvesterConfiguration*)harvestConfiguration
 {
     NRMA_setAgentId(harvestConfiguration.data_token.realAgentId);
@@ -576,14 +591,7 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
         [self handleSessionReplayConfigurationUpdate];
         [self flushPersistedHandledExceptions];
 
-        if ([NRMAFlags shouldEnableEventPersistence]) {
-            for (NSDictionary* bucket in [[NREventPersistenceController shared] pendingGroupedRecoveryUploads]) {
-                [NRMAHarvestController uploadRecoveredAnalyticsEvents:bucket[@"events"]
-                                                            eventUUIDs:bucket[@"eventUUIDs"]
-                                                        clusterAgentId:configuration.data_token.clusterAgentId
-                                                           realAgentId:[bucket[@"realAgentId"] longLongValue]];
-            }
-        }
+        [self addRecoveredEventsForConfiguration:configuration];
 
         [self transitionToConnected:configuration];
         return;
@@ -628,15 +636,8 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
         [self handleLoggingConfigurationUpdate];
         [self handleSessionReplayConfigurationUpdate];
         [self flushPersistedHandledExceptions];
-        
-        if ([NRMAFlags shouldEnableEventPersistence]) {
-            for (NSDictionary* bucket in [[NREventPersistenceController shared] pendingGroupedRecoveryUploads]) {
-                [NRMAHarvestController uploadRecoveredAnalyticsEvents:bucket[@"events"]
-                                                            eventUUIDs:bucket[@"eventUUIDs"]
-                                                        clusterAgentId:collectorConfiguration.data_token.clusterAgentId
-                                                           realAgentId:[bucket[@"realAgentId"] longLongValue]];
-            }
-        }
+
+        [self addRecoveredEventsForConfiguration:collectorConfiguration];
 
         [NRMASupportMetricHelper processDeferredMetrics];
         

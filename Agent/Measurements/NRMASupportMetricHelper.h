@@ -62,5 +62,6 @@ static NSMutableArray *deferredMetrics;
 // Event persistence replay (NR-631296) -- Android parity
 + (void) enqueueEventPersistenceReattributedMetric;
 + (void) enqueueEventPersistenceManifestMissingMetric;
++ (void) enqueueEventPersistenceDroppedAppUpdateMetricWithCount:(NSUInteger)count;
 
 @end

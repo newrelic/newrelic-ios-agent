@@ -422,6 +422,15 @@ static NSMutableArray<NRMAMetric *> *deferredMetrics;
     }
 }
 
++ (void) enqueueEventPersistenceDroppedAppUpdateMetricWithCount:(NSUInteger)count {
+    if (count == 0) return;
+    @synchronized (deferredMetrics) {
+        [deferredMetrics addObject:[[NRMAMetric alloc] initWithName:kNRMAEventPersistenceDroppedAppUpdateMetric
+                                                              value:@(count)
+                                                              scope:nil]];
+    }
+}
+
 + (void) processDeferredMetrics {
     // Handle any deferred app start metrics
     if ([[NRMAStartTimer sharedInstance] appLaunchDuration] != 0) {

@@ -219,7 +219,8 @@
     NSString *crashSessionId = @"crash-true-session-reattribution-test";
     [[NRSessionStore shared] writeSessionManifestWithSessionId:crashSessionId
                                                                    realAgentId:7
-                                                                sessionStartMs:0];
+                                                                sessionStartMs:0
+                                                    appVersion:@"1.0"];
     [[NRSessionStore shared] setSessionAttributeNamed:@"appVersion" value:@"2.0" isPrivate:NO];
 
     NSDictionary *metaDictionary = @{@kNRMAMetaKey_Session: crashSessionId};
@@ -248,7 +249,8 @@
     NSString *crashSessionId = @"crash-has-replay-preservation-test";
     [[NRSessionStore shared] writeSessionManifestWithSessionId:crashSessionId
                                                                    realAgentId:7
-                                                                sessionStartMs:0];
+                                                                sessionStartMs:0
+                                                    appVersion:@"1.0"];
     [[NRSessionStore shared] setSessionAttributeNamed:@"appVersion" value:@"2.0" isPrivate:NO];
 
     NSDictionary *metaDictionary = @{@kNRMAMetaKey_Session: crashSessionId};
@@ -286,7 +288,8 @@
     NSString *crashSessionId = @"crash-attributes-without-event-persistence";
     [[NRSessionStore shared] writeSessionManifestWithSessionId:crashSessionId
                                                     realAgentId:7
-                                                 sessionStartMs:0];
+                                                 sessionStartMs:0
+                                                    appVersion:@"1.0"];
     [[NRSessionStore shared] setSessionAttributeNamed:@"appVersion" value:@"2.0" isPrivate:NO];
 
     NSDictionary *json = [self writeCrashReportAndReadBackJSONWithMetaData:@{@kNRMAMetaKey_Session: crashSessionId}
@@ -305,7 +308,8 @@
     NSString *crashSessionId = @"crash-primary-event-source-test";
     [[NRSessionStore shared] writeSessionManifestWithSessionId:crashSessionId
                                                                    realAgentId:7
-                                                                sessionStartMs:0];
+                                                                sessionStartMs:0
+                                                    appVersion:@"1.0"];
     [[NRSessionStore shared] setSessionAttributeNamed:@"appVersion" value:@"2.0" isPrivate:NO];
     [[NREventPersistenceController shared] recordEventWithEventUUID:@"primary-event-source-uuid"
                                                             eventType:@"Mobile"

@@ -229,6 +229,7 @@ typedef NSString NRMetricUnit;
 #define kNRMAEventQueueTimeExceededMetric   @"Supportability/Events/Queue/Time/Exceeded"
 #define kNRMAEventPersistenceReattributedMetric   @"Supportability/AgentHealth/EventPersistence/Reattributed"
 #define kNRMAEventPersistenceManifestMissingMetric @"Supportability/AgentHealth/EventPersistence/ManifestMissing"
+#define kNRMAEventPersistenceDroppedAppUpdateMetric @"Supportability/AgentHealth/EventPersistence/DroppedAppUpdate"
 #define kNRMAEventSizeUncompressedMetric    @"Supportability/Events/Size/Uncompressed"
 
 #define NRMAHandledRequestKey @"NRMAHandledRequest"

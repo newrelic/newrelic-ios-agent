@@ -75,7 +75,8 @@
     // while it's unknown, so give the session events are recorded under a connected one.
     [[NRSessionStore shared] writeSessionManifestWithSessionId:[[NewRelicAgentInternal sharedInstance] currentSessionId] ?: @""
                                                    realAgentId:1234
-                                                sessionStartMs:0];
+                                                sessionStartMs:0
+                                                    appVersion:@"1.0"];
 
     // Put setup code here. This method is called before the invocation of each test method in the class.
     sut = [[NRMAEventManager alloc] init];
@@ -420,26 +421,19 @@
 
 // MARK: - EventPersistence wiring (NR-631296)
 
-// Recovered events are staged internally and handed back grouped via
-// -pendingGroupedRecoveryUploads, not returned directly -- flatten that here so call
-// sites below get the same flat list the old return value used to give them. Safe to
-// call repeatedly: draining is in-memory only and doesn't touch disk.
+// Recovered events are returned for the regular harvest buffer and marked pending
+// confirmation, so a repeat sweep skips them. Clear that first, so every call reflects
+// what is currently on disk.
 - (NSArray<NSDictionary *> *)stagedRecoveredEvents {
+    [[NREventPersistenceController shared] clearPendingConfirmationForTesting];
     [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:nil];
-    NSMutableArray<NSDictionary *> *all = [NSMutableArray array];
-    for (NSDictionary *bucket in [[NREventPersistenceController shared] pendingGroupedRecoveryUploads]) {
-        [all addObjectsFromArray:bucket[@"events"]];
-    }
-    return all;
+    return [[NREventPersistenceController shared] takeRecoveredEventsForHarvestWithAppVersion:@"1.0" realAgentId:1234];
 }
 
-// Cleanup: confirms/deletes every staged grouped bucket plus any live pending UUIDs, so
-// this test's sentinel events don't leak into later tests sharing the same on-disk store.
+// Cleanup: sweeps and confirms (deletes) the recovered events, so this test's sentinel
+// events don't leak into later tests sharing the same on-disk store.
 - (void)confirmAllStagedRecoveredEvents {
-    [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:nil];
-    for (NSDictionary *bucket in [[NREventPersistenceController shared] pendingGroupedRecoveryUploads]) {
-        [[NREventPersistenceController shared] confirmGroupedRecoveryUploadSucceededWithEventUUIDs:bucket[@"eventUUIDs"]];
-    }
+    [self stagedRecoveredEvents];
     [[NREventPersistenceController shared] confirmLastRecoveryHarvestSucceeded];
 }
 

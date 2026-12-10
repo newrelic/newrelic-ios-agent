@@ -26,6 +26,10 @@ struct NRSessionManifest {
     /// Private (`NRSession`) attributes, kept apart so a later session restores each to the
     /// right bucket.
     var privateAttributes: [String: Any]
+    /// The app version the session ran under. Never sent: ingest takes the version from the
+    /// data_token, so this only lets a later launch recognise events from another app version.
+    /// Nil when written by an agent that didn't record it.
+    var appVersion: String?
 
     /// Public and private merged the way payloads see them; private wins on a name clash.
     var allAttributes: [String: Any] {
@@ -38,6 +42,7 @@ struct NRSessionManifest {
          lastUpdateMs: Int64,
          sessionAttributes: [String: Any],
          privateAttributes: [String: Any] = [:],
+         appVersion: String? = nil,
          schemaVersion: Int = NRSessionManifest.currentSchemaVersion) {
         self.schemaVersion = schemaVersion
         self.sessionId = sessionId
@@ -46,6 +51,7 @@ struct NRSessionManifest {
         self.lastUpdateMs = lastUpdateMs
         self.sessionAttributes = sessionAttributes
         self.privateAttributes = privateAttributes
+        self.appVersion = appVersion
     }
 
     init?(dictionary: [String: Any]) {
@@ -60,10 +66,11 @@ struct NRSessionManifest {
         self.lastUpdateMs = (dictionary["lastUpdateMs"] as? NSNumber)?.int64Value ?? sessionStartMsNumber.int64Value
         self.sessionAttributes = (dictionary["sessionAttributes"] as? [String: Any]) ?? [:]
         self.privateAttributes = (dictionary["privateAttributes"] as? [String: Any]) ?? [:]
+        self.appVersion = dictionary["appVersion"] as? String
     }
 
     var dictionaryRepresentation: [String: Any] {
-        [
+        var dictionary: [String: Any] = [
             "schemaVersion": schemaVersion,
             "sessionId": sessionId,
             "realAgentId": realAgentId,
@@ -72,5 +79,9 @@ struct NRSessionManifest {
             "sessionAttributes": sessionAttributes,
             "privateAttributes": privateAttributes
         ]
+        if let appVersion = appVersion {
+            dictionary["appVersion"] = appVersion
+        }
+        return dictionary
     }
 }
