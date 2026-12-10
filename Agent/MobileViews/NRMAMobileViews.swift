@@ -56,7 +56,7 @@ public final class NRMAMobileViews: NSObject {
     /// previous manual view and makes `name` current.
     @objc(setCurrentView:viewClass:uiFramework:attributes:)
     public static func setCurrentView(_ name: String, viewClass: String?, uiFramework: String?,
-                                      attributes: [String: Any]?) {
+                                      attributes: NSDictionary?) {
         guard NRMAFlags.shouldEnableManualMobileViews() else {
             NRLOG_AGENT_VERBOSE("setCurrentView: ignored because NRFeatureFlag_ManualMobileViews is disabled.")
             return
@@ -66,7 +66,7 @@ public final class NRMAMobileViews: NSObject {
             return
         }
         NRMAViewContext.shared.setCurrentManualView(name, viewClass: viewClass, uiFramework: uiFramework,
-                                                    attributes: attributes)
+                                                    attributes: attributes.map(stringKeyed))
     }
 
     /// `+[NewRelic beginViewLoad]`. Flag-gated in NRMAViewContext, next to the state it writes, so a
@@ -92,8 +92,29 @@ public final class NRMAMobileViews: NSObject {
     /// Merges the current/previous view referrer into `attributes`, agent keys winning. Unchanged (nil
     /// stays nil) unless a Mobile Views flag is on and a view is current.
     @objc(mergeReferrerAttributesInto:)
-    public static func mergeReferrerAttributes(into attributes: [String: Any]?) -> [String: Any]? {
-        NRMAViewContext.mergeReferrerAttributes(into: attributes)
+    public static func mergeReferrerAttributes(into attributes: NSDictionary?) -> NSDictionary? {
+        guard NRMobileViewEmitter.isViewTrackingEnabled else { return attributes }
+        let referrer = NRMAViewContext.shared.referrerAttributes()
+        guard !referrer.isEmpty else { return attributes }
+        let merged = (attributes?.mutableCopy() as? NSMutableDictionary) ?? NSMutableDictionary()
+        merged.addEntries(from: referrer)
+        return merged
+    }
+
+    // MARK: - Customer dictionaries
+
+    // Customer dictionaries cross this bridge as NSDictionary: bridging one with a non-string key to
+    // [String: Any] traps, and these APIs (breadcrumbs, handled exceptions) took any key before Mobile
+    // Views. Non-string keys are dropped.
+    private static func stringKeyed(_ dictionary: NSDictionary) -> [String: Any] {
+        var result: [String: Any] = [:]
+        for case let (key as String, value) in dictionary {
+            result[key] = value
+        }
+        if result.count != dictionary.count {
+            NRLOG_AGENT_VERBOSE("setCurrentView: dropped attributes whose keys are not strings.")
+        }
+        return result
     }
 
     // MARK: - Crash reports (processed on next launch)

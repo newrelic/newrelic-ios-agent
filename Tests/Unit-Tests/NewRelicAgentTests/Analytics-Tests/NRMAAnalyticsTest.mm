@@ -1087,6 +1087,21 @@
     } named:@"network MobileRequestError"];
 }
 
+// Breadcrumb and handled-exception attributes may have non-string keys; bridging them into Swift must
+// not trap, with Mobile Views off or on.
+- (void) testReferrerMergeAcceptsNonStringKeys {
+    NSDictionary* attributes = @{@1: @"numberKey", @"name": @"value"};
+    XCTAssertEqualObjects([NRMAMobileViews mergeReferrerAttributesInto:attributes], attributes);
+
+    [NRMAFlags enableFeatures:NRFeatureFlag_AutomaticMobileViews | NRFeatureFlag_ManualMobileViews];
+    [NRMAMobileViews setCurrentView:@"KeyScreen" viewClass:nil uiFramework:nil attributes:attributes];
+    NSDictionary* merged = [NRMAMobileViews mergeReferrerAttributesInto:attributes];
+    XCTAssertEqualObjects(merged[@1], @"numberKey");
+    XCTAssertEqualObjects(merged[@"name"], @"value");
+    XCTAssertEqualObjects(merged[@"currentView"], @"KeyScreen");
+    [NRMAFlags disableFeatures:NRFeatureFlag_AutomaticMobileViews | NRFeatureFlag_ManualMobileViews];
+}
+
 @end
 
 

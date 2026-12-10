@@ -1,6 +1,6 @@
 //
 //  SwiftUIScreenResolver.swift
-//  Agent
+//  NewRelicAgent
 //
 //  Decides whether a SwiftUI hosting controller is a screen and what it is called. Hosting
 //  controllers are UIViewControllers, so `NRMAMobileViewTracker` already observes their lifecycle;
@@ -58,7 +58,7 @@ internal enum SwiftUIScreenResolver {
 
     /// Any SwiftUI hosting controller (`UIHostingController`, `NavigationStack…`, `Presentation…`,
     /// `TabHostingController`). Matched by name because the set of classes differs by OS version.
-    internal static func isSwiftUIHost(_ controller: UIViewController) -> Bool {
+    static func isSwiftUIHost(_ controller: UIViewController) -> Bool {
         String(describing: type(of: controller)).contains("HostingController")
     }
 
@@ -66,15 +66,15 @@ internal enum SwiftUIScreenResolver {
 
     /// True when the host is a child of a navigation/tab container or was presented modally. This
     /// keeps decorative hosts (e.g. a navigation title's) out.
-    internal static func isNavigationParticipating(_ controller: UIViewController) -> Bool {
+    static func isNavigationParticipating(_ controller: UIViewController) -> Bool {
         isNavigationParticipating(parent: controller.parent,
                                   presenter: controller.presentingViewController)
     }
 
     /// The rule on its inputs, so tests can cover the modal branch: `presentingViewController` is
     /// readonly and a real presentation cannot complete in a test bundle with no active scene.
-    internal static func isNavigationParticipating(parent: UIViewController?,
-                                                  presenter: UIViewController?) -> Bool {
+    static func isNavigationParticipating(parent: UIViewController?,
+                                         presenter: UIViewController?) -> Bool {
         // Sheets, covers and popovers are presented, not children.
         if presenter != nil { return true }
 
@@ -82,7 +82,7 @@ internal enum SwiftUIScreenResolver {
         return isNavigationContainer(parent)
     }
 
-    internal static func isNavigationContainer(_ controller: UIViewController) -> Bool {
+    static func isNavigationContainer(_ controller: UIViewController) -> Bool {
         if controller is UINavigationController || controller is UITabBarController { return true }
 
         // SwiftUI's private containers do not inherit from UIKit's: UIKitNavigationController backs
@@ -101,9 +101,9 @@ internal enum SwiftUIScreenResolver {
     ///
     /// `ignoringModifier`: for the modifier naming itself after a host that may visibly carry it
     /// (`Screen().padding().NRMobileView()`). `acceptingSoleAppBranch`: see `stackRootIdentity`.
-    internal static func screenIdentity(for controller: UIViewController,
-                                        ignoringModifier: Bool = false,
-                                        acceptingSoleAppBranch: Bool = false) -> SwiftUIScreenIdentity? {
+    static func screenIdentity(for controller: UIViewController,
+                               ignoringModifier: Bool = false,
+                               acceptingSoleAppBranch: Bool = false) -> SwiftUIScreenIdentity? {
         guard let root = rootViewValue(of: controller) else { return nil }
 
         let outcome = resolveContentType(from: root, stopAtModifier: !ignoringModifier,
@@ -322,13 +322,13 @@ internal enum SwiftUIScreenResolver {
     ]
 
     /// The type belongs to the app (including its packages), not the platform or the agent.
-    internal static func isAppModuleType(_ qualifiedName: String) -> Bool {
+    static func isAppModuleType(_ qualifiedName: String) -> Bool {
         guard let module = moduleName(of: qualifiedName) else { return false }
         return !systemModules.contains(module) && module != agentModule
     }
 
     /// The type is in the app's own module rather than a linked package; the route scan's tie-break.
-    internal static func isMainBundleModuleType(_ qualifiedName: String) -> Bool {
+    static func isMainBundleModuleType(_ qualifiedName: String) -> Bool {
         guard let module = moduleName(of: qualifiedName),
               let mainModule = mainBundleModule else { return false }
         return module == mainModule
@@ -351,7 +351,7 @@ internal enum SwiftUIScreenResolver {
 
     /// The app's module, derived from the executable name as Swift derives it from a product name.
     /// Settable for tests. Only a preference between routes: screens in packages must still resolve.
-    internal static var mainBundleModule: String? = defaultMainBundleModule()
+    static var mainBundleModule: String? = defaultMainBundleModule()
 
     private static func defaultMainBundleModule() -> String? {
         guard let executable = Bundle.main.executableURL?.deletingPathExtension().lastPathComponent,
@@ -370,8 +370,8 @@ internal enum SwiftUIScreenResolver {
     ///
     /// A `_ConditionalContent` destination names both branches and cannot say which is showing, so it
     /// yields nil unless `acceptingSoleAppBranch` and exactly one branch is an app type.
-    internal static func lazyDestinationTypeName(from qualifiedName: String,
-                                                 acceptingSoleAppBranch: Bool = false) -> String? {
+    static func lazyDestinationTypeName(from qualifiedName: String,
+                                        acceptingSoleAppBranch: Bool = false) -> String? {
         guard let open = qualifiedName.firstIndex(of: "<"), qualifiedName.hasSuffix(">") else {
             return nil
         }
@@ -454,12 +454,12 @@ internal enum SwiftUIScreenResolver {
     ///
     /// The modifier's view reaches the window when the push starts, ~0.5 s before the host's
     /// `viewDidAppear:`, which is the only point the tracker checks this.
-    internal static func claimForModifier(_ controller: UIViewController) {
+    static func claimForModifier(_ controller: UIViewController) {
         guard isSwiftUIHost(controller) else { return }
         objc_setAssociatedObject(controller, &modifierClaimKey, true, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
-    internal static func isClaimedByModifier(_ controller: UIViewController) -> Bool {
+    static func isClaimedByModifier(_ controller: UIViewController) -> Bool {
         (objc_getAssociatedObject(controller, &modifierClaimKey) as? Bool) ?? false
     }
 
@@ -468,7 +468,7 @@ internal enum SwiftUIScreenResolver {
     /// The name `.NRMobileView()` takes from its own type, or `nil` to defer to the host's name. At a
     /// call site that type is the screen; inside `body` it is the modifier chain (observed as a
     /// ~1.5 KB `ModifiedContent<…>` viewName), so only app types are accepted.
-    internal static func modifierDefaultName(for type: Any.Type) -> String? {
+    static func modifierDefaultName(for type: Any.Type) -> String? {
         let qualified = String(reflecting: type)
         guard isAppModuleType(qualified), !isAgentWrapperType(qualified) else { return nil }
         return simpleName(from: qualified)
@@ -477,7 +477,7 @@ internal enum SwiftUIScreenResolver {
     // MARK: - Producer entry point
 
     /// The tracker's decision: a navigation-participating, unclaimed host whose content resolves.
-    internal static func automaticScreen(for controller: UIViewController) -> SwiftUIScreenIdentity? {
+    static func automaticScreen(for controller: UIViewController) -> SwiftUIScreenIdentity? {
         guard isSwiftUIHost(controller),
               isNavigationParticipating(controller),
               !isClaimedByModifier(controller) else { return nil }
@@ -515,20 +515,9 @@ internal enum SwiftUIScreenResolver {
     }
 
     /// Strips the outermost module only, ignoring dots in generic parameters ("MyApp.Settings.Row" →
-    /// "Settings.Row"). Must agree with `NRMAMobileViewTracker.stripOuterModule(_:)` so both producers
-    /// name a screen the same.
+    /// "Settings.Row"). Uses the UIKit producer's `stripOuterModule(_:)` so both name a screen the same.
     private static func simpleName(from qualifiedName: String) -> String {
-        var depth = 0
-        for (offset, character) in qualifiedName.enumerated() {
-            switch character {
-            case "<": depth += 1
-            case ">": if depth > 0 { depth -= 1 }
-            case "." where depth == 0:
-                return stripCompilerContexts(from: String(qualifiedName.dropFirst(offset + 1)))
-            default: break
-            }
-        }
-        return stripCompilerContexts(from: qualifiedName)
+        stripCompilerContexts(from: NRMAMobileViewTracker.stripOuterModule(qualifiedName))
     }
 
     /// Removes every "(unknown context at $…)." segment emitted for private or function-scope types

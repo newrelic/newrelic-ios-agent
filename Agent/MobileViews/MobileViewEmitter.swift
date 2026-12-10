@@ -1,6 +1,6 @@
 //
 //  MobileViewEmitter.swift
-//  Agent
+//  NewRelicAgent
 //
 //  Copyright © 2026 New Relic. All rights reserved.
 //
@@ -51,7 +51,7 @@ internal enum NRViewLoadOutcome {
     case measured(Double)                 // milliseconds
     case unavailable(Reason)
 
-    internal enum Reason: String {
+    enum Reason: String {
         /// setCurrentView without beginLoad
         case noLoadStartDeclared
         /// No construction start observed, or it was over NRMAViewTiming.maxMilliseconds before appear.
@@ -108,8 +108,9 @@ internal struct MobileViewRecord {
     var composition: NRViewComposition?
     var custom: [String: Any]?
 
-    /// Reserved keys are dropped from `custom` (from `nrMobileViewAttributes` or setCurrentView:).
-    internal func attributes() -> [String: Any] {
+    /// Reserved keys are dropped from `custom` (from `nrMobileViewAttributes`, `.NRMobileView(attributes:)`
+    /// or setCurrentView:).
+    func attributes() -> [String: Any] {
         var attrs: [String: Any] = (custom ?? [:]).filter {
             !NRViewAttribute.reservedForMobileView.contains($0.key)
         }
@@ -172,7 +173,7 @@ internal struct MobileViewRecord {
     }
 
     @discardableResult
-    internal func emit() -> Bool {
+    func emit() -> Bool {
         guard NRMobileViewEmitter.isEnabled(for: framework) else { return false }
         return NRMobileViewEmitter.send(attributes(), timing: false)
     }
@@ -187,7 +188,7 @@ internal struct ViewTimingRecord {
     var viewInstanceId: String?
     var previousView: String?
 
-    internal func attributes() -> [String: Any] {
+    func attributes() -> [String: Any] {
         var attrs: [String: Any] = [
             NRViewAttribute.timingName:  timingName,
             NRViewAttribute.durationMs: NSNumber(value: durationMs),
@@ -211,27 +212,27 @@ internal struct ViewTimingRecord {
 /// The single place view data leaves the agent.
 internal enum NRMobileViewEmitter {
 
-    internal static var isViewTrackingEnabled: Bool {
+    static var isViewTrackingEnabled: Bool {
         NRMAFlags.shouldEnableAutomaticMobileViews() || NRMAFlags.shouldEnableManualMobileViews()
     }
 
     /// Manual views are gated by the manual flag, everything else by the automatic flag (a nil
     /// framework only comes from an automatic producer).
-    internal static func isEnabled(for framework: NRViewFramework?) -> Bool {
+    static func isEnabled(for framework: NRViewFramework?) -> Bool {
         framework == .manual
             ? NRMAFlags.shouldEnableManualMobileViews()
             : NRMAFlags.shouldEnableAutomaticMobileViews()
     }
 
     /// Emits `ViewTimingRecord.attributes()` that NRMAViewTiming admitted. Either flag suffices.
-    internal static func emitTiming(_ attributes: [String: Any]) -> Bool {
+    static func emitTiming(_ attributes: [String: Any]) -> Bool {
         guard isViewTrackingEnabled else { return false }
         return send(attributes, timing: true)
     }
 
     /// Calls NRMAAnalytics directly: `+[NewRelic recordCustomEvent:]` refuses these reserved event
     /// types. So the shutdown check that path does is repeated here.
-    internal static func send(_ attributes: [String: Any], timing: Bool) -> Bool {
+    fileprivate static func send(_ attributes: [String: Any], timing: Bool) -> Bool {
         guard let agent = NewRelicAgentInternal.sharedInstance(), !agent.isShutdown,
               let analytics = agent.analyticsController else { return false }
 

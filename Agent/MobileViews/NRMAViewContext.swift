@@ -5,14 +5,14 @@
 //  Thread-safe current view and referrer (previous view), shared by every view producer so
 //  breadcrumbs and MobileView events agree on currentView / previousView:
 //
-//    - UIViewController swizzling  (NRMAMobileViewTracker, gated by AutomaticViews)
-//    - SwiftUI .NRMobileView       (NRViewModifier, gated by AutomaticViews)
-//    - +[NewRelic setCurrentView:] (gated by ManualViews)
+//    - UIViewController swizzling  (NRMAMobileViewTracker, gated by AutomaticMobileViews)
+//    - SwiftUI .NRMobileView       (NRViewModifier, gated by AutomaticMobileViews)
+//    - +[NewRelic setCurrentView:] (gated by ManualMobileViews)
 //
 //  Each producer emits one MobileView event per visit, when the view goes away. Objective-C reaches
 //  this through NRMAMobileViews.
 //
-//  Copyright © 2024 New Relic. All rights reserved.
+//  Copyright © 2026 New Relic. All rights reserved.
 //
 
 @_implementationOnly import NewRelicPrivate
@@ -42,10 +42,10 @@ internal class NRMAViewContext {
 
     // Referrer keys handed to breadcrumbs, requests and the MobileView producers. The MobileView
     // event's own attribute names belong to MobileViewEmitter.swift.
-    static let previousViewKey   = NRViewAttribute.previousView
-    static let previousViewIdKey = NRViewAttribute.previousViewInstanceId
-    static let currentViewKey    = "currentView"
-    static let currentViewIdKey  = "currentViewInstanceId"
+    private static let previousViewKey   = NRViewAttribute.previousView
+    private static let previousViewIdKey = NRViewAttribute.previousViewInstanceId
+    private static let currentViewKey    = "currentView"
+    private static let currentViewIdKey  = "currentViewInstanceId"
 
     // Crash-decoration file: the referrer keys at top level, plus the visits open at the last write,
     // each its event attributes and appear time.

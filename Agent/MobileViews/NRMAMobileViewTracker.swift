@@ -6,7 +6,7 @@
 //  MobileView schema, and NRMAViewContext, the shared referrer. Objective-C reaches this through
 //  NRMAMobileViews.
 //
-//  Copyright © 2024 New Relic. All rights reserved.
+//  Copyright © 2026 New Relic. All rights reserved.
 //
 
 @_implementationOnly import NewRelicPrivate
@@ -102,7 +102,7 @@ internal final class NRMAMobileViewTracker {
         excludedViewClassPrefixes.contains { viewName.hasPrefix($0) }
     }
 
-    static func shouldSkipClass(_ cls: AnyClass) -> Bool {
+    private static func shouldSkipClass(_ cls: AnyClass) -> Bool {
         shouldSkipViewName(NSStringFromClass(cls))
     }
 
@@ -111,9 +111,9 @@ internal final class NRMAMobileViewTracker {
     /// Strips the outermost module prefix: up to the first '.' outside angle brackets, so a '.' in
     /// generic parameters is not taken for it.
     ///
-    ///   "NRTestApp.ProductViewController"            → "ProductViewController"
-    ///   "SwiftUI.UIHostingController<NRTestApp.Foo>" → "UIHostingController<NRTestApp.Foo>"
-    ///   "UIViewController"                           → "UIViewController"
+    ///   "MyApp.ProductViewController"            → "ProductViewController"
+    ///   "SwiftUI.UIHostingController<MyApp.Foo>" → "UIHostingController<MyApp.Foo>"
+    ///   "UIViewController"                       → "UIViewController"
     static func stripOuterModule(_ name: String) -> String {
         var depth = 0
         for (offset, character) in name.utf16.enumerated() {
@@ -139,7 +139,7 @@ internal final class NRMAMobileViewTracker {
 
     /// `cls`'s demangled name: module-qualified when `fullName` (viewClass), else module-stripped
     /// (viewName). Handles mangled Swift names (`_Tt…`, via swift_demangle), names newer runtimes
-    /// already return demangled ("NRTestApp.Foo"), and plain ObjC names (unchanged).
+    /// already return demangled ("MyApp.Foo"), and plain ObjC names (unchanged).
     static func demangledName(of cls: AnyClass, fullName: Bool) -> String {
         let rawName = NSStringFromClass(cls)
         var qualified = rawName
@@ -178,6 +178,8 @@ internal final class NRMAMobileViewTracker {
         /// Decided at viewDidAppear: and kept for the visit, across a background flush and re-open, so
         /// the event and the context bookkeeping agree.
         var isTopLevel: Bool?
+        /// viewWillDisappear: seen during the open visit, viewDidDisappear: not yet.
+        var disappearPending = false
     }
 
     private static let visitStateKey = UnsafeRawPointer(UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1))
@@ -354,12 +356,21 @@ internal final class NRMAMobileViewTracker {
     }
 
     private static func viewDidAppear(_ controller: UIViewController) {
-        // Visit already open: an abandoned interactive pop re-sends viewDidAppear: with no
-        // viewDidDisappear:. The visit goes on; reopening would strand it with no event, a stale stack
-        // entry and persisted open visit, a second TTID, and an unbalanced web-view count.
-        if visitState(of: controller)?.appearTimestamp != nil {
-            NRMAWebViewPresence.sample(controller)
-            return
+        if let state = visitState(of: controller), state.appearTimestamp != nil {
+            // Abandoned interactive pop: viewWillDisappear:, then viewDidAppear: again, no
+            // viewDidDisappear:. The visit goes on; reopening would strand it with no event, a stale
+            // stack entry and persisted open visit, a second TTID, and an unbalanced web-view count.
+            if state.disappearPending {
+                state.disappearPending = false
+                NRMAWebViewPresence.sample(controller)
+                return
+            }
+            // Otherwise viewDidDisappear: was missed (an override not calling super): end the stale
+            // visit here so this appearance opens a fresh one.
+            closeVisit(controller, swiftUIScreen: swiftUIScreen(for: controller),
+                       endTime: NRMAViewContext.monotonicNow(), departure: .covered)
+            state.referrer   = nil
+            state.isTopLevel = nil
         }
 
         guard let (viewName, swiftUIScreen) = trackedViewName(of: controller) else { return }
@@ -480,9 +491,10 @@ internal final class NRMAMobileViewTracker {
         // Clearing appearTimestamp closes the visit, so a viewDidDisappear: after a background flush
         // reports nothing. The referrer is kept: a visit re-opened at foreground was reached from the
         // same place, and re-reading the context then would name this screen as its own referrer.
-        state.loadTimestamp   = nil
-        state.appearTimestamp = nil
-        state.instanceId      = nil
+        state.loadTimestamp    = nil
+        state.appearTimestamp  = nil
+        state.instanceId       = nil
+        state.disappearPending = false
     }
 
     /// Opens a new visit for a controller still on screen at foreground (see
@@ -533,6 +545,7 @@ internal final class NRMAMobileViewTracker {
     /// visit. An abandoned interactive pop fires this without viewDidDisappear:; the sample is then
     /// one more look during a visit that goes on.
     private static func viewWillDisappear(_ controller: UIViewController) {
+        if let state = visitState(of: controller), state.appearTimestamp != nil { state.disappearPending = true }
         NRMAWebViewPresence.sample(controller)
     }
 
