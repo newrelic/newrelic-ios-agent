@@ -106,7 +106,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         runCoreDataCrashReproIfRequested()
         runWebViewDeallocCrashReproIfRequested()
         runHexOOMReproIfRequested()
-        runMobileViewBackgroundScenarioIfRequested()
 
         return true
     }
