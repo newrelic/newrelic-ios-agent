@@ -725,6 +725,101 @@ extern "C" {
                attributes:(NSDictionary* _Nullable)attributes;
 
 /*!
+ * Sets the currently displayed view (screen), browser route-change style: the previous view's visit
+ * ends and `name` becomes current, with that view as its previousView. Each visit records one
+ * "MobileView" event, with timeVisibleMs, when it ends: on the next setCurrentView:, when an
+ * automatically tracked screen appears, on backgrounding, or in the crash report. While `name` is
+ * current, breadcrumbs, network requests and errors, handled exceptions, crashes and session replay
+ * carry it as currentView.
+ *
+ * Use it when automatic instrumentation misses or misnames a view, or to name cross-platform
+ * (e.g. React Native) screens that would otherwise collapse into one host view controller.
+ *
+ * Requires NRFeatureFlag_ManualMobileViews. Independent of NRFeatureFlag_AutomaticMobileViews.
+ *
+ * @param name The view's display name. Must be non-empty.
+ * @param viewClass The type backing the view (e.g. the React Native component), reported as
+ *        viewClass. An empty string reports `name`.
+ * @param uiFramework Reported as uiFramework: "ReactNative", "Flutter", "Capacitor", "Cordova",
+ *        "MAUI", or "Manual" for a native screen. An empty string reports "Manual".
+ * @param attributes Optional custom attributes for this view's MobileView event, held until the visit
+ *        ends. Reserved keys (viewClass, viewName, viewInstanceId, previousView,
+ *        previousViewInstanceId, uiFramework, loadTimeMs, loadTimeUnavailableReason, timeVisibleMs,
+ *        containsWebView, isFullScreenWebView, isTopLevelView) are dropped.
+ */
++ (void) setCurrentView:(NSString* _Nonnull)name
+              viewClass:(NSString* _Nonnull)viewClass
+            uiFramework:(NSString* _Nonnull)uiFramework
+             attributes:(NSDictionary* _Nullable)attributes;
+
+/*!
+ * Marks where loading of the next manually set view begins (the navigation action, the start of the
+ * fetch). The next setCurrentView: consumes it:
+ *
+ *     [NewRelic beginViewLoad];        // user tapped through to the screen
+ *     ... build it, fetch it ...
+ *     [NewRelic setCurrentView:@"ProductDetail" viewClass:@"ProductDetail"
+ *                  uiFramework:@"Manual" attributes:nil];   // it is now on screen
+ *
+ * setCurrentView: is called once the screen is already showing, so without this a manual view has
+ * no load start: it gets no "timeToInitialDisplay" baseline (rather than a misleading zero), and
+ * markViewTiming: measures from the setCurrentView: call. With it, the view gets the baseline and
+ * marks measure from this call, so "timeToFullDisplay" minus "timeToInitialDisplay" is valid.
+ *
+ * Ignored if setCurrentView: comes more than 10 minutes later. Calling it again before
+ * setCurrentView: replaces the start.
+ *
+ * Requires NRFeatureFlag_ManualMobileViews.
+ */
++ (void) beginViewLoad;
+
+/*!
+ * Records a "MobileViewTiming" event timing the current view from when it began building until now,
+ * e.g. Time to Full Display or Time to Interactive. Call it when the screen reaches that state:
+ *
+ *     // after the real content, not the placeholder, is on screen
+ *     [NewRelic markViewTiming:@"timeToFullDisplay"];
+ *
+ * This is the same start the agent's own "timeToInitialDisplay" uses, so "timeToFullDisplay" minus
+ * "timeToInitialDisplay" is how long the screen looked finished but was not.
+ *
+ * When the agent has no trustworthy build start (the screen resurfaced without being rebuilt, a tab
+ * was selected, the agent started mid-construction, or a manual view had no beginViewLoad), the
+ * duration runs from when the view appeared instead, and the view has no "timeToInitialDisplay" row.
+ * The view's "MobileView" event (same viewInstanceId) tells the cases apart: it has loadTimeMs when a
+ * build start was available, loadTimeUnavailableReason when not.
+ *
+ * The event carries viewName, viewInstanceId (joining it to that visit) and previousView.
+ *
+ * Requires NRFeatureFlag_AutomaticMobileViews or NRFeatureFlag_ManualMobileViews.
+ *
+ * @param name What was timed, e.g. @"timeToFullDisplay". Non-empty, at most 128 characters.
+ *        "timeToInitialDisplay" is reserved.
+ * @return YES if recorded. NO if view tracking is disabled, no view is being tracked (use
+ *         recordViewTiming:milliseconds: instead), the name is invalid or reserved, or this view has
+ *         reached its limit of 16 timings.
+ */
++ (BOOL) markViewTiming:(NSString* _Nonnull)name;
+
+/*!
+ * Records a "MobileViewTiming" event with a duration you measured, for when the view's build start is
+ * not the right start: a prefetch begun before navigation, or a duration from your own code or another
+ * SDK:
+ *
+ *     [NewRelic recordViewTiming:@"timeToFirstByte" milliseconds:214];
+ *
+ * Works with no view tracked; the event then has no view identity. Subtract "timeToInitialDisplay"
+ * from it only if you measured from the same start.
+ *
+ * Requires NRFeatureFlag_AutomaticMobileViews or NRFeatureFlag_ManualMobileViews.
+ *
+ * @param name What was timed. Non-empty, at most 128 characters. "timeToInitialDisplay" is reserved.
+ * @param milliseconds The duration in milliseconds: finite, not negative, at most 600000 (10 minutes).
+ * @return YES if recorded, NO if rejected.
+ */
++ (BOOL) recordViewTiming:(NSString* _Nonnull)name milliseconds:(double)milliseconds;
+
+/*!
  * Records a JavaScript error as a MobileJSError custom event.
  *
  * This method is intended for use by hybrid frameworks (like React Native) to report JavaScript errors.

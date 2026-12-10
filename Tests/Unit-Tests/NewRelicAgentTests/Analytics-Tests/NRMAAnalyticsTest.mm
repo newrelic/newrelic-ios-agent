@@ -24,6 +24,7 @@
 #import "NRMAMeasurements.h"
 #import "NRMATaskQueue.h"
 #import "NRMANamedValueMeasurement.h"
+#import <NewRelic/NewRelic-Swift.h>
 #import "NewRelicAgentInternal.h"
 #import "NRMAAgentConfiguration.h"
 #import "NRMAConnectInformation.h"
@@ -44,6 +45,7 @@
 
 @interface NRMAAnalytics ()
 - (NSString*) sessionAttributeJSONString;
+- (BOOL) addViewEventOfType:(NSString*)eventType withAttributes:(NSDictionary*)attributes;
 @end
 @implementation NRMAAnalyticsTest
 
@@ -1024,6 +1026,81 @@
     [NRMAHarvestController removeHarvestListener:agent.analyticsController];
 }
 
+// MARK: - Referrer attributes on the legacy (default) event system
+
+// MobileRequest, HTTP and network MobileRequestError each carry the current view, recorded via
+// `record` with a manual view current. setUp leaves NewEventSystem off.
+- (void) assertLegacyEventCarriesReferrer:(BOOL (^)(NRMAAnalytics*, NRMANetworkRequestData*))record
+                                    named:(NSString*)label {
+    [NRMAFlags enableFeatures:NRFeatureFlag_AutomaticMobileViews | NRFeatureFlag_ManualMobileViews |
+                              NRFeatureFlag_NetworkRequestEvents | NRFeatureFlag_RequestErrorEvents];
+    [NRMAMobileViews setCurrentView:@"LegacyScreen" viewClass:nil uiFramework:nil attributes:nil];
+    NSString* expectedInstanceId = [NRMAMobileViews mergeReferrerAttributesInto:nil][@"currentViewInstanceId"];
+    XCTAssertNotNil(expectedInstanceId);
+
+    NRMAAnalytics* analytics = [[NRMAAnalytics alloc] initWithSessionStartTimeMS:0];
+    NRMANetworkRequestData* requestData = [[NRMANetworkRequestData alloc] initWithRequestUrl:[NSURL URLWithString:@"https://api.newrelic.com/api/v1/mobile"]
+                                                                                  httpMethod:@"GET"
+                                                                              connectionType:@"wifi"
+                                                                                 contentType:@"application/json"
+                                                                                   bytesSent:100];
+    XCTAssertTrue(record(analytics, requestData), @"%@", label);
+
+    NSArray* decode = [NSJSONSerialization JSONObjectWithData:[[analytics analyticsJSONString] dataUsingEncoding:NSUTF8StringEncoding]
+                                                      options:0
+                                                        error:nil];
+    XCTAssertEqualObjects(decode[0][@"currentView"], @"LegacyScreen", @"%@", label);
+    XCTAssertEqualObjects(decode[0][@"currentViewInstanceId"], expectedInstanceId, @"%@", label);
+
+    [NRMAFlags disableFeatures:NRFeatureFlag_AutomaticMobileViews | NRFeatureFlag_ManualMobileViews];
+}
+
+- (void) testLegacyRequestEventIncludesReferrerAttributes {
+    [self assertLegacyEventCarriesReferrer:^BOOL(NRMAAnalytics* analytics, NRMANetworkRequestData* request) {
+        NRMANetworkResponseData* response = [[NRMANetworkResponseData alloc] initWithSuccessfulResponse:200
+                                                                                          bytesReceived:200
+                                                                                           responseTime:0.1];
+        return [analytics addNetworkRequestEvent:request withResponse:response withPayload:nullptr];
+    } named:@"MobileRequest"];
+}
+
+- (void) testLegacyHTTPErrorEventIncludesReferrerAttributes {
+    [self assertLegacyEventCarriesReferrer:^BOOL(NRMAAnalytics* analytics, NRMANetworkRequestData* request) {
+        NRMANetworkResponseData* response = [[NRMANetworkResponseData alloc] initWithHttpError:500
+                                                                                 bytesReceived:100
+                                                                                  responseTime:0.1
+                                                                           networkErrorMessage:@"server error"
+                                                                           encodedResponseBody:nil
+                                                                                 appDataHeader:nil];
+        return [analytics addHTTPErrorEvent:request withResponse:response withPayload:nullptr];
+    } named:@"HTTP MobileRequestError"];
+}
+
+- (void) testLegacyNetworkErrorEventIncludesReferrerAttributes {
+    [self assertLegacyEventCarriesReferrer:^BOOL(NRMAAnalytics* analytics, NRMANetworkRequestData* request) {
+        NRMANetworkResponseData* response = [[NRMANetworkResponseData alloc] initWithNetworkError:-1001
+                                                                                    bytesReceived:0
+                                                                                     responseTime:0.1
+                                                                              networkErrorMessage:@"timed out"];
+        return [analytics addNetworkErrorEvent:request withResponse:response withPayload:nullptr];
+    } named:@"network MobileRequestError"];
+}
+
+// Breadcrumb and handled-exception attributes may have non-string keys; bridging them into Swift must
+// not trap, with Mobile Views off or on.
+- (void) testReferrerMergeAcceptsNonStringKeys {
+    NSDictionary* attributes = @{@1: @"numberKey", @"name": @"value"};
+    XCTAssertEqualObjects([NRMAMobileViews mergeReferrerAttributesInto:attributes], attributes);
+
+    [NRMAFlags enableFeatures:NRFeatureFlag_AutomaticMobileViews | NRFeatureFlag_ManualMobileViews];
+    [NRMAMobileViews setCurrentView:@"KeyScreen" viewClass:nil uiFramework:nil attributes:attributes];
+    NSDictionary* merged = [NRMAMobileViews mergeReferrerAttributesInto:attributes];
+    XCTAssertEqualObjects(merged[@1], @"numberKey");
+    XCTAssertEqualObjects(merged[@"name"], @"value");
+    XCTAssertEqualObjects(merged[@"currentView"], @"KeyScreen");
+    [NRMAFlags disableFeatures:NRFeatureFlag_AutomaticMobileViews | NRFeatureFlag_ManualMobileViews];
+}
+
 @end
 
 
@@ -1189,6 +1266,84 @@
     XCTAssertNil(decode[0][@"networkErrorCode"]);
 
 
+}
+
+// Enables both MobileViews flags and makes `name` current. The view context is internal Swift, so
+// the manual API is the only way in from Objective-C; it generates the instance id, which is returned.
+- (NSString*) enterManualViewNamed:(NSString*)name {
+    [NRMAFlags enableFeatures:NRFeatureFlag_AutomaticMobileViews];
+    [NRMAFlags enableFeatures:NRFeatureFlag_ManualMobileViews];
+    [NRMAMobileViews setCurrentView:name viewClass:nil uiFramework:nil attributes:nil];
+    NSString* instanceId = [NRMAMobileViews mergeReferrerAttributesInto:nil][@"currentViewInstanceId"];
+    XCTAssertNotNil(instanceId);
+    return instanceId;
+}
+
+- (void) testRequestEventIncludesReferrerAttributesWhenMobileViewsEnabled {
+    [NRMAFlags enableFeatures:NRFeatureFlag_NetworkRequestEvents];
+    NSString* expectedInstanceId = [self enterManualViewNamed:@"CheckoutScreen"];
+
+    NRTimer* timer = [NRTimer new];
+    NRMAAnalytics* analytics = [[NRMAAnalytics alloc] initWithSessionStartTimeMS:0];
+    NSURL* url = [NSURL URLWithString:@"https://api.newrelic.com/api/v1/mobile"];
+    [timer stopTimer];
+
+    NRMANetworkRequestData* requestData = [[NRMANetworkRequestData alloc] initWithRequestUrl:url
+                                                                                  httpMethod:@"GET"
+                                                                              connectionType:@"wifi"
+                                                                                 contentType:@"application/json"
+                                                                                   bytesSent:100];
+
+    NRMANetworkResponseData* responseData = [[NRMANetworkResponseData alloc] initWithSuccessfulResponse:200
+                                                                                          bytesReceived:200
+                                                                                           responseTime:[timer timeElapsedInSeconds]];
+
+    XCTAssertTrue([analytics addNetworkRequestEvent:requestData withResponse:responseData withNRMAPayload:nullptr]);
+
+    NSString* json = [analytics analyticsJSONString];
+    NSArray* decode = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding]
+                                                      options:0
+                                                        error:nil];
+
+    XCTAssertEqualObjects(decode[0][@"currentView"], @"CheckoutScreen");
+    XCTAssertEqualObjects(decode[0][@"currentViewInstanceId"], expectedInstanceId);
+
+    [NRMAFlags disableFeatures:NRFeatureFlag_NetworkRequestEvents];
+    [NRMAFlags disableFeatures:NRFeatureFlag_AutomaticMobileViews];
+    [NRMAFlags disableFeatures:NRFeatureFlag_ManualMobileViews];
+}
+
+- (void) testRequestErrorEventIncludesReferrerAttributesWhenMobileViewsEnabled {
+    NSString* expectedInstanceId = [self enterManualViewNamed:@"CartScreen"];
+
+    NRTimer* timer = [NRTimer new];
+    NRMAAnalytics* analytics = [[NRMAAnalytics alloc] initWithSessionStartTimeMS:0];
+    NSURL* url = [NSURL URLWithString:@"https://api.newrelic.com/api/v1/mobile"];
+    [timer stopTimer];
+
+    NRMANetworkRequestData* requestData = [[NRMANetworkRequestData alloc] initWithRequestUrl:url
+                                                                                  httpMethod:@"GET"
+                                                                              connectionType:@"wifi"
+                                                                                 contentType:@"application/json"
+                                                                                   bytesSent:200];
+
+    NRMANetworkResponseData* responseData = [[NRMANetworkResponseData alloc] initWithNetworkError:-1001
+                                                                                    bytesReceived:100
+                                                                                     responseTime:[timer timeElapsedInSeconds]
+                                                                              networkErrorMessage:@"network failure"];
+
+    XCTAssertTrue([analytics addNetworkErrorEvent:requestData withResponse:responseData withNRMAPayload:nullptr]);
+
+    NSString* json = [analytics analyticsJSONString];
+    NSArray* decode = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding]
+                                                      options:0
+                                                        error:nil];
+
+    XCTAssertEqualObjects(decode[0][@"currentView"], @"CartScreen");
+    XCTAssertEqualObjects(decode[0][@"currentViewInstanceId"], expectedInstanceId);
+
+    [NRMAFlags disableFeatures:NRFeatureFlag_AutomaticMobileViews];
+    [NRMAFlags disableFeatures:NRFeatureFlag_ManualMobileViews];
 }
 
 - (void) testSetLastInteraction {
@@ -1915,6 +2070,65 @@
 
 }
 
+#pragma mark - Built-in view events
+
+// MobileView is in AnalyticsController's _reserved_eventTypes, so -recordCustomEvent: dropped every
+// view event under the legacy system (the default: NewEventSystem is off) yet accepted it under the
+// new one. Each test runs under both; disabled is the case that used to fail.
+
+- (void) assertViewEventLandsUnderBothEventSystems:(NSString*)description
+                                             block:(BOOL(^)(NRMAAnalytics*))record
+                                     expectedSubstrings:(NSArray<NSString*>*)expected {
+    for (NSNumber* useNewSystem in @[@NO, @YES]) {
+        if (useNewSystem.boolValue) {
+            [NRMAFlags enableFeatures:NRFeatureFlag_NewEventSystem];
+        } else {
+            [NRMAFlags disableFeatures:NRFeatureFlag_NewEventSystem];
+        }
+
+        NRMAAnalytics* analytics = [[NRMAAnalytics alloc] initWithSessionStartTimeMS:0];
+        XCTAssertTrue(record(analytics),
+                      @"%@ must be recorded with NewEventSystem %@",
+                      description, useNewSystem.boolValue ? @"enabled" : @"disabled");
+
+        NSString* json = [analytics analyticsJSONString];
+        for (NSString* substring in expected) {
+            XCTAssertTrue([json containsString:substring],
+                          @"%@ payload missing \"%@\" with NewEventSystem %@ -- got: %@",
+                          description, substring,
+                          useNewSystem.boolValue ? @"enabled" : @"disabled", json);
+        }
+    }
+    // Ends disabled; -tearDown re-enables it.
+    [NRMAFlags disableFeatures:NRFeatureFlag_NewEventSystem];
+}
+
+- (void) testMobileViewEventIsRecordedUnderBothEventSystems {
+    [self assertViewEventLandsUnderBothEventSystems:@"MobileView"
+                                              block:^BOOL(NRMAAnalytics* analytics) {
+        return [analytics addMobileViewEventWithAttributes:@{@"viewName": @"CheckoutView",
+                                                             @"viewInstanceId": @"instance-1",
+                                                             @"appeared": @YES,
+                                                             @"uiFramework": @"UIKit"}];
+    }
+                                 expectedSubstrings:@[@"MobileView", @"CheckoutView", @"instance-1"]];
+}
+
+- (void) testViewTimingEventIsRecordedUnderBothEventSystems {
+    [self assertViewEventLandsUnderBothEventSystems:@"MobileViewTiming"
+                                              block:^BOOL(NRMAAnalytics* analytics) {
+        return [analytics addViewTimingEventWithAttributes:@{@"timingName": @"timeToInitialDisplay",
+                                                             @"durationMs": @(250.5),
+                                                             @"viewName": @"CheckoutView"}];
+    }
+                                 expectedSubstrings:@[@"MobileViewTiming", @"timeToInitialDisplay"]];
+}
+
+- (void) testViewEventWithNoEventTypeIsRejected {
+    NRMAAnalytics* analytics = [[NRMAAnalytics alloc] initWithSessionStartTimeMS:0];
+    XCTAssertFalse([analytics addViewEventOfType:@"" withAttributes:@{@"viewName": @"X"}]);
+}
+
 #pragma mark - Reserved event types
 
 - (void) testReservedEventTypesAreRejectedUnderBothEventSystems {
@@ -1941,7 +2155,8 @@
     // A name in only one list succeeds under one event system and fails under the other.
     XCTAssertEqualObjects([NRMAAnalytics reservedEventTypes],
                           (@[@"Mobile", @"MobileCrash", @"MobileRequest", @"MobileRequestError",
-                             @"MobileSession", @"MobileBreadcrumb"]));
+                             @"MobileSession", @"MobileBreadcrumb", @"MobileView",
+                             @"MobileViewTiming"]));
 }
 
 @end

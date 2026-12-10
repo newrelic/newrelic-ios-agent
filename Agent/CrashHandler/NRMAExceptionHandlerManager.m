@@ -27,6 +27,7 @@
 #import "NRMAMetric.h"
 #import "NRMACrashReporterRecorder.h"
 #import "Constants.h"
+#import <NewRelic/NewRelic-Swift.h>
 
 @interface NRMAExceptionHandlerManager  ()
 #if !TARGET_OS_WATCH
@@ -139,6 +140,10 @@ static const NSString* NRMAManagerAccessorLock = @"managerLock";
                 [self clearSessionReplayFrames];
             }
         }
+
+        // Even with no crash above, so the previous launch's view state never reaches a later crash.
+        [NRMAMobileViews discardPreviousLaunchState];
+
         self.handler = [[NRMAUncaughtExceptionHandler alloc] initWithCrashReporter:_crashReporter];
 #endif
     }
