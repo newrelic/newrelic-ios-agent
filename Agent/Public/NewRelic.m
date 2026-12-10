@@ -782,8 +782,57 @@
         return false;
     }
 
+    // Referrer attributes, so navigation paths can be rebuilt from breadcrumbs.
+    NSDictionary *breadcrumbAttributes = [NRMAMobileViews mergeReferrerAttributesInto:attributes];
+
     return [[NewRelicAgentInternal sharedInstance].analyticsController addBreadcrumb:name
-                                                                      withAttributes:attributes];
+                                                                      withAttributes:breadcrumbAttributes];
+}
+
++ (void) setCurrentView:(NSString* _Nonnull)name
+              viewClass:(NSString* _Nonnull)viewClass
+            uiFramework:(NSString* _Nonnull)uiFramework
+             attributes:(NSDictionary* _Nullable)attributes
+{
+    // If Agent is shutdown we shouldn't respond.
+    if([NewRelicAgentInternal sharedInstance].isShutdown) {
+        return;
+    }
+
+    [NRMAMobileViews setCurrentView:name
+                          viewClass:viewClass
+                        uiFramework:uiFramework
+                         attributes:attributes];
+}
+
++ (void) beginViewLoad
+{
+    // If Agent is shutdown we shouldn't respond.
+    if([NewRelicAgentInternal sharedInstance].isShutdown) {
+        return;
+    }
+
+    [NRMAMobileViews beginViewLoad];
+}
+
++ (BOOL) markViewTiming:(NSString* __nonnull)name
+{
+    // If Agent is shutdown we shouldn't respond.
+    if([NewRelicAgentInternal sharedInstance].isShutdown) {
+        return NO;
+    }
+
+    return [NRMAMobileViews markViewTiming:name];
+}
+
++ (BOOL) recordViewTiming:(NSString* __nonnull)name milliseconds:(double)milliseconds
+{
+    // If Agent is shutdown we shouldn't respond.
+    if([NewRelicAgentInternal sharedInstance].isShutdown) {
+        return NO;
+    }
+
+    return [NRMAMobileViews recordViewTiming:name milliseconds:milliseconds];
 }
 
 + (BOOL) recordJavascriptError:(NSString* __nonnull)name

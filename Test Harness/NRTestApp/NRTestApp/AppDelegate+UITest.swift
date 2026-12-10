@@ -55,6 +55,24 @@ extension AppDelegate {
         }
     }
 
+    // Headless driver for WebViewTerminationCrashReproViewController.swift.
+    // On the iOS 26.5 simulator:
+    //
+    //   xcrun simctl launch --console <sim> com.newrelic.NRApp.bitcode -RunWebViewDeallocCrashRepro
+    //
+    // Prints "SURVIVED" if the app outlives the killed WebContent process.
+    func runWebViewDeallocCrashReproIfRequested() {
+#if os(iOS)
+        guard ProcessInfo.processInfo.arguments.contains("-RunWebViewDeallocCrashRepro") else { return }
+
+        // Delay so NewRelic.start() has installed the WKWebView instrumentation.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            let repro = WebViewTerminationCrashRepro { NSLog("[NRTestApp] %@", $0) }
+            repro.run { _ in withExtendedLifetime(repro) {} }
+        }
+#endif
+    }
+
     // Headless driver for GitHub issue #884 / NR-614312: the reporter's suggested
     // repro -- "call recordError in a tight loop ... while the device is nearly out
     // of memory, so that the allocations inside HexStore::store and
