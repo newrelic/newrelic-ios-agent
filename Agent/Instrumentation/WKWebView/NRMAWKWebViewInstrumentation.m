@@ -120,8 +120,13 @@ void dealloc(id self, SEL _cmd) {
     #if !TARGET_OS_TV
     @autoreleasepool {
         [NRMA__WKWebView_navigationDelegate(self, @selector(navigationDelegate)) release];
-        NRMA__WKWebView_dealloc(self, _cmd);
     }
+    // Objects WebKit autoreleases while tearing the web view down must live until the
+    // caller's pool drains, so the original dealloc runs outside the pool above. On iOS 26
+    // and earlier, a web view released from an evaluateJavaScript: completion while its
+    // WebContent process is exiting otherwise loses its page client before WebKit resets
+    // the page, which crashes in WebPageProxy::resetStateAfterProcessTermination.
+    NRMA__WKWebView_dealloc(self, _cmd);
     #endif
 }
 #if !TARGET_OS_TV
@@ -140,10 +145,14 @@ static void setNavigationDelegate(id self, SEL _cmd, id delegate) {
 #if !TARGET_OS_TV
     @autoreleasepool {
         id lastDelegate = NRMA__WKWebView_navigationDelegate(self,_cmd);
+        // Given one of our own wrappers, wrap the delegate it stands for. A wrapper whose
+        // realDelegate is itself recurses in respondsToSelector:, which WebKit calls on
+        // assignment, until the stack overflows.
+        id realDelegate = delegate;
         if ([delegate isKindOfClass:[NRMAWKWebViewNavigationDelegate class]]) {
-            ((NRMAWKWebViewNavigationDelegate*)delegate).realDelegate = delegate;
+            realDelegate = ((NRMAWKWebViewNavigationDelegate*)delegate).realDelegate;
         }
-        id value = [[NRMAWKWebViewNavigationDelegate alloc] initWithOriginalDelegate:delegate];
+        id value = [[NRMAWKWebViewNavigationDelegate alloc] initWithOriginalDelegate:realDelegate];
         NRMA__WKWebView_setNavigationDelegate(self, _cmd, value);
         
         if (lastDelegate != nil && lastDelegate != delegate) {

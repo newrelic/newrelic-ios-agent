@@ -146,6 +146,10 @@ typedef NSString NRMetricUnit;
 
 #define kNRMAOfflineSupportabilityFormatString  @"Supportability/Mobile/%@/%@/%@/OfflinePayload/bytes"
 
+// Format string where the 1 argument is Platform.
+#define kNRMACustomCollectorAddressMetricFormatString @"Supportability/Mobile/iOS/%@/API/usingCollectorAddress/Custom"
+#define kNRMACustomCrashCollectorAddressMetricFormatString @"Supportability/Mobile/iOS/%@/API/usingCrashCollectorAddress/Custom"
+
 // KMP Detection (Kotlin Multiplatform)
 #define kNRMAKMMDetectionMetric @"Supportability/Mobile/iOS/HybridPlatform/KMP"
 

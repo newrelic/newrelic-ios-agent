@@ -136,43 +136,58 @@ public class SessionReplayManager: NSObject {
     
     public func start(fromManual: Bool = false, with newMode: SessionReplayRecordingMode) {
         sessionReplayQueue.async { [self] in
+            startOnQueue(fromManual: fromManual, with: newMode)
+        }
+    }
 
-            // A recorder that's still running keeps its mode, such as full after an error or
-            // recordReplay(), when a mid-session reconnect runs the config path again.
+    /// Starts like start(fromManual:with:), but leaves a replay that's already running, and its
+    /// mode, alone: it may have moved from error to full mode since it started. The check runs
+    /// on the queue, so it also covers a start that's queued but hasn't run yet.
+    public func startIfNotRunning(with newMode: SessionReplayRecordingMode) {
+        sessionReplayQueue.async { [self] in
             guard !isRunning() else {
-                NRLOG_AGENT_DEBUG("Session replay harvest timer attempting to start while already running.")
+                NRLOG_AGENT_DEBUG("Session replay already running; keeping its recording mode.")
                 return
             }
-
-            // SESSION REPLAY ERRORED SESSION SAMPLING HANDLING
-
-            // Applied in this block rather than a second async one, so work queued after start
-            // (like publishing the configuration) sees the new mode.
-            self.applyRecordingMode(newMode)
-
-            // END SESSION REPLAY ERRORED SESSION SAMPLING HANDLING
-
-            // With an external capture source the timer still runs, for the uploads, but nothing is captured natively.
-            if !externalCaptureSource {
-                sessionReplay.start()
-            }
-
-            // A session can end without endSession, after a reconnect has stopped capture. Its buffered
-            // external events stay on disk for the next launch's recovery, under their own URL file.
-            if let bufferedSessionId = externalBuffer.sessionId, bufferedSessionId != currentSessionId() {
-                externalBuffer.reset()
-            }
-            self.harvestseconds = 0
-            
-            self.isManuallyRecording = fromManual
-            
-            NRLOG_AGENT_DEBUG("Session replay harvest timer starting with a period of \(harvestPeriod) s")
-            let timer = DispatchSource.makeTimerSource(flags: [], queue: sessionReplayQueue)
-            timer.schedule(deadline: .now() + 1.0, repeating: 1.0)
-            timer.setEventHandler { [weak self] in self?.sessionReplayTick() }
-            timer.resume()
-            self.sessionReplayTimer = timer
+            startOnQueue(fromManual: false, with: newMode)
         }
+    }
+
+    // Must run on sessionReplayQueue.
+    private func startOnQueue(fromManual: Bool, with newMode: SessionReplayRecordingMode) {
+        // SESSION REPLAY ERRORED SESSION SAMPLING HANDLING
+
+        // Applied in this block rather than a second async one, so work queued after start
+        // (like publishing the configuration) sees the new mode.
+        self.applyRecordingMode(newMode)
+
+        // END SESSION REPLAY ERRORED SESSION SAMPLING HANDLING
+
+        guard !isRunning() else {
+            NRLOG_AGENT_DEBUG("Session replay harvest timer attempting to start while already running.")
+            return
+        }
+
+        // With an external capture source the timer still runs, for the uploads, but nothing is captured natively.
+        if !externalCaptureSource {
+            sessionReplay.start()
+        }
+
+        // A session can end without endSession, after a reconnect has stopped capture. Its buffered
+        // external events stay on disk for the next launch's recovery, under their own URL file.
+        if let bufferedSessionId = externalBuffer.sessionId, bufferedSessionId != currentSessionId() {
+            externalBuffer.reset()
+        }
+        self.harvestseconds = 0
+
+        self.isManuallyRecording = fromManual
+
+        NRLOG_AGENT_DEBUG("Session replay harvest timer starting with a period of \(harvestPeriod) s")
+        let timer = DispatchSource.makeTimerSource(flags: [], queue: sessionReplayQueue)
+        timer.schedule(deadline: .now() + 1.0, repeating: 1.0)
+        timer.setEventHandler { [weak self] in self?.sessionReplayTick() }
+        timer.resume()
+        self.sessionReplayTimer = timer
     }
     
     public func stop() {
@@ -493,6 +508,10 @@ public class SessionReplayManager: NSObject {
             NRLOG_AGENT_DEBUG("Failed to encode session replay events to JSON: \(error)")
             return nil
         }
+        
+//        if let jsonString = String(data: jsonData, encoding: .utf8) {
+//            print(jsonString)
+//        }
 
         let uncompressedDataSize = jsonData.count
 

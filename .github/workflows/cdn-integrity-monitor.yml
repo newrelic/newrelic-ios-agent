@@ -1,0 +1,94 @@
+# Checks the iOS agent zips served from download.newrelic.com and its S3 origin against their
+# published SHA-256 hashes. What is checked, the events, and the alert setup: .github/integrity/README.md
+#
+# The monitor job reads only public endpoints and gets no secrets. Only the notify job can read the
+# New Relic ingest key, through the integrity-monitor environment.
+
+name: CDN Integrity Monitor
+
+on:
+  schedule:
+    # GitHub often starts scheduled runs late. Starting at minutes 7 and 37, a run up to
+    # 23 minutes late still checks its own rotation slot.
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      check_all:
+        description: Check every file, not just the newest releases and this half hour's rotation slot
+        type: boolean
+        default: false
+      simulate_mismatch:
+        description: Fail the check for the newest file and send the failure event, to test the alert
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cdn-integrity-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    name: Verify served zips against published hashes
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      failure_count: ${{ steps.check.outputs.failure_count }}
+      error_count: ${{ steps.check.outputs.error_count }}
+      failing_files: ${{ steps.check.outputs.failing_files }}
+      failure_summary: ${{ steps.check.outputs.failure_summary }}
+      error_summary: ${{ steps.check.outputs.error_summary }}
+      simulated: ${{ steps.check.outputs.simulated }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the CDN and the S3 origin
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CHECK_ALL: ${{ inputs.check_all }}
+          SIMULATE_MISMATCH: ${{ inputs.simulate_mismatch }}
+        run: |
+          args=()
+          if [ "$CHECK_ALL" = "true" ]; then args+=(--all); fi
+          if [ "$SIMULATE_MISMATCH" = "true" ]; then args+=(--simulate-mismatch); fi
+          python3 .github/scripts/artifact_integrity_monitor.py check "${args[@]}"
+
+  notify:
+    name: Report to New Relic
+    needs: monitor
+    # Manual runs send events only with simulate_mismatch, so the heartbeat reflects the schedule alone.
+    if: always() && (github.event_name == 'schedule' || inputs.simulate_mismatch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: integrity-monitor
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # File names and summaries come from release tags, so they reach the script through
+      # environment variables, never through ${{ }} in the shell.
+      - name: Build the events
+        env:
+          MONITOR_RESULT: ${{ needs.monitor.result }}
+          MONITOR_OUTPUTS: ${{ toJSON(needs.monitor.outputs) }}
+        run: |
+          python3 .github/scripts/artifact_integrity_monitor.py events \
+            --monitor-result "$MONITOR_RESULT" --outputs-json "$MONITOR_OUTPUTS" > events.json
+          cat events.json
+
+      - name: Send the events
+        env:
+          NR_ACCOUNT_ID: ${{ secrets.NR_ACCOUNT_ID }}
+          NR_INGEST_LICENSE_KEY: ${{ secrets.NR_INGEST_LICENSE_KEY }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 30 --retry 3 --retry-all-errors \
+            -X POST "https://staging-insights-collector.newrelic.com/v1/accounts/${NR_ACCOUNT_ID}/events" \
+            -H "Content-Type: application/json" \
+            -H "Api-Key: ${NR_INGEST_LICENSE_KEY}" \
+            --data @events.json

@@ -1,0 +1,45 @@
+name: prepareRelease
+
+# Opens the auto-production-release-X.Y.Z PR with the production Package.swift and
+# NewRelicAgent.podspec, both carrying the build-derived sha256 of the zip. Merging it makes
+# tagRelease.yml promote the zip to ios_agent/ and tag X.Y.Z; productionDeploy.yml is then run from
+# that tag. The X.Y.Z zip must already be in ios-v5/ with its build provenance attestation (main.yml
+# uploads and attests it).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release (ex 7.4.0)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  prepareRelease:
+    name: prepareRelease
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      pull-requests: write
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Write production Package.swift and podspec
+        run: bash scripts/prepare_release.sh "$VERSION"
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@15733dbdfeedb4f7fdb73d13c6f5ac83b710fab8 # v8.1.2
+        with:
+          title: "[${{ inputs.version }}] Production Release"
+          commit-message: "[${{ inputs.version }}] Production Release"
+          branch: "auto-production-release-${{ inputs.version }}"
+          base: main
+          add-paths: |
+            Package.swift
+            NewRelicAgent.podspec
