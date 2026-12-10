@@ -49,6 +49,9 @@ static NSMutableArray *deferredMetrics;
 
 + (void) enqueueKMMDetectionMetric;
 
++ (void) enqueueCustomCollectorAddressMetric;
++ (void) enqueueCustomCrashCollectorAddressMetric;
+
 // Events (queue lifecycle) supportability metrics -- Android parity (NR-478730)
 + (void) enqueueEventAddedMetric;
 + (void) enqueueEventOverflowMetric;
