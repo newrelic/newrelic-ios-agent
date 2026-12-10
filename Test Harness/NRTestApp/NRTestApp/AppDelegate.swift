@@ -115,6 +115,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
         runCoreDataCrashReproIfRequested()
         runHexOOMReproIfRequested()
+        runMobileViewBackgroundScenarioIfRequested()
 
         return true
     }

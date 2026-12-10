@@ -8,6 +8,7 @@
 import Foundation
 import CoreData
 import NewRelic
+import UIKit
 
 extension AppDelegate {
     func clearConnectUserDefaults() {
@@ -118,4 +119,84 @@ extension AppDelegate {
             for p in ballast { free(p) }
         }
     }
+
+    // NR-638111 headless driver (scripts/mobileview_background_crash_experiment.sh): the currentView /
+    // previousView on background events and background crashes. No Pepper: its signal handler replaces
+    // PLCrashReporter's, so the crash would never reach New Relic.
+    //
+    //   xcrun simctl launch <sim> com.newrelic.NRApp.bitcode -MobileViewBackgroundScenario pageSheet
+    //
+    //   pageSheet: push a screen, present a .pageSheet over it (two screens open; iOS only).
+    //   manual:    setCurrentView("Cart"), then "Checkout".
+    //
+    // On entering background, GETs https://api.nasa.gov/planetary/bg-probe, which fails and is recorded
+    // as MobileRequestError. Logs "MVBG ready" once the scenario is on screen.
+    func runMobileViewBackgroundScenarioIfRequested() {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-MobileViewBackgroundScenario"), i + 1 < args.count else { return }
+        let scenario = args[i + 1]
+
+        // Background events need BackgroundReporting, or the agent shuts down on background. The script
+        // passes -MobileViewBackgroundReporting, but nothing reads it: enable the flag in AppDelegate.
+
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification,
+                                               object: nil, queue: .main) { _ in
+            var task = UIBackgroundTaskIdentifier.invalid
+            task = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(task) }
+            // After the agent's didEnterBackground handler closes the open visits.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                URLSession.shared.dataTask(with: URL(string: "https://api.nasa.gov/planetary/bg-probe")!) { _, _, _ in
+                    NSLog("[NRTestApp] MVBG background request done")
+                    UIApplication.shared.endBackgroundTask(task)
+                }.resume()
+            }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            let nav = UIApplication.shared.connectedScenes
+                .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+                .compactMap { $0 as? UINavigationController ?? $0.navigationController }
+                .first
+            switch scenario {
+#if os(iOS)
+            case "pageSheet":
+                guard let nav else { NSLog("[NRTestApp] MVBG no navigation controller"); return }
+                let presenter = MobileViewBackgroundPresenterViewController()
+                nav.pushViewController(presenter, animated: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    let sheet = MobileViewBackgroundSheetViewController()
+                    sheet.modalPresentationStyle = .pageSheet
+                    presenter.present(sheet, animated: false)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { NSLog("[NRTestApp] MVBG ready") }
+                }
+#endif
+            case "manual":
+                NewRelic.setCurrentView("Cart", viewClass: "Cart", uiFramework: "Manual", attributes: nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    NewRelic.setCurrentView("Checkout", viewClass: "Checkout", uiFramework: "Manual", attributes: nil)
+                    NSLog("[NRTestApp] MVBG ready")
+                }
+            default:
+                NSLog("[NRTestApp] MVBG unknown scenario \(scenario)")
+            }
+        }
+    }
 }
+
+#if os(iOS)
+// The pageSheet scenario's screens. Not private, so the agent names each visit after its class.
+class MobileViewBackgroundPresenterViewController: UIViewController {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "MVBG Presenter"
+        view.backgroundColor = .systemBackground
+    }
+}
+
+class MobileViewBackgroundSheetViewController: UIViewController {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .secondarySystemBackground
+    }
+}
+#endif
