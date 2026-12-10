@@ -37,11 +37,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                                  // MobileViews: automatic UIKit/SwiftUI tracking + the manual
                                  // setCurrentView API (both disabled by default in the agent).
                                  NRMAFeatureFlags.NRFeatureFlag_AutomaticMobileViews,
-                                 NRMAFeatureFlags.NRFeatureFlag_ManualMobileViews,
-                                 // Automatic SwiftUI screens, with no .NRMobileView(...) in the
-                                 // app. Exercised by AutoInstrumentedDemoView, whose screens use
-                                 // no New Relic API at all.
-                                 NRMAFeatureFlags.NRFeatureFlag_AutomaticSwiftUIViews])
+                                 NRMAFeatureFlags.NRFeatureFlag_ManualMobileViews])
         
         // NR-638111 experiment: background reporting has to be on before start to take effect.
         if ProcessInfo.processInfo.arguments.contains("-MobileViewBackgroundReporting") {

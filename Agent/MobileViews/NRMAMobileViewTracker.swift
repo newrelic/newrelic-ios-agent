@@ -175,6 +175,10 @@ internal final class NRMAMobileViewTracker {
         /// Cached so the event names the screen as it appeared, and the resolver's mirror walk runs
         /// once per screen rather than per appearance.
         var swiftUIScreen: SwiftUIScreenIdentity?
+        /// The resolver found no screen for this host once it had a parent or presenter, after which
+        /// its answer cannot change; cached so viewDidAppear:, viewDidDisappear: and every top-level
+        /// walk through this host skip the mirror walk.
+        var notASwiftUIScreen = false
         /// Decided at viewDidAppear: and kept for the visit, across a background flush and re-open, so
         /// the event and the context bookkeeping agree.
         var isTopLevel: Bool?
@@ -266,24 +270,24 @@ internal final class NRMAMobileViewTracker {
 
     // MARK: - Automatic SwiftUI screens
 
-    /// A SwiftUI hosting controller, with automatic SwiftUI collection on. The looser gate, for
-    /// viewDidLoad: the host has no parent yet, so whether it is a screen is unknowable, and a load
-    /// timestamp on one that is not is harmless.
-    private static func isAutomaticSwiftUIHost(_ controller: UIViewController) -> Bool {
-        NRMAFlags.shouldEnableAutomaticSwiftUIViews() && SwiftUIScreenResolver.isSwiftUIHost(controller)
-    }
-
     /// The resolved screen for a SwiftUI host, or nil when it is not one: a decorative sub-host (such
     /// as a navigation title's), content unrecoverable from inside AnyView, or a view carrying
     /// .NRMobileView(...), which reports itself.
     private static func swiftUIScreen(for controller: UIViewController) -> SwiftUIScreenIdentity? {
-        guard isAutomaticSwiftUIHost(controller) else { return nil }
+        guard SwiftUIScreenResolver.isSwiftUIHost(controller) else { return nil }
 
-        if let cached = visitState(of: controller)?.swiftUIScreen { return cached }
+        if let state = visitState(of: controller) {
+            if let cached = state.swiftUIScreen { return cached }
+            if state.notASwiftUIScreen { return nil }
+        }
 
         let resolved = SwiftUIScreenResolver.automaticScreen(for: controller)
         if let resolved = resolved {
             ensureVisitState(of: controller).swiftUIScreen = resolved
+        } else if controller.parent != nil || controller.presentingViewController != nil {
+            // Unplaced (at viewDidLoad, or once popped) it is not navigation-participating yet, so
+            // a miss then is not final.
+            ensureVisitState(of: controller).notASwiftUIScreen = true
         }
         return resolved
     }
@@ -347,8 +351,8 @@ internal final class NRMAMobileViewTracker {
     private static func viewDidLoad(_ controller: UIViewController) {
         // SwiftUI hosts skip the exclusions (their class-derived name is a generic modifier stack):
         // their construction start is what makes loadTimeMs measurable, and whether one is a screen is
-        // decided at appear, once it has a parent.
-        if !isAutomaticSwiftUIHost(controller) {
+        // decided at appear, once it has a parent. A timestamp on a host that is not one is harmless.
+        if !SwiftUIScreenResolver.isSwiftUIHost(controller) {
             if shouldSkipClass(objcClass(of: controller)) { return }
             if shouldSkipViewName(viewName(for: controller)) { return }
         }
@@ -409,11 +413,12 @@ internal final class NRMAMobileViewTracker {
                                           instanceId: uuid,
                                           appearTime: appearTime,
                                           loadStartTime: loadTimestamp,
-                                          platform: uiFramework(for: swiftUIScreen).rawValue)
-
-        let referrer = NRMAViewContext.shared.previousViewAttributes()
-        state.referrer = referrer.isEmpty ? nil : referrer
-        noteOpenVisit(controller, swiftUIScreen: swiftUIScreen)
+                                          platform: uiFramework(for: swiftUIScreen).rawValue,
+                                          openVisitEvent: {
+            let referrer = NRMAViewContext.shared.previousViewAttributes()
+            state.referrer = referrer.isEmpty ? nil : referrer
+            return openVisitEvent(controller, swiftUIScreen: swiftUIScreen)
+        })
 
         // The out-of-the-box baseline, so MobileViewTiming populates with no customer code. Derived
         // from the origins the transition recorded, so it shares them with customer marks such as
@@ -446,19 +451,18 @@ internal final class NRMAMobileViewTracker {
             custom: customAttributes(for: controller))
     }
 
-    /// Hands the context the just-opened visit's event, so a crash before it ends still reports it.
-    /// Web content is as seen so far, which for most screens is all: a web view added later is missed.
-    private static func noteOpenVisit(_ controller: UIViewController, swiftUIScreen: SwiftUIScreenIdentity?) {
-        guard var record = openVisitRecord(controller, swiftUIScreen: swiftUIScreen),
-              let appearTimestamp = visitState(of: controller)?.appearTimestamp else { return }
+    /// The just-opened visit's event, for the context to persist so a crash before it ends still
+    /// reports it. Web content is as seen so far, which for most screens is all: a web view added later
+    /// is missed. Nil for an unnamed visit, which emits nothing.
+    private static func openVisitEvent(_ controller: UIViewController,
+                                       swiftUIScreen: SwiftUIScreenIdentity?) -> [String: Any]? {
+        guard var record = openVisitRecord(controller, swiftUIScreen: swiftUIScreen) else { return nil }
         let web = NRMAWebViewPresence.presenceSoFar(for: controller)
         record.composition = NRViewComposition(containsWebView: web.containsWebView,
                                                isFullScreenWebView: web.isFullScreenWebView,
                                                isTopLevelView: visitIsTopLevel(controller))
-        // An unnamed visit emits nothing, so a crash has nothing to report.
-        guard !record.viewName.isEmpty else { return }
-        NRMAViewContext.shared.noteOpenVisit(record.instanceId, appearTime: appearTimestamp,
-                                             eventAttributes: record.attributes())
+        guard !record.viewName.isEmpty else { return nil }
+        return record.attributes()
     }
 
     /// Ends `controller`'s visit at `endTime`: emits its one event and drops it from the context's
@@ -523,8 +527,8 @@ internal final class NRMAMobileViewTracker {
                                           instanceId: uuid,
                                           appearTime: startTime,
                                           loadStartTime: nil,
-                                          platform: uiFramework(for: swiftUIScreen).rawValue)
-        noteOpenVisit(controller, swiftUIScreen: swiftUIScreen)
+                                          platform: uiFramework(for: swiftUIScreen).rawValue,
+                                          openVisitEvent: { openVisitEvent(controller, swiftUIScreen: swiftUIScreen) })
     }
 
     /// `.leaving` if it or any ancestor is being popped or dismissed, else `.covered`. The context
