@@ -80,6 +80,36 @@ final class NRMAViewContextPersistenceTests: XCTestCase {
         XCTAssertEqual(persisted?["currentView"], "Cart")
     }
 
+    func testTransitionPersistsItsOpenVisitEventBuiltAfterTheReferrerMoved() {
+        context.transition(toView: "List", instanceId: "ID-LIST", appearTime: NRMAViewContext.monotonicNow())
+
+        var referrerSeen: String?
+        context.transition(toView: "Detail", instanceId: "ID-DETAIL", appearTime: NRMAViewContext.monotonicNow(),
+                           openVisitEvent: {
+            referrerSeen = self.context.previousViewAttributes()[NRViewAttribute.previousView] as? String
+            return [NRViewAttribute.viewName: "Detail", NRViewAttribute.viewInstanceId: "ID-DETAIL"]
+        })
+
+        XCTAssertEqual(referrerSeen, "List")
+        let crashed = NRMAViewContext.crashedVisitEvents(endingAt: Date().timeIntervalSince1970 * 1000,
+                                                         sessionStartMs: 0, excludingEventsIn: nil)
+        XCTAssertEqual(crashed.compactMap { $0[NRViewAttribute.viewInstanceId] as? String }, ["ID-DETAIL"])
+    }
+
+    // Writes from several threads land in the order their snapshots were taken, so the file ends on
+    // the state memory ends on.
+    func testConcurrentManualViewsLeaveTheFileMatchingMemory() {
+        DispatchQueue.concurrentPerform(iterations: 200) { i in
+            context.setCurrentManualView("Screen\(i)", viewClass: nil, uiFramework: nil, attributes: nil)
+        }
+
+        let inMemory = context.referrerAttributes()
+        let persisted = NRMAViewContext.persistedReferrerAttributes()
+        XCTAssertEqual(persisted?["currentView"], inMemory["currentView"] as? String)
+        XCTAssertEqual(persisted?["currentViewInstanceId"], inMemory["currentViewInstanceId"] as? String)
+        XCTAssertEqual(persisted?["previousView"], inMemory["previousView"] as? String)
+    }
+
     // MARK: - previous launch's state (crash processing races this launch's first view)
 
     private func writePreviousLaunchFile(currentView: String, openVisitId: String) throws {
@@ -115,6 +145,15 @@ final class NRMAViewContextPersistenceTests: XCTestCase {
 
         XCTAssertNil(NRMAViewContext.previousLaunchReferrerAttributes())
         XCTAssertEqual(NRMAViewContext.persistedReferrerAttributes()?["currentView"], "NewScreen")
+    }
+
+    func testPreviousLaunchReferrerIsNilWithMobileViewsOff() throws {
+        try writePreviousLaunchFile(currentView: "OldScreen", openVisitId: "ID-OLD")
+        NewRelic.disableFeatures(NRMAFeatureFlags.NRFeatureFlag_AutomaticMobileViews)
+
+        XCTAssertNil(NRMAViewContext.previousLaunchReferrerAttributes())
+        XCTAssertTrue(NRMAViewContext.crashedVisitEvents(endingAt: 5_000, sessionStartMs: 0, excludingEventsIn: nil,
+                                                         fromPreviousLaunch: true).isEmpty)
     }
 
     func testDiscardWithNoViewThisLaunchDeletesPreviousLaunchFile() throws {

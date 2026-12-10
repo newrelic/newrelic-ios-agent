@@ -194,12 +194,6 @@ static NSString* __deviceIdentifierReplacement = NULL;
     return ([NRMAFlags featureFlags] & NRFeatureFlag_ManualMobileViews) != 0;
 }
 
-+ (BOOL) shouldEnableAutomaticSwiftUIViews {
-    // Adds a producer to automatic collection, so also requires AutomaticMobileViews.
-    return ([NRMAFlags featureFlags] & NRFeatureFlag_AutomaticSwiftUIViews) != 0
-        && [NRMAFlags shouldEnableAutomaticMobileViews];
-}
-
 + (NSArray<NSString*>*) namesForFlags:(NRMAFeatureFlags)flags {
     NSMutableArray *retArray = [NSMutableArray array];
     if ((flags & NRFeatureFlag_InteractionTracing) == NRFeatureFlag_InteractionTracing) {
@@ -270,9 +264,6 @@ static NSString* __deviceIdentifierReplacement = NULL;
     }
     if ((flags & NRFeatureFlag_ManualMobileViews) == NRFeatureFlag_ManualMobileViews) {
         [retArray addObject:@"ManualViews"];
-    }
-    if ((flags & NRFeatureFlag_AutomaticSwiftUIViews) == NRFeatureFlag_AutomaticSwiftUIViews) {
-        [retArray addObject:@"AutomaticSwiftUIViews"];
     }
 
     return retArray;

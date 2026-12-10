@@ -194,16 +194,28 @@ final class MobileViewCompositionTests: XCTestCase {
         XCTAssertTrue(NRMAMobileViewTracker.isTopLevelController(destination))
     }
 
-    // A representable's controller inside an unreported host: the host is transparent; the stack decides.
+    // A representable's controller inside an unreported host (content only SwiftUI's own types, so
+    // the resolver names nothing): the host is transparent; the stack decides.
     func testAUIKitChildOfAnUnreportedHostIsPlacedByTheStackAboveIt() {
-        let host = UIHostingController(rootView: NativeScreen())
+        let child = embedChild(in: UIHostingController(rootView: AnyView(Text("just text"))))
+
+        XCTAssertTrue(NRMAMobileViewTracker.isTopLevelController(child))
+    }
+
+    // Inside a host that resolves to an app screen, the child is part of that screen.
+    func testAUIKitChildOfAReportedHostIsNotTopLevel() {
+        let child = embedChild(in: UIHostingController(rootView: NativeScreen()))
+
+        XCTAssertFalse(NRMAMobileViewTracker.isTopLevelController(child))
+    }
+
+    private func embedChild<Content: View>(in host: UIHostingController<Content>) -> UIViewController {
         _ = UINavigationController(rootViewController: host)
         let child = UIViewController()
         host.addChild(child)
         host.view.addSubview(child.view)
         child.didMove(toParent: host)
-
-        XCTAssertTrue(NRMAMobileViewTracker.isTopLevelController(child))
+        return child
     }
 
     // A SwiftUI card embedded in a UIKit screen is part of that screen.

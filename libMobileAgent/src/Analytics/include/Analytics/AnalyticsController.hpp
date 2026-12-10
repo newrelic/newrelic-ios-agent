@@ -44,7 +44,7 @@ namespace NewRelic {
                 __kNRMA_RET_mobileSession,
                 __kNRMA_RET_mobileBreadcrumb,
                 __kNRMA_RET_mobileView,
-                __kNRMA_RET_mobileViewTiming
+                __kNRMA_RET_mobileViewTiming,
         };
 
         const std::vector <std::string> _reserved_keys{

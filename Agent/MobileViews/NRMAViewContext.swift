@@ -63,7 +63,7 @@ internal class NRMAViewContext {
         let instanceId: String
         let platform: String?
         var appearTime: CFAbsoluteTime
-        /// This visit's event minus timeVisibleMs (`noteOpenVisit`).
+        /// This visit's event minus timeVisibleMs (`transition`'s `openVisitEvent`).
         var openVisitEvent: [String: Any]?
         /// When the visit opened, in epoch ms. Unlike `appearTime`, a resurface does not move it.
         var appearEpochMs: Double = 0
@@ -207,11 +207,17 @@ internal class NRMAViewContext {
     /// difference's sign by screen). Pass nil when nothing was built (re-appearance, tab selection) or
     /// the agent started mid-construction; an unvouched start counts as nil. Then no baseline row is
     /// emitted, marks measure from `appearTime`, and the MobileView event has no `loadTimeMs`.
+    ///
+    /// `openVisitEvent` returns the event this visit would send if it ended now (minus timeVisibleMs),
+    /// persisted with the transition in one write so a crash during the visit still reports it
+    /// (`crashedVisitEvents`). Called after `name` is current, with the lock released, so it can read
+    /// `previousViewAttributes()`. Forgotten when the visit closes.
     func transition(toView name: String,
                     instanceId: String,
                     appearTime: CFAbsoluteTime,
                     loadStartTime: CFAbsoluteTime? = nil,
-                    platform: String? = nil) {
+                    platform: String? = nil,
+                    openVisitEvent: (() -> [String: Any]?)? = nil) {
         guard !name.isEmpty else { return }
 
         let closed: ManualVisit? = lock.withLock {
@@ -238,6 +244,15 @@ internal class NRMAViewContext {
             manualOpenVisitEvent        = nil
             pushVisibleViewLocked(name: name, instanceId: instanceId, appearTime: appearTime, platform: platform)
             return closed
+        }
+        if let event = openVisitEvent?(), !event.isEmpty {
+            let safe = Self.plistSafe(event)
+            let appearEpochMs = Self.epochMs(forMonotonic: appearTime)
+            lock.withLock {
+                guard let entry = visibleViews.first(where: { $0.instanceId == instanceId }) else { return }
+                entry.openVisitEvent = safe
+                entry.appearEpochMs  = appearEpochMs
+            }
         }
         persistCurrentReferrerState()
 
@@ -612,10 +627,19 @@ internal class NRMAViewContext {
         return launchStateLock.withLock { previousLaunchState }
     }
 
+    // Held from snapshot to write, so writes reach disk in snapshot order: a manual setCurrentView: off
+    // the main thread would otherwise race a main-thread transition and could leave the older state.
+    // Taken before `lock`, never inside it.
+    private let persistLock = NRMAUnfairLock()
+
     // Written synchronously after every transition and visit close: a crash-time hook could not capture
     // this without the signal-handler reentrancy hazard this design avoids.
     private func persistCurrentReferrerState() {
         Self.capturePreviousLaunchState()
+        persistLock.withLock { writeReferrerStateLocked() }
+    }
+
+    private func writeReferrerStateLocked() {
         var (state, openVisits): ([String: Any], [[String: Any]]) = lock.withLock {
             let state = referrerAttributesLocked()
             var openVisits: [[String: Any]] = []
@@ -641,24 +665,6 @@ internal class NRMAViewContext {
         (state as NSDictionary).write(toFile: path, atomically: true)
     }
 
-    /// Persists the event open visit `instanceId` would send if it ended now (minus timeVisibleMs), so
-    /// a crash during the visit can report it (`crashedVisitEvents`). `appearTime` is on
-    /// `monotonicNow()`'s clock. A no-op unless `transition` put `instanceId` on the visible stack;
-    /// forgotten when the visit closes.
-    func noteOpenVisit(_ instanceId: String, appearTime: CFAbsoluteTime, eventAttributes: [String: Any]) {
-        guard !instanceId.isEmpty, !eventAttributes.isEmpty else { return }
-        let safe = Self.plistSafe(eventAttributes)
-        let appearEpochMs = Self.epochMs(forMonotonic: appearTime)
-
-        let noted: Bool = lock.withLock {
-            guard let entry = visibleViews.first(where: { $0.instanceId == instanceId }) else { return false }
-            entry.openVisitEvent = safe
-            entry.appearEpochMs  = appearEpochMs
-            return true
-        }
-        if noted { persistCurrentReferrerState() }
-    }
-
     private static func persistedState() -> [String: Any]? {
         guard let path = persistedReferrerStateFilePath else { return nil }
         return NSDictionary(contentsOfFile: path) as? [String: Any]
@@ -670,9 +676,11 @@ internal class NRMAViewContext {
     }
 
     /// `persistedReferrerAttributes()` as the previous launch left it, for its crash report. Nil if it
-    /// persisted nothing (crash before any view appeared) or after `discardPreviousLaunchState()`.
+    /// persisted nothing (crash before any view appeared) or after `discardPreviousLaunchState()`, and
+    /// when neither Mobile Views flag is on, as for `crashedVisitEvents`.
     static func previousLaunchReferrerAttributes() -> [String: String]? {
-        referrerAttributes(in: capturedPreviousLaunchState)
+        guard NRMobileViewEmitter.isViewTrackingEnabled else { return nil }
+        return referrerAttributes(in: capturedPreviousLaunchState)
     }
 
     /// Drops the previous launch's state once its crash (if any) has been processed.

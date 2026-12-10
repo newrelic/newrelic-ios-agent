@@ -145,17 +145,32 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
 
     /// Claims the host so automatic collection does not report this screen twice, and names an
     /// unnamed modifier after the host's screen, opening its pending visit.
+    ///
+    /// Runs inside `didMoveToWindow()`, which can fall in a SwiftUI update, so it writes no @State:
+    /// that waits for the next main-queue turn (`nameFromHost`). The claim cannot wait, since the host's
+    /// viewDidAppear: may come first and report the screen automatically too.
     private func hostFound(_ host: AnyObject) {
 #if !os(watchOS)
         guard let host = host as? UIViewController else { return }
         SwiftUIScreenResolver.claimForModifier(host)
 
-        // Read now: by onDisappear a popped host has no parent.
+        // Read now: by onDisappear a popped host has no parent. A reference, so not @State writes.
         self.host.controller = host
         self.host.isTopLevel = NRMAMobileViewTracker.isTopLevelController(host)
         if appearTime != nil { beginWebViewTracking() }
 
         guard declaredName == nil else { return }
+        DispatchQueue.main.async { [weak host] in
+            guard let host = host else { return }
+            nameFromHost(host)
+        }
+#endif
+    }
+
+#if !os(watchOS)
+    /// Names an unnamed modifier after `host`'s screen and opens the visit waiting for it, timed from
+    /// its onAppear.
+    private func nameFromHost(_ host: UIViewController) {
         if hostName == nil {
             guard let identity = SwiftUIScreenResolver.screenIdentity(for: host, ignoringModifier: true) else {
                 NRLOG_AGENT_DEBUG("NRMobileView: could not name this screen from its host; pass name: to report it")
@@ -168,8 +183,8 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
             pendingAppearTime = nil
             openVisit(at: pending)
         }
-#endif
     }
+#endif
 
     /// Opens a visit from onAppear, or from `hostFound` once a name is known. Foregrounding uses
     /// `reopenVisit(at:)`.
@@ -186,6 +201,12 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
 
         let loadStart: CFAbsoluteTime? = hasAppearedBefore ? nil : modifierCreatedAt
 
+        // One value, so loadTimeMs and loadTimeUnavailableReason are never both set or both missing.
+        loadOutcome = hasAppearedBefore
+            ? .unavailable(.notRebuilt)
+            : .measured(NRMAViewContext.millisecondsBetween(modifierCreatedAt, and: now))
+        beginWebViewTracking()
+
         // Makes this view the referrer for the next view and for breadcrumbs while visible. The load
         // start is the origin of timeToInitialDisplay and of every markViewTiming: on this screen.
         NRMAViewContext.shared.transition(
@@ -193,33 +214,27 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
             instanceId: id,
             appearTime: now,
             loadStartTime: loadStart,
-            platform: NRViewFramework.swiftUI.rawValue)
-
-        // One value, so loadTimeMs and loadTimeUnavailableReason are never both set or both missing.
-        loadOutcome = hasAppearedBefore
-            ? .unavailable(.notRebuilt)
-            : .measured(NRMAViewContext.millisecondsBetween(modifierCreatedAt, and: now))
-
-        // Read right after the transition; at emit time it would name whatever replaced this screen.
-        let referrer = NRMAViewContext.shared.previousViewAttributes()
-        referrerName       = referrer[NRViewAttribute.previousView] as? String
-        referrerInstanceId = referrer[NRViewAttribute.previousViewInstanceId] as? String
+            platform: NRViewFramework.swiftUI.rawValue,
+            openVisitEvent: {
+                // Read right after the transition; at emit time it would name whatever replaced
+                // this screen.
+                let referrer = NRMAViewContext.shared.previousViewAttributes()
+                referrerName       = referrer[NRViewAttribute.previousView] as? String
+                referrerInstanceId = referrer[NRViewAttribute.previousViewInstanceId] as? String
+                return openVisitEvent()
+            })
 
         // Out-of-the-box baseline sharing customer marks' origin. Derived from what the transition
         // recorded, and a no-op when no load start was vouched for.
         NRMAViewTiming.shared.recordInitialDisplayForCurrentView()
-
-        beginWebViewTracking()
-        noteOpenVisit()
     }
 
-    /// The event this visit would send if it ended now, so a crash still reports it. Web views added
-    /// after this call are not reflected.
-    private func noteOpenVisit() {
-        guard let viewName = viewName, let appeared = appearTime, let id = instanceId else { return }
-        let attributes = record(viewName: viewName, instanceId: id, timeVisibleMs: nil,
-                                composition: webViewComposition(endingVisit: false)).attributes()
-        NRMAViewContext.shared.noteOpenVisit(id, appearTime: appeared, eventAttributes: attributes)
+    /// The event this visit would send if it ended now, for the context to persist so a crash still
+    /// reports it. Web views added after this call are not reflected.
+    private func openVisitEvent() -> [String: Any]? {
+        guard let viewName = viewName, let id = instanceId else { return nil }
+        return record(viewName: viewName, instanceId: id, timeVisibleMs: nil,
+                      composition: webViewComposition(endingVisit: false)).attributes()
     }
 
     private func record(viewName: String, instanceId: String, timeVisibleMs: Double?,
@@ -286,8 +301,8 @@ internal struct NRMobileViewModifier: SwiftUI.ViewModifier {
             instanceId: id,
             appearTime: startTime,
             loadStartTime: nil,
-            platform: NRViewFramework.swiftUI.rawValue)
-        noteOpenVisit()
+            platform: NRViewFramework.swiftUI.rawValue,
+            openVisitEvent: { openVisitEvent() })
     }
 
     /// Starts sampling the whole host for web views (including representables) once both the visit and

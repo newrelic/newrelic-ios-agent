@@ -81,19 +81,17 @@
     Enabled by default. Enable (default) or disable flag to enable the storage of offline payloads.
 
  - NRFeatureFlag_AutomaticMobileViews
-    Disabled by default. Records a MobileView event per visit to a UIViewController or a SwiftUI view
-    using the .NRMobileView() modifier, sent when the view stops being visible, with viewName,
-    viewClass, viewInstanceId, previousView, loadTimeMs and timeVisibleMs (milliseconds).
+    Disabled by default. Records a MobileView event per visit to a UIViewController or a SwiftUI
+    screen, sent when the view stops being visible, with viewName, viewClass, viewInstanceId,
+    previousView, loadTimeMs and timeVisibleMs (milliseconds). SwiftUI screens (navigation
+    destinations, sheets, tabs, app root) are named from their hosting controller, or by the
+    .NRMobileView() modifier where attached.
 
  - NRFeatureFlag_ManualMobileViews
     Disabled by default. Enables [NewRelic setCurrentView:viewClass:uiFramework:attributes:] and
     beginViewLoad, e.g. for React Native screens that would otherwise collapse into one host controller.
     Independent of NRFeatureFlag_AutomaticMobileViews. Either flag enables markViewTiming: /
     recordViewTiming:milliseconds: and the currentView / previousView attributes on breadcrumbs.
-
- - NRFeatureFlag_AutomaticSwiftUIViews
-    Disabled by default. Also records SwiftUI screens (navigation destinations, sheets, tabs, app root)
-    that lack the .NRMobileView() modifier. Requires NRFeatureFlag_AutomaticMobileViews.
 */
 
 
@@ -124,5 +122,4 @@ typedef NS_OPTIONS(unsigned long long, NRMAFeatureFlags){
     NRFeatureFlag_JSErrorEvents                         = 1 << 24, // Enabled by default
     NRFeatureFlag_AutomaticMobileViews                  = 1 << 25, // Disabled by default
     NRFeatureFlag_ManualMobileViews                     = 1 << 26, // Disabled by default
-    NRFeatureFlag_AutomaticSwiftUIViews                 = 1 << 27, // Disabled by default
 };
