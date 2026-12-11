@@ -259,13 +259,10 @@ static NSString *uploadAttributes(NSURL *url)
     XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestDroppedDisabled);
 }
 
-- (void) testErrorModeIsDroppedUntilAnErrorSwitchesToFull
+- (void) testAcceptedInErrorMode
 {
     [self useErrorSampling];
     [self startSession];
-    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestDroppedDisabled);
-    [self.agent sessionReplayOnError:nil];
-    NRMADrainReplayQueue(self.manager);
     XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
 }
 
@@ -366,6 +363,71 @@ static NSString *uploadAttributes(NSURL *url)
     [self useErrorSampling];
     [self startSession];
     [self.agent sessionReplayOnError:nil];
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertFalse([self sessionHasReplay]);
+    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertTrue([self sessionHasReplay]);
+}
+
+- (void) testHasReplayWaitsForAnErrorInErrorMode
+{
+    [self useAnalytics];
+    [self useErrorSampling];
+    [self startSession];
+    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertFalse([self sessionHasReplay]);
+    [self.agent sessionReplayOnError:nil];
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertTrue([self sessionHasReplay]);
+}
+
+// The replay queue runs the switch first, so the batch is stored in full and opens the stream.
+- (void) testAnErrorQueuedBeforeTheFirstBatchStillSetsHasReplay
+{
+    [self useAnalytics];
+    [self useErrorSampling];
+    [self startSession];
+    [self.agent sessionReplayOnError:nil];
+    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertTrue([self sessionHasReplay]);
+}
+
+// A failed write closes the stream, and the window stored before it still uploads after an error.
+- (void) testAnErrorAfterAFailedWriteStillSetsHasReplay
+{
+    [self useAnalytics];
+    [self useErrorSampling];
+    [self startSession];
+    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
+    NRMADrainReplayQueue(self.manager);
+
+    // A directory where the next batch's file goes fails its write, as a full disk would.
+    NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *nextBatchFile = [[[documents stringByAppendingPathComponent:kNRMA_SessionReplayFrames_folder]
+                                stringByAppendingPathComponent:@"unknown_session"]
+                               stringByAppendingPathComponent:@"frame_1.json"];
+    XCTAssertTrue([[NSFileManager defaultManager] createDirectoryAtPath:nextBatchFile withIntermediateDirectories:NO attributes:nil error:nil]);
+    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
+    NRMADrainReplayQueue(self.manager);
+
+    [self.agent sessionReplayOnError:nil];
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertTrue([self sessionHasReplay]);
+    [[NSFileManager defaultManager] removeItemAtPath:nextBatchFile error:nil];
+}
+
+- (void) testRecordReplayAfterAPauseInErrorModeWaitsForTheFirstStoredEvents
+{
+    [self useAnalytics];
+    [self useErrorSampling];
+    [self startSession];
+    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertTrue([self.agent pauseReplay]);
+    XCTAssertTrue([self.agent recordReplay]);
     NRMADrainReplayQueue(self.manager);
     XCTAssertFalse([self sessionHasReplay]);
     XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);

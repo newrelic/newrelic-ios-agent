@@ -41,7 +41,7 @@ struct ExternalReplayChunk {
 /// (`checkForPreviousSessionFiles`): one JSON array file per batch,
 /// `<directory>/<sessionId>/frame_<n>.json`, plus `<directory>/<sessionId>_upload_url.txt`, which
 /// describes everything on disk. A session's events are kept from its first batch that holds a
-/// Meta on, and every upload takes all of them, so a file can start with any event. A hidden marker
+/// Meta on, less what a trim drops, and every upload takes all of them, so a file can start with any event. A hidden marker
 /// in the folder tells recovery to upload it from its first file.
 ///
 /// Not thread safe: use it from one serial queue.
@@ -52,7 +52,12 @@ final class SessionReplayExternalBuffer {
         let firstTimestamp: TimeInterval
         let lastTimestamp: TimeInterval
         let byteCount: Int
-        let holdsMeta: Bool
+        /// The timestamp of the batch's first Meta event.
+        let metaTimestamp: TimeInterval?
+
+        var holdsMeta: Bool {
+            return metaTimestamp != nil
+        }
     }
 
     private struct Event {
@@ -84,6 +89,8 @@ final class SessionReplayExternalBuffer {
     private var batches: [Batch] = []
     private var folderSessionId: String?
     private var nextFileIndex = 0
+    /// What the last append wrote to the URL file, so a trim can rewrite it.
+    private var urlFileIsFirstChunk = true
 
     /// The session whose events are kept: set by a stored batch that holds a Meta, and cleared by
     /// a final take, a reset, or a failed write. Until it's set, batches without a Meta are dropped.
@@ -92,6 +99,10 @@ final class SessionReplayExternalBuffer {
     /// The session whose folder holds the buffered events, or nil when nothing is buffered.
     var sessionId: String? {
         return folderSessionId
+    }
+
+    var isEmpty: Bool {
+        return batches.isEmpty
     }
 
     init(directory: URL, onStorageFailure: @escaping () -> Void,
@@ -126,8 +137,8 @@ final class SessionReplayExternalBuffer {
         guard !events.isEmpty else {
             return .appended(kept: 0, droppedBeforeMeta: 0)
         }
-        let holdsMeta = events.contains { $0.type == Self.metaType }
-        guard openSessionId == sessionId || holdsMeta else {
+        let metaTimestamp = events.first { $0.type == Self.metaType }?.timestamp
+        guard openSessionId == sessionId || metaTimestamp != nil else {
             return .appended(kept: 0, droppedBeforeMeta: events.count)
         }
         guard write(parsed.contents, sessionId: sessionId) else {
@@ -140,9 +151,10 @@ final class SessionReplayExternalBuffer {
                              firstTimestamp: events[0].timestamp,
                              lastTimestamp: events[events.count - 1].timestamp,
                              byteCount: parsed.contents.count,
-                             holdsMeta: holdsMeta))
+                             metaTimestamp: metaTimestamp))
         nextFileIndex += 1
         openSessionId = sessionId
+        urlFileIsFirstChunk = isFirstChunk
         writeURLFile(isFirstChunk: isFirstChunk)
         return .appended(kept: events.count, droppedBeforeMeta: 0)
     }
@@ -163,15 +175,36 @@ final class SessionReplayExternalBuffer {
         let chunk = Self.chunk(of: taken.compactMap(load), isFirstChunk: isFirstChunk)
 
         // Nothing is left, so the folder and its URL file go too.
-        if let folder = folderURL() {
-            try? FileManager.default.removeItem(at: folder)
-        }
-        if let urlFile = urlFileURL() {
-            try? FileManager.default.removeItem(at: urlFile)
-        }
+        removeFiles()
         folderSessionId = nil
         nextFileIndex = 0
         return chunk
+    }
+
+    /// Drops the batches before the newest one that holds a Meta at or before the cutoff, `window`
+    /// milliseconds before the newest batch's last event. A batch's Meta time is its first Meta's
+    /// timestamp. With no such batch past the first, everything stays.
+    func trim(keepingAtLeast window: TimeInterval) {
+        guard let newest = batches.last?.lastTimestamp else {
+            return
+        }
+        let cutoff = newest - window
+        guard let cut = batches.lastIndex(where: { $0.metaTimestamp.map { $0 <= cutoff } ?? false }), cut > 0 else {
+            return
+        }
+        for batch in batches[..<cut] {
+            if let fileURL = batchFileURL(batch.fileIndex) {
+                try? FileManager.default.removeItem(at: fileURL)
+            }
+        }
+        batches.removeFirst(cut)
+        writeURLFile(isFirstChunk: urlFileIsFirstChunk)
+    }
+
+    /// Deletes the buffered session's folder and URL file, then forgets its batches as `reset()` does.
+    func discard() {
+        removeFiles()
+        reset()
     }
 
     /// Forgets the buffered batches and leaves their files on disk. Batches are dropped until one holds a Meta.
@@ -328,6 +361,15 @@ final class SessionReplayExternalBuffer {
             try uploadURL.absoluteString.write(to: urlFile, atomically: true, encoding: .utf8)
         } catch {
             NRLOG_AGENT_DEBUG("Failed to write the external session replay upload URL: \(error)")
+        }
+    }
+
+    private func removeFiles() {
+        if let folder = folderURL() {
+            try? FileManager.default.removeItem(at: folder)
+        }
+        if let urlFile = urlFileURL() {
+            try? FileManager.default.removeItem(at: urlFile)
         }
     }
 

@@ -38,6 +38,16 @@ public class SessionReplayManager: NSObject {
     // Used only on sessionReplayQueue.
     private let externalBuffer: SessionReplayExternalBuffer
 
+    // Set while the external buffer holds events stored in error mode, which upload only after an
+    // error. Used only on sessionReplayQueue.
+    private var externalBufferHoldsErrorWindow = false
+
+    /// How much of the external events error mode keeps, in rrweb milliseconds.
+    private static let errorWindow: TimeInterval = 15_000
+
+    /// Native's error-mode marker. The next launch reads it: the folder uploads after a crash and is cleared otherwise.
+    private let errorModeMarker: URL
+
     // The session publishSessionConfiguration() last announced. Used only on sessionReplayQueue.
     private var announcedSessionId: String?
 
@@ -65,7 +75,9 @@ public class SessionReplayManager: NSObject {
         self.url = url
         self.sessionReplay = NRMASessionReplay(url: self.url)
         self.sessionReplayReporter = reporter
-        self.externalBuffer = SessionReplayExternalBuffer(directory: SessionReplayManager.externalBufferDirectory(),
+        let externalDirectory = SessionReplayManager.externalBufferDirectory()
+        self.errorModeMarker = externalDirectory.appendingPathComponent(kNRMA_SessionReplayErrorMode_marker)
+        self.externalBuffer = SessionReplayExternalBuffer(directory: externalDirectory,
                                                           onStorageFailure: {
             NRMASupportMetricHelper.enqueueSessionReplayExternalEventsStorageFailedMetric()
         }) { [reporter] metadata in
@@ -121,9 +133,18 @@ public class SessionReplayManager: NSObject {
                 // If we switch to FULL, subsequent frames will just be written.
                 // The currentMode update to .FULL will stop the pruning in processFrameToFile.
                 self.sessionReplayMode = .full
+                // An earlier session's window isn't part of this session's replay. This one's is now headed for upload.
+                if let bufferedSessionId = externalBuffer.sessionId, bufferedSessionId != currentSessionId() {
+                    resetExternalBuffer()
+                }
+                self.externalBufferHoldsErrorWindow = false
                 
                 NRLOG_AGENT_DEBUG("Error detected - transitioning session replay to full mode")
                 sessionReplay.transitionToFullModeOnError()
+                // The external window becomes the session's replay.
+                if externalCaptureSource && !externalBuffer.isEmpty {
+                    NewRelicAgentInternal.sharedInstance()?.sessionReplayStoredExternalEvents()
+                }
                 self.publishConfiguration()
             }
         }
@@ -173,10 +194,11 @@ public class SessionReplayManager: NSObject {
             sessionReplay.start()
         }
 
-        // A session can end without endSession, after a reconnect has stopped capture. Its buffered
-        // external events stay on disk for the next launch's recovery, under their own URL file.
-        if let bufferedSessionId = externalBuffer.sessionId, bufferedSessionId != currentSessionId() {
-            externalBuffer.reset()
+        // A session can end without endSession, after a reconnect has stopped capture. A start out of
+        // error mode drops the window, as native capture's start drops its buffered frames.
+        if let bufferedSessionId = externalBuffer.sessionId,
+           bufferedSessionId != currentSessionId() || (externalBufferHoldsErrorWindow && newMode != .error) {
+            resetExternalBuffer()
         }
         self.harvestseconds = 0
 
@@ -236,7 +258,7 @@ public class SessionReplayManager: NSObject {
             self.sessionReplay.isFirstChunk = true
 
             // The next session's external events start at its own first Meta.
-            externalBuffer.reset()
+            resetExternalBuffer()
         }
 
         if DispatchQueue.getSpecific(key: SessionReplayManager.queueKey) != nil {
@@ -331,7 +353,7 @@ public class SessionReplayManager: NSObject {
     @objc public func clearAllData() {
         sessionReplayQueue.sync { [self] in
             sessionReplay.clearAllData()
-            externalBuffer.reset()
+            resetExternalBuffer()
         }
     }
     
@@ -549,31 +571,63 @@ public class SessionReplayManager: NSObject {
 
     /// Stores rrweb events from the external capture source, to upload with the next harvest.
     /// Safe to call from any thread: the work runs on the replay queue. Events are dropped when
-    /// native capture isn't suppressed, or when the mode is no longer full by the time they're stored.
+    /// native capture isn't suppressed, or when the mode is off by the time they're stored. In error
+    /// mode the buffer keeps a window of at least the last 15 s, which the first harvest after an error uploads.
     @objc public func recordExternalEvents(_ eventsJSON: String) {
         sessionReplayQueue.async { [self] in
-            guard externalCaptureSource, sessionReplayMode == .full else {
-                NRLOG_AGENT_DEBUG("Dropping external session replay events: native capture isn't suppressed, or replay isn't recording in full mode.")
+            guard externalCaptureSource, sessionReplayMode == .full || sessionReplayMode == .error else {
+                NRLOG_AGENT_DEBUG("Dropping external session replay events: native capture isn't suppressed, or replay isn't recording.")
                 return
             }
             let sessionId = currentSessionId()
+            if let bufferedSessionId = externalBuffer.sessionId, bufferedSessionId != sessionId {
+                resetExternalBuffer()
+            }
             let wasOpen = externalBuffer.openSessionId == sessionId
             switch externalBuffer.append(Data(eventsJSON.utf8), sessionId: sessionId,
                                          isFirstChunk: sessionReplay.isFirstChunk) {
             case .invalid:
                 NRLOG_AGENT_DEBUG("Dropping external session replay events that aren't a JSON array of rrweb events.")
                 NRMASupportMetricHelper.enqueueSessionReplayExternalEventsInvalidMetric()
-            case .appended(_, let droppedBeforeMeta) where droppedBeforeMeta > 0:
-                NRLOG_AGENT_DEBUG("Dropped \(droppedBeforeMeta) external session replay events that arrived before a Meta event.")
-            case .appended:
-                break
+            case .appended(let kept, let droppedBeforeMeta):
+                if droppedBeforeMeta > 0 {
+                    NRLOG_AGENT_DEBUG("Dropped \(droppedBeforeMeta) external session replay events that arrived before a Meta event.")
+                }
+                if kept > 0 {
+                    applyErrorWindow()
+                }
             }
             // Native capture sets hasReplay as it starts. The external source may never send
-            // anything, so here it waits for a batch that opens the stream.
-            if !wasOpen && externalBuffer.openSessionId == sessionId {
+            // anything, so here it waits for a batch that opens the stream. In error mode the
+            // switch to full sets it instead.
+            if sessionReplayMode == .full && !wasOpen && externalBuffer.openSessionId == sessionId {
                 NewRelicAgentInternal.sharedInstance()?.sessionReplayStoredExternalEvents()
             }
         }
+    }
+
+    // Must run on sessionReplayQueue.
+    private func applyErrorWindow() {
+        externalBufferHoldsErrorWindow = sessionReplayMode == .error
+        guard sessionReplayMode == .error else {
+            return
+        }
+        externalBuffer.trim(keepingAtLeast: SessionReplayManager.errorWindow)
+        if !FileManager.default.fileExists(atPath: errorModeMarker.path) {
+            FileManager.default.createFile(atPath: errorModeMarker.path, contents: nil)
+        }
+    }
+
+    /// Forgets the buffered external events. An error window goes with its files, so a later
+    /// crash's recovery can't upload it. Other files stay for recovery, under their own URL file.
+    // Must run on sessionReplayQueue.
+    private func resetExternalBuffer() {
+        if externalBufferHoldsErrorWindow {
+            externalBuffer.discard()
+        } else {
+            externalBuffer.reset()
+        }
+        externalBufferHoldsErrorWindow = false
     }
 
     /// The session external events are filed under, with the same fallback as the native frame files.
