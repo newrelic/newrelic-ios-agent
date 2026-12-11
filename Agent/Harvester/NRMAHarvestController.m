@@ -11,6 +11,11 @@
 #import "NewRelicInternalUtils.h"
 #import "NRMASupportMetricHelper.h"
 #import "NRMAJSON.h"
+#import "NRMADataToken.h"
+#import "NRMAAgentConfiguration.h"
+#import "NRMAConnectInformation.h"
+#import "NRMADeviceInformation.h"
+#import <NewRelic/NewRelic-Swift.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -116,6 +121,10 @@ static NSObject* NRMAHarvestControllerAccessorLock;
 
 + (void) deinitialize
 {
+    // The harvest data goes with the controller; recovered events not yet sent from it are
+    // still on disk, so let the next sweep stage them again.
+    [[NREventPersistenceController shared] releaseRecoveredPendingConfirmation];
+
     // Serialize teardown on the initialization lock so it cannot interleave with
     // +initialize: (which holds the same lock). +stop calls this while already
     // holding the lock and @synchronized is recursive, so the reentrant acquire is
@@ -425,6 +434,22 @@ static NSObject* NRMAHarvestControllerAccessorLock;
         [harvestData.analyticsEvents addEvents:analytics.events];
         harvestData.analyticsAttributes = analytics.sessionAttributes;
     }
+}
+
++ (BOOL) addRecoveredAnalyticsEvents:(NSArray*)events
+{
+    if (events.count == 0) return YES;
+    NRMAHarvestData* harvestData = [[self class] harvestData];
+    if (harvestData == nil) return NO;
+    @synchronized(harvestData) {
+        NSError *error = nil;
+        NSData *eventsData = [NRMAJSON dataWithJSONObject:events options:0 error:&error];
+        if (eventsData != nil) {
+            [NRMASupportMetricHelper enqueueEventSizeUncompressedMetric:eventsData.length];
+        }
+        [harvestData.analyticsEvents addEvents:events];
+    }
+    return YES;
 }
 
 + (void) addHarvestableActivity:(NRMAHarvestableActivity*)activity

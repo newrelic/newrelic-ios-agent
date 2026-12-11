@@ -25,6 +25,8 @@
 #import "NewRelicAgentInternal.h"
 #import "NewRelicInternalUtils.h"
 #import "NRAutoLogCollector.h"
+#import "NRMAHarvestController.h"
+#import <NewRelic/NewRelic-Swift.h>
 
 #define kNRSupportabilityResponseCode kNRSupportabilityPrefix @"/Collector/ResponseStatusCodes"
 
@@ -319,10 +321,30 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
     return connectionInfo;
 }
 
+// Adds the events recovered from previous sessions (staged at session start) to the harvest
+// data. Only those recorded under this app version and the agentId of `configuration`'s
+// data_token are sent; the rest are deleted -- ingest takes appVersion from the data_token.
+- (void) addRecoveredEventsForConfiguration:(NRMAHarvesterConfiguration*)configuration
+{
+    if (![NRMAFlags shouldEnableEventPersistence]) return;
+    NREventPersistenceController* persistence = [NREventPersistenceController shared];
+    NRRecoveredEventBatch* batch = [persistence takeRecoveredEventsForHarvestWithAppVersion:[NRMAAgentConfiguration connectionInformation].applicationInformation.appVersion ?: @""
+                                                                                realAgentId:(uint64_t)configuration.data_token.realAgentId];
+    if (batch.events.count == 0) return;
+    NRLOG_AGENT_VERBOSE(@"NREventPersistence: adding %lu recovered event(s) to harvest data", (unsigned long)batch.events.count);
+    // Pending only once they're in the harvest data -- otherwise they stay recoverable.
+    if ([NRMAHarvestController addRecoveredAnalyticsEvents:batch.events]) {
+        [persistence markRecoveredEventsPendingConfirmationWithEventUUIDs:batch.eventUUIDs];
+    }
+}
+
 - (void) saveHarvesterConfiguration:(NRMAHarvesterConfiguration*)harvestConfiguration
 {
     NRMA_setAgentId(harvestConfiguration.data_token.realAgentId);
     NRMA_setAccountId(harvestConfiguration.data_token.clusterAgentId);
+    // Saved with the session's attributes so events recorded before this connect (stored with
+    // realAgentId 0) can be stamped with it on recovery.
+    [[NRSessionStore shared] updateLiveSessionRealAgentId:(uint64_t)harvestConfiguration.data_token.realAgentId];
 
     NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
     [defaults setValue:[harvestConfiguration asDictionary] forKey:(NSString*)kNRMAHarvesterConfigurationStoreKey];
@@ -447,6 +469,10 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
     if (response.isError) {
         // failure
         if([self checkOfflineAndPersist:response]) {
+            if ([NRMAFlags shouldEnableEventPersistence]) {
+                // These events are now durably in offline storage -- confirm so they aren't recovered again.
+                [[NREventPersistenceController shared] confirmLastRecoveryHarvestSucceeded];
+            }
             // If the harvest was persisted for offline storage clear the harvest.
             [self.harvestData clear];
         } else {
@@ -466,6 +492,7 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
         [self.harvestData clear];
         // If there was a successful harvest upload send the persisted offline payloads.
         [connection sendOfflineStorage];
+        [self fireOnHarvestSuccess];
     }
     //Supportability/MobileAgent/Collector/Harvest
 
@@ -566,6 +593,8 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
         [self handleSessionReplayConfigurationUpdate];
         [self flushPersistedHandledExceptions];
 
+        [self addRecoveredEventsForConfiguration:configuration];
+
         [self transitionToConnected:configuration];
         return;
     } else {
@@ -609,6 +638,8 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
         [self handleLoggingConfigurationUpdate];
         [self handleSessionReplayConfigurationUpdate];
         [self flushPersistedHandledExceptions];
+
+        [self addRecoveredEventsForConfiguration:collectorConfiguration];
 
         [NRMASupportMetricHelper processDeferredMetrics];
         
@@ -865,6 +896,31 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
                 [NRMAExceptionHandler logException:excep
                                              class:NSStringFromClass([hao class])
                                           selector:@"onHarvestComplete"];
+            }
+#endif
+        }
+    }
+}
+
+- (void) fireOnHarvestSuccess
+{
+    // See -fireOnHarvestBefore: iterate a snapshot to stay safe against reentrant
+    // listener mutation and to avoid calling out while holding the lock.
+    NSArray* harvestAwareObjectsSnapshot;
+    @synchronized(self.harvestAwareObjects) {
+        harvestAwareObjectsSnapshot = [self.harvestAwareObjects copy];
+    }
+    for (id<NRMAHarvestAware> hao in harvestAwareObjectsSnapshot) {
+        if ([hao respondsToSelector:@selector(onHarvestSuccess)]) {
+#ifndef  DISABLE_NRMA_EXCEPTION_WRAPPER
+            @try {
+#endif
+                [hao onHarvestSuccess];
+#ifndef  DISABLE_NRMA_EXCEPTION_WRAPPER
+            } @catch (NSException* excep) {
+                [NRMAExceptionHandler logException:excep
+                                             class:NSStringFromClass([hao class])
+                                          selector:@"onHarvestSuccess"];
             }
 #endif
         }

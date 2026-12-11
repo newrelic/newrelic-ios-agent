@@ -136,18 +136,12 @@
 }
 
 - (void) randomlyCleanup {
-    int options = 4;
+    int options = 2;
     switch (rand() % options) {
         case 0:
             [NRMAAnalytics clearDuplicationStores];
             break;
         case 1:
-            [NRMAAnalytics getLastSessionsAttributes];
-            break;
-        case 2:
-            [NRMAAnalytics getLastSessionsEvents];
-            break;
-        case 3:
             [self.analytics clearLastSessionsAnalytics];
             break;
         default:

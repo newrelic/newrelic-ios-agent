@@ -16,6 +16,8 @@
 #import "NRMAExceptionhandlerConstants.h"
 #import "Constants.h"
 #import "NRMATimestampContainer.h"
+#import "NRMAFlags.h"
+#import <NewRelic/NewRelic-Swift.h>
 
 #define kNRMASYSOS_iOS              @"iOS Device"
 #define kNRMASYSOS_OSX              @"OSX"
@@ -29,8 +31,8 @@
 + (BOOL) writeCrashReport:(PLCrashReport* _Nonnull)report
              withMetaData:(NSDictionary* _Nonnull)metaDictionary
         sessionAttributes:(NSDictionary* _Nonnull)attributes
-          analyticsEvents:(NSArray* _Nonnull)events
 {
+    NSArray* events;
 
     NSNumber* diskUsage = [metaDictionary objectForKey:@kNRMAMetaKey_DiskFree];
     NSMutableArray* diskUsageArray = [[NSMutableArray alloc] init];
@@ -147,11 +149,27 @@
         }
     }
 
-    NSMutableDictionary* mutableAttributes = [NSMutableDictionary dictionaryWithDictionary:attributes];
+    NSString* crashSessionId = [metaDictionary objectForKey:@kNRMAMetaKey_Session];
+    NSMutableDictionary* mutableAttributes;
 
-    // If attribute sessionId doesn't match crash's session id, don't send analytics data.
-    if (![[metaDictionary objectForKey:@kNRMAMetaKey_Session] isEqualToString:[mutableAttributes objectForKey:@"sessionId"]]) {
-        attributes = nil;
+    // Session attributes are persisted per session regardless of the event-persistence flag,
+    // so the crashed session's manifest is the authoritative source for them.
+    NSDictionary *persistedAttributes = [[NREventPersistenceController shared] reattributeCrashAttributesForSessionId:crashSessionId];
+    if (persistedAttributes != nil) {
+        mutableAttributes = [NSMutableDictionary dictionaryWithDictionary:persistedAttributes];
+        // hasReplay is computed by the caller from on-disk error-mode session replay
+        // frames at crash-processing time -- never part of the persisted manifest.
+        if (attributes[kNRMA_RA_hasReplay]) {
+            mutableAttributes[kNRMA_RA_hasReplay] = attributes[kNRMA_RA_hasReplay];
+        }
+        // Events are only persisted when the flag is on. Claiming deletes them, so
+        // -onSessionStart's recovery sweep must exclude this session or they'd be sent twice.
+        events = [NRMAFlags shouldEnableEventPersistence]
+            ? [[NREventPersistenceController shared] claimPersistedEventsForCrashSessionId:crashSessionId]
+            : nil;
+    } else {
+        // No manifest for the crashed session (evicted, or never written) -- drop attributes
+        // and events rather than guess.
         mutableAttributes = nil;
         events = nil;
     }
