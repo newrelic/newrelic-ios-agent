@@ -25,6 +25,7 @@ public final class NRSessionStore: NSObject {
     private struct LiveSession {
         let sessionId: String
         var realAgentId: UInt64
+        let appVersion: String?
         let sessionStartMs: Int64
         var lastUpdateMs: Int64
     }
@@ -54,12 +55,13 @@ public final class NRSessionStore: NSObject {
 
     /// Writes this session's manifest at session start, from whatever attributes are already
     /// live (restored from the previous session or set since launch).
-    @objc(writeSessionManifestWithSessionId:realAgentId:sessionStartMs:)
-    public func writeSessionManifest(sessionId: String, realAgentId: UInt64, sessionStartMs: Int64) {
+    @objc(writeSessionManifestWithSessionId:realAgentId:sessionStartMs:appVersion:)
+    public func writeSessionManifest(sessionId: String, realAgentId: UInt64, sessionStartMs: Int64, appVersion: String? = nil) {
         stateLock.lock()
         defer { stateLock.unlock() }
         liveSession = LiveSession(sessionId: sessionId,
                                   realAgentId: realAgentId,
+                                  appVersion: appVersion,
                                   sessionStartMs: sessionStartMs,
                                   lastUpdateMs: sessionStartMs)
         storeLiveManifestLocked()
@@ -91,6 +93,20 @@ public final class NRSessionStore: NSObject {
         }
         stateLock.unlock()
         return manifestStore.manifest(forSessionId: sessionId)?.realAgentId ?? 0
+    }
+
+    /// The app version saved with `sessionId`'s manifest. Nil when unknown (no manifest, or one
+    /// written by an agent that didn't record it).
+    @objc(savedAppVersionForSessionId:)
+    public func savedAppVersion(forSessionId sessionId: String) -> String? {
+        stateLock.lock()
+        if let live = liveSession, live.sessionId == sessionId {
+            let version = live.appVersion
+            stateLock.unlock()
+            return version
+        }
+        stateLock.unlock()
+        return manifestStore.manifest(forSessionId: sessionId)?.appVersion
     }
 
     /// Bumps `lastUpdateMs` on each harvest tick, so a manifest's retention can be judged
@@ -224,7 +240,8 @@ public final class NRSessionStore: NSObject {
                                               sessionStartMs: live.sessionStartMs,
                                               lastUpdateMs: live.lastUpdateMs,
                                               sessionAttributes: liveAttributes,
-                                              privateAttributes: livePrivateAttributes))
+                                              privateAttributes: livePrivateAttributes,
+                                              appVersion: live.appVersion))
     }
 
     // MARK: - Reads

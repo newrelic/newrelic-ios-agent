@@ -108,6 +108,15 @@ final class NREventPersistenceControllerTests: XCTestCase {
         XCTAssertEqual(manifest?.lastUpdateMs, 1_000)
     }
 
+    func testWriteSessionManifestSavesTheAppVersion() {
+        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000, appVersion: "2.3")
+        manifestStore.synchronize()
+
+        XCTAssertEqual(manifestStore.manifest(forSessionId: "session-1")?.appVersion, "2.3")
+        XCTAssertEqual(sessionStore.savedAppVersion(forSessionId: "session-1"), "2.3")
+        XCTAssertNil(sessionStore.savedAppVersion(forSessionId: "unknown"))
+    }
+
     func testRefreshSessionManifestUpdatesLastUpdateMs() {
         sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 1_000)
         manifestStore.synchronize()
@@ -200,8 +209,8 @@ final class NREventPersistenceControllerTests: XCTestCase {
         storeOldManifest("old")
         eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "old"))
         eventStore.synchronize(); manifestStore.synchronize()
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        sut.confirmGroupedRecoveryUploadSucceeded(eventUUIDs: sut.pendingGroupedRecoveryUploads().flatMap { $0["eventUUIDs"] as? [String] ?? [] })
+        _ = recoverForHarvest()
+        sut.confirmLastRecoveryHarvestSucceeded()
         eventStore.synchronize()
         XCTAssertTrue(sessionDirectoryExists("old"), "the manifest is left once the events are gone")
 
@@ -322,8 +331,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
     // MARK: - Replay / fallback ladder
 
     func testRecoverWithNothingPersistedReturnsEmpty() {
-        XCTAssertTrue(sut.recoverPersistedEventsStagingForHarvest().isEmpty)
-        XCTAssertTrue(sut.pendingGroupedRecoveryUploads().isEmpty)
+        XCTAssertTrue(recoverForHarvest().isEmpty)
     }
 
     func testRecoverIsNoopWhenFlagDisabled() {
@@ -331,51 +339,19 @@ final class NREventPersistenceControllerTests: XCTestCase {
         eventStore.synchronize()
 
         NRMAFlags.disableFeatures(NRMAFeatureFlags.NRFeatureFlag_EventPersistence)
-        XCTAssertTrue(sut.recoverPersistedEventsStagingForHarvest().isEmpty)
-        XCTAssertTrue(sut.pendingGroupedRecoveryUploads().isEmpty, "a disabled flag must not stage anything for a grouped upload either")
+        XCTAssertTrue(recoverForHarvest().isEmpty)
     }
 
     func testRecoverUsesManifestSessionAttributesWhenFound() {
         manifestStore.store(NRSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 0, lastUpdateMs: 0,
-                                               sessionAttributes: ["userId": "abc"]))
+                                               sessionAttributes: ["userId": "abc"], appVersion: Self.appVersion))
         manifestStore.synchronize()
         eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        let grouped = sut.pendingGroupedRecoveryUploads()
-        XCTAssertEqual(grouped.count, 1)
-        let events = grouped[0]["events"] as? [[String: Any]]
+        let events: [[String: Any]]? = recoverForHarvest()
         XCTAssertEqual(events?.count, 1)
         XCTAssertEqual(events?[0]["userId"] as? String, "abc")
-    }
-
-    // MARK: - The session's realAgentId, applied at recovery
-
-    func testRecoverAppliesTheRealAgentIdSavedWithTheSession() {
-        manifestStore.store(NRSessionManifest(sessionId: "session-1", realAgentId: 9, sessionStartMs: 0, lastUpdateMs: 0,
-                                               sessionAttributes: [:]))
-        manifestStore.synchronize()
-        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
-        eventStore.synchronize()
-
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        let grouped = sut.pendingGroupedRecoveryUploads()
-        XCTAssertEqual(grouped.count, 1)
-        XCTAssertEqual((grouped[0]["realAgentId"] as? NSNumber)?.uint64Value, 9)
-        XCTAssertEqual((grouped[0]["eventUUIDs"] as? [String]) ?? [], ["uuid-1"])
-    }
-
-    func testRecoverKeepsTheEventWhenTheSessionsRealAgentIdIsStillUnknown() {
-        manifestStore.store(NRSessionManifest(sessionId: "session-1", realAgentId: 0, sessionStartMs: 0, lastUpdateMs: 0,
-                                               sessionAttributes: [:]))
-        manifestStore.synchronize()
-        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
-        eventStore.synchronize()
-
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        XCTAssertTrue(sut.pendingGroupedRecoveryUploads().isEmpty, "must not upload under realAgentId 0")
-        XCTAssertEqual(eventStore.fetchAll().count, 1, "the event stays on disk for the next launch")
     }
 
     func testUpdateLiveSessionRealAgentIdIsSavedWithTheManifest() {
@@ -387,19 +363,6 @@ final class NREventPersistenceControllerTests: XCTestCase {
 
         XCTAssertEqual(sessionStore.savedRealAgentId(forSessionId: "session-1"), 11)
         XCTAssertEqual(manifestStore.manifest(forSessionId: "session-1")?.realAgentId, 11)
-    }
-
-    func testRecoverUsesTheIdSavedAfterConnectForEventsRecordedBeforeIt() {
-        sessionStore.writeSessionManifest(sessionId: "session-1", realAgentId: 0, sessionStartMs: 1_000)
-        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
-        eventStore.synchronize()
-        sessionStore.updateLiveSessionRealAgentId(11)
-        flushManifest()
-
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        let grouped = sut.pendingGroupedRecoveryUploads()
-        XCTAssertEqual(grouped.count, 1)
-        XCTAssertEqual((grouped[0]["realAgentId"] as? NSNumber)?.uint64Value, 11)
     }
 
     // MARK: - removeAll / purgeAll
@@ -439,124 +402,175 @@ final class NREventPersistenceControllerTests: XCTestCase {
         let root = NREventPersistenceFileSupport.rootURL(storePath: storePath)
         let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
         XCTAssertTrue(leftovers.isEmpty, "nr_event_cache must hold nothing after purgeAll: \(leftovers)")
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        XCTAssertTrue(sut.pendingGroupedRecoveryUploads().isEmpty)
+        XCTAssertTrue(recoverForHarvest().isEmpty)
     }
 
-    // MARK: - Grouped-by-originating-realAgentId recovery
+    // MARK: - Recovery into the regular harvest
     //
-    // Every recovered event ships in its own dedicated upload stamped with the data_token
-    // (realAgentId) it was actually recorded under -- it never rides the regular harvest
-    // buffer anymore. Ingest resolves `appVersion` purely from data_token's server-side
-    // mapping; it ignores both the request's own JSON attributes and any header override
-    // (confirmed empirically), so there is no cheaper, event-level way to get this right.
+    // Recovered events are returned for the regular harvest buffer and marked pending
+    // confirmation. On an app version update they are discarded instead (see
+    // takeRecoveredEventsForHarvest).
 
-    func testRecoverNeverReturnsEventsDirectly() {
-        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
-        eventStore.synchronize()
+    private static let appVersion = "1.0"
 
-        XCTAssertTrue(sut.recoverPersistedEventsStagingForHarvest().isEmpty,
-                      "recovered events are staged for a dedicated upload, never returned for the regular harvest buffer")
+    /// Stages recovery, then takes what's sendable for app version 1.0 / agentId 7 -- the
+    /// session every `makeRecord` event is recorded under.
+    private func recoverForHarvest(_ controller: NREventPersistenceController? = nil,
+                                   excludingSessionId: String? = nil) -> [[String: Any]] {
+        let target = controller ?? sut!
+        target.recoverPersistedEventsStagingForHarvest(excludingSessionId: excludingSessionId)
+        let batch = target.takeRecoveredEventsForHarvest(appVersion: Self.appVersion, realAgentId: 7)
+        target.markRecoveredEventsPendingConfirmation(eventUUIDs: batch.eventUUIDs)   // as NRMAHarvester does
+        return batch.events
     }
 
-    func testPendingGroupedRecoveryUploadsReturnsTheRecoveredBucket() {
-        manifestStore.store(NRSessionManifest(sessionId: "session-1", realAgentId: 42, sessionStartMs: 0, lastUpdateMs: 0,
-                                               sessionAttributes: [:]))
+    func testRecoverReturnsTheRecoveredEvents() {
+        manifestStore.store(NRSessionManifest(sessionId: "session-1", realAgentId: 7, sessionStartMs: 0, lastUpdateMs: 0,
+                                               sessionAttributes: [:], appVersion: Self.appVersion))
         manifestStore.synchronize()
         eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1", eventAttributes: ["orderId": "XYZ"]))
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        let grouped = sut.pendingGroupedRecoveryUploads()
-
-        XCTAssertEqual(grouped.count, 1)
-        XCTAssertEqual((grouped[0]["realAgentId"] as? NSNumber)?.uint64Value, 42)
-        XCTAssertEqual(grouped[0]["eventUUIDs"] as? [String], ["uuid-1"])
-        let events = grouped[0]["events"] as? [[String: Any]]
-        XCTAssertEqual(events?.count, 1)
-        XCTAssertEqual(events?[0]["orderId"] as? String, "XYZ")
+        let events = recoverForHarvest()
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0]["orderId"] as? String, "XYZ")
     }
 
-    func testPendingGroupedRecoveryUploadsBucketsByDistinctRealAgentId() {
-        saveRealAgentId(1, forSession: "session-A")
-        saveRealAgentId(2, forSession: "session-B")
-        eventStore.store(makeRecord(uuid: "uuid-a1", sessionId: "session-A"))
-        eventStore.store(makeRecord(uuid: "uuid-a2", sessionId: "session-A"))
-        eventStore.store(makeRecord(uuid: "uuid-b1", sessionId: "session-B"))
-        eventStore.synchronize()
-
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        let grouped = sut.pendingGroupedRecoveryUploads()
-
-        XCTAssertEqual(grouped.count, 2, "distinct originating realAgentIds must ship in separate buckets/uploads")
-        let eventCountsByRealAgentId = Dictionary(uniqueKeysWithValues: grouped.map {
-            (($0["realAgentId"] as! NSNumber).uint64Value, ($0["events"] as! [[String: Any]]).count)
-        })
-        XCTAssertEqual(eventCountsByRealAgentId[1], 2)
-        XCTAssertEqual(eventCountsByRealAgentId[2], 1)
-    }
-
-    func testPendingGroupedRecoveryUploadsClearsStateOnRead() {
+    // Regression guard for a real duplicate bug found via manual testing: `sut` is a
+    // process-wide singleton, so a second `onSessionStart` in the same process (e.g. an
+    // agent restart/reseed) before the first sweep's events were confirmed used to
+    // re-add the same still-undeleted persisted record a second time.
+    func testRecoverTwiceBeforeConfirmingDoesNotDuplicateTheEvent() {
         eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        XCTAssertEqual(sut.pendingGroupedRecoveryUploads().count, 1)
-        XCTAssertTrue(sut.pendingGroupedRecoveryUploads().isEmpty, "a bucket must only be handed back once")
+        XCTAssertEqual(recoverForHarvest().count, 1)
+        XCTAssertTrue(recoverForHarvest().isEmpty,
+                      "the same persisted record re-discovered by a second sweep must not be staged twice")
     }
 
-    // Regression guard for a real duplicate-upload bug found via manual testing: `sut` is
-    // a process-wide singleton, so a second `onSessionStart` in the same process (e.g. an
-    // agent restart/reseed) before the first sweep's grouped bucket was ever drained used
-    // to re-add the same still-undeleted persisted record a second time, and both copies
-    // shipped in one upload.
-    func testRecoverTwiceBeforeDrainingDoesNotDuplicateTheGroupedBucket() {
-        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
-        eventStore.synchronize()
-
-        // Simulate the recovery sweep running twice (e.g. two onSessionStart calls) before
-        // anything drains/confirms the bucket in between.
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-
-        let grouped = sut.pendingGroupedRecoveryUploads()
-        XCTAssertEqual(grouped.count, 1)
-        XCTAssertEqual(grouped[0]["eventUUIDs"] as? [String], ["uuid-1"],
-                       "the same persisted record re-discovered by a second sweep must not be queued twice")
-        XCTAssertEqual((grouped[0]["events"] as? [[String: Any]])?.count, 1,
-                       "must not ship the same event twice in one upload")
-    }
-
-    func testConfirmGroupedRecoveryUploadSucceededDeletesOnlyThoseEvents() {
-        saveRealAgentId(1, forSession: "session-A")
-        saveRealAgentId(2, forSession: "session-B")
+    func testConfirmLastRecoveryHarvestSucceededDeletesOnlyTheRecoveredEvents() {
         eventStore.store(makeRecord(uuid: "other-uuid", sessionId: "session-B"))
         eventStore.store(makeRecord(uuid: "target-uuid", sessionId: "session-A"))
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        let grouped = sut.pendingGroupedRecoveryUploads()
-        let targetBucket = grouped.first { ($0["realAgentId"] as? NSNumber)?.uint64Value == 1 }!
-        sut.confirmGroupedRecoveryUploadSucceeded(eventUUIDs: targetBucket["eventUUIDs"] as! [String])
+        _ = recoverForHarvest(excludingSessionId: "session-B")
+        sut.confirmLastRecoveryHarvestSucceeded()
         eventStore.synchronize()
 
         let remaining = eventStore.fetchAll()
-        XCTAssertEqual(remaining.count, 1, "confirming a grouped upload must delete only that bucket's events")
+        XCTAssertEqual(remaining.count, 1, "confirming a harvest must delete only the events it carried")
         XCTAssertEqual(remaining.first?.eventUUID, "other-uuid")
     }
 
-    func testUnconfirmedGroupedRecoveryUploadLeavesEventsForRetry() {
+    // MARK: - Another app version / agentId (matches the Android agent)
+
+    private func storeSession(_ sessionId: String, appVersion: String?, realAgentId: UInt64) {
+        manifestStore.store(NRSessionManifest(sessionId: sessionId, realAgentId: realAgentId, sessionStartMs: 0,
+                                               lastUpdateMs: 0, sessionAttributes: [:], appVersion: appVersion))
+        manifestStore.synchronize()
+        eventStore.store(makeRecord(uuid: "uuid-\(sessionId)", sessionId: sessionId))
+        eventStore.synchronize()
+    }
+
+    func testEventsFromAnotherAppVersionAreDroppedAndDeleted() {
+        storeSession("old", appVersion: "0.9", realAgentId: 7)
+
+        XCTAssertTrue(recoverForHarvest().isEmpty, "ingest would label them with the new version")
+        eventStore.synchronize()
+        XCTAssertTrue(eventStore.fetchAll().isEmpty, "a dropped event must not come back on a later launch")
+    }
+
+    func testEventsFromAnotherAgentIdAreDropped() {
+        storeSession("old", appVersion: Self.appVersion, realAgentId: 8)
+
+        XCTAssertTrue(recoverForHarvest().isEmpty)
+        eventStore.synchronize()
+        XCTAssertTrue(eventStore.fetchAll().isEmpty)
+    }
+
+    func testEventsWithAnUnknownAppVersionOrAgentIdAreDropped() {
+        storeSession("no-version", appVersion: nil, realAgentId: 7)
+        storeSession("no-agent", appVersion: Self.appVersion, realAgentId: 0)
+
+        XCTAssertTrue(recoverForHarvest().isEmpty, "a value the manifest didn't record can't be shown to match")
+        eventStore.synchronize()
+        XCTAssertTrue(eventStore.fetchAll().isEmpty)
+    }
+
+    func testEventsFromTheSameAppVersionAndAgentIdAreKeptWhileOthersAreDropped() {
+        storeSession("same", appVersion: Self.appVersion, realAgentId: 7)
+        storeSession("old", appVersion: "0.9", realAgentId: 7)
+
+        XCTAssertEqual(recoverForHarvest().count, 1)
+        eventStore.synchronize()
+        XCTAssertEqual(eventStore.fetchAll().map { $0.eventUUID }, ["uuid-same"],
+                       "the sendable event stays on disk until its harvest is confirmed")
+    }
+
+    func testAPendingCrashSessionsEventsAreLeftForTheCrashReportEvenFromAnotherVersion() {
+        storeSession("crash", appVersion: "0.9", realAgentId: 7)
+
+        XCTAssertTrue(recoverForHarvest(excludingSessionId: "crash").isEmpty)
+        eventStore.synchronize()
+        XCTAssertEqual(eventStore.fetchAll().count, 1)
+    }
+
+    // A harvester restart replaces harvestData, so recovered events that were in it are gone
+    // without having been sent. They must be recoverable again, not skipped as "pending" and
+    // then deleted by the new session's first successful harvest.
+    func testRecoveredEventsAreRecoveredAgainAfterTheHarvesterIsReleased() {
         eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        _ = sut.pendingGroupedRecoveryUploads()
-        // Simulate a failed dedicated upload: never call confirmGroupedRecoveryUploadSucceeded().
+        XCTAssertEqual(recoverForHarvest().count, 1)
+        XCTAssertTrue(recoverForHarvest().isEmpty, "still pending while its harvest data is alive")
 
-        XCTAssertEqual(eventStore.fetchAll().count, 1, "a failed grouped upload must not drop the persisted record")
+        sut.releaseRecoveredPendingConfirmation()
+        XCTAssertEqual(recoverForHarvest().count, 1, "released events must be staged again")
 
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        XCTAssertEqual(sut.pendingGroupedRecoveryUploads().count, 1, "the event must still be recoverable into a grouped bucket on a later retry")
+        sut.confirmLastRecoveryHarvestSucceeded()
+        eventStore.synchronize()
+        XCTAssertTrue(eventStore.fetchAll().isEmpty)
+    }
+
+    func testReleasingDoesNotCauseAnUnsentRecoveredEventToBeDeletedByALaterHarvest() {
+        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
+        eventStore.synchronize()
+
+        XCTAssertEqual(recoverForHarvest().count, 1)
+        sut.releaseRecoveredPendingConfirmation()   // harvester replaced; its harvest data is gone
+        sut.confirmLastRecoveryHarvestSucceeded()   // the new session's first harvest succeeds
+        eventStore.synchronize()
+
+        XCTAssertEqual(eventStore.fetchAll().count, 1, "an event that never went out must stay on disk")
+    }
+
+    // addRecoveredAnalyticsEvents: returns NO with no harvest data; the events must then not be
+    // marked pending, or they'd be skipped by sweeps and deleted by the next successful harvest.
+    func testATakenBatchThatWasNeverAddedToAHarvestIsNotPending() {
+        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
+        eventStore.synchronize()
+
+        sut.recoverPersistedEventsStagingForHarvest()
+        let batch = sut.takeRecoveredEventsForHarvest(appVersion: Self.appVersion, realAgentId: 7)
+        XCTAssertEqual(batch.events.count, 1)
+        // no markRecoveredEventsPendingConfirmation: it was never added to a harvest
+
+        sut.confirmLastRecoveryHarvestSucceeded()
+        eventStore.synchronize()
+        XCTAssertEqual(eventStore.fetchAll().count, 1)
+        XCTAssertEqual(recoverForHarvest().count, 1, "and a later sweep recovers it")
+    }
+
+    func testUnconfirmedRecoveryLeavesEventsOnDisk() {
+        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
+        eventStore.synchronize()
+
+        _ = recoverForHarvest()
+        // Simulate a failed harvest: never call confirmLastRecoveryHarvestSucceeded().
+
+        XCTAssertEqual(eventStore.fetchAll().count, 1, "a failed harvest must not drop the persisted record")
     }
 
     // When the manifest is missing/corrupt, we never fabricate session-level attribution
@@ -569,8 +583,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
                                      eventAttributes: ["orderId": "ABC123"]))
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        let events = sut.pendingGroupedRecoveryUploads()[0]["events"] as? [[String: Any]]
+        let events: [[String: Any]]? = recoverForHarvest()
         XCTAssertEqual(events?.count, 1, "a record with no manifest must never be dropped")
         XCTAssertEqual(events?[0]["orderId"] as? String, "ABC123")
         XCTAssertNil(events?[0]["userId"], "must never fabricate attribution it can't vouch for")
@@ -581,8 +594,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
         eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "original-session", timestampMs: 42_000))
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        let events = sut.pendingGroupedRecoveryUploads()[0]["events"] as? [[String: Any]]
+        let events: [[String: Any]]? = recoverForHarvest()
         XCTAssertEqual(events?[0][kNRMA_RA_timestamp] as? Int64, 42_000)
         XCTAssertEqual(events?[0][kNRMA_RA_sessionId] as? String, "original-session")
     }
@@ -597,10 +609,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
                                      eventAttributes: ["orderId": "ABC123", "revenue": 42.5, "eventType": "CustomOrder"]))
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        let grouped = sut.pendingGroupedRecoveryUploads()
-        XCTAssertEqual(grouped.count, 1)
-        let events = grouped[0]["events"] as? [[String: Any]]
+        let events: [[String: Any]]? = recoverForHarvest()
         XCTAssertEqual(events?.count, 1)
         XCTAssertEqual(events?[0]["orderId"] as? String, "ABC123",
                        "the event's own custom attributes must survive into the recovered payload, not just session-level attributes")
@@ -615,8 +624,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
                                      eventAttributes: [kNRMA_RA_timestamp: 999, kNRMA_RA_eventType: "WrongType"]))
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        let events = sut.pendingGroupedRecoveryUploads()[0]["events"] as? [[String: Any]]
+        let events: [[String: Any]]? = recoverForHarvest()
         XCTAssertEqual(events?[0][kNRMA_RA_timestamp] as? Int64, 42_000)
         XCTAssertEqual(events?[0][kNRMA_RA_sessionId] as? String, "original-session")
         XCTAssertEqual(events?[0][kNRMA_RA_eventType] as? String, "Mobile")
@@ -714,8 +722,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
 
         sut.markEventsPendingConfirmation(eventUUIDs: ["in-flight-uuid"])
 
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        XCTAssertTrue(sut.pendingGroupedRecoveryUploads().isEmpty,
+        XCTAssertTrue(recoverForHarvest().isEmpty,
                       "a record currently staged for an in-flight harvest attempt must not be re-staged by a concurrent/later sweep")
     }
 
@@ -726,11 +733,11 @@ final class NREventPersistenceControllerTests: XCTestCase {
 
         sut.markEventsPendingConfirmation(eventUUIDs: ["in-flight-uuid"])
 
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        let grouped = sut.pendingGroupedRecoveryUploads()
-        XCTAssertEqual(grouped.count, 1)
-        XCTAssertEqual(grouped[0]["eventUUIDs"] as? [String], ["unrelated-uuid"],
-                       "only the in-flight record should be held back, not every record in the same sweep")
+        let recovered = recoverForHarvest()
+        XCTAssertEqual(recovered.count, 1, "only the in-flight record should be held back, not every record in the same sweep")
+        sut.confirmLastRecoveryHarvestSucceeded()
+        eventStore.synchronize()
+        XCTAssertTrue(eventStore.fetchAll().isEmpty)
     }
 
     func testRecoverEventuallyRecoversAfterConfirmationResolves() {
@@ -738,16 +745,14 @@ final class NREventPersistenceControllerTests: XCTestCase {
         eventStore.synchronize()
 
         sut.markEventsPendingConfirmation(eventUUIDs: ["in-flight-uuid"])
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        XCTAssertTrue(sut.pendingGroupedRecoveryUploads().isEmpty)
+        XCTAssertTrue(recoverForHarvest().isEmpty)
 
         // The in-flight harvest resolves (success or offline-persisted) and confirms,
         // deleting the persisted copy -- it must not resurrect as "still recoverable".
         sut.confirmLastRecoveryHarvestSucceeded()
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest()
-        XCTAssertTrue(sut.pendingGroupedRecoveryUploads().isEmpty,
+        XCTAssertTrue(recoverForHarvest().isEmpty,
                       "once confirmed, the event's persisted copy is gone -- nothing left to recover")
     }
 
@@ -758,10 +763,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
         eventStore.store(makeRecord(uuid: "uuid-b", sessionId: "session-B"))
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest(excludingSessionId: "session-A")
-        let grouped = sut.pendingGroupedRecoveryUploads()
-        XCTAssertEqual(grouped.count, 1)
-        let events = grouped[0]["events"] as? [[String: Any]]
+        let events: [[String: Any]]? = recoverForHarvest(excludingSessionId: "session-A")
         XCTAssertEqual(events?.count, 1)
         XCTAssertEqual(events?[0][kNRMA_RA_sessionId] as? String, "session-B")
     }
@@ -770,7 +772,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
         eventStore.store(makeRecord(uuid: "uuid-a", sessionId: "session-A"))
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest(excludingSessionId: "session-A")
+        _ = recoverForHarvest(excludingSessionId: "session-A")
         eventStore.synchronize()
 
         XCTAssertEqual(eventStore.fetchAll().count, 1,
@@ -784,8 +786,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
         eventStore.store(makeRecord(uuid: "uuid-a", sessionId: "session-A"))
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest(excludingSessionId: nil)
-        XCTAssertEqual(sut.pendingGroupedRecoveryUploads().count, 1)
+        XCTAssertEqual(recoverForHarvest(excludingSessionId: nil).count, 1)
     }
 
     func testRecoverAndClaimPartitionEventsWithNoDuplicatesOrGaps() {
@@ -793,10 +794,8 @@ final class NREventPersistenceControllerTests: XCTestCase {
         eventStore.store(makeRecord(uuid: "uuid-b", sessionId: "session-B"))
         eventStore.synchronize()
 
-        _ = sut.recoverPersistedEventsStagingForHarvest(excludingSessionId: "session-A")
-        let grouped = sut.pendingGroupedRecoveryUploads()
-        let recoveredSessionIds = Set(grouped.flatMap { bucket in
-            (bucket["events"] as! [[String: Any]]).map { $0[kNRMA_RA_sessionId] as? String }
+        let recoveredSessionIds = Set(recoverForHarvest(excludingSessionId: "session-A").map {
+            $0[kNRMA_RA_sessionId] as? String
         })
         let claimed = sut.claimPersistedEvents(forCrashSessionId: "session-A")
         let claimedSessionIds = Set(claimed.map { $0[kNRMA_RA_sessionId] as? String })
@@ -900,7 +899,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
 
     private func saveRealAgentId(_ realAgentId: UInt64, forSession sessionId: String) {
         manifestStore.store(NRSessionManifest(sessionId: sessionId, realAgentId: realAgentId, sessionStartMs: 0,
-                                              lastUpdateMs: 0, sessionAttributes: [:]))
+                                              lastUpdateMs: 0, sessionAttributes: [:], appVersion: Self.appVersion))
         manifestStore.synchronize()
     }
 }
@@ -932,12 +931,22 @@ final class NREventPersistenceStressTests: XCTestCase {
         super.tearDown()
     }
 
+    /// Stages recovery, then takes what's sendable for app version 1.0 / agentId 7.
+    private func recoverForHarvest(_ controller: NREventPersistenceController? = nil,
+                                   excludingSessionId: String? = nil) -> [[String: Any]] {
+        let target = controller ?? sut!
+        target.recoverPersistedEventsStagingForHarvest(excludingSessionId: excludingSessionId)
+        let batch = target.takeRecoveredEventsForHarvest(appVersion: "1.0", realAgentId: 7)
+        target.markRecoveredEventsPendingConfirmation(eventUUIDs: batch.eventUUIDs)
+        return batch.events
+    }
+
     private func record(_ i: Int, session: String = "s1", ts: Int64? = nil, attrs: [String: Any] = [:]) {
         // Recovery applies the session's saved realAgentId; give the session a connected one
         // unless the test already set it up.
         if manifestStore.manifest(forSessionId: session) == nil {
             manifestStore.store(NRSessionManifest(sessionId: session, realAgentId: 7, sessionStartMs: 0,
-                                                  lastUpdateMs: 0, sessionAttributes: [:]))
+                                                  lastUpdateMs: 0, sessionAttributes: [:], appVersion: "1.0"))
             manifestStore.synchronize()
         }
         sut.recordEvent(eventUUID: "uuid-\(i)", eventType: "Mobile", timestampMs: ts ?? Int64(i),
@@ -1013,10 +1022,10 @@ final class NREventPersistenceStressTests: XCTestCase {
                 live.lock(); let known = expectedLive.contains(victim); if known { expectedLive.remove(victim) }; live.unlock()
                 if known { self.sut.discardPersistedEvent(eventUUID: "uuid-\(victim)") }
             case 4:
-                _ = self.sut.recoverPersistedEventsStagingForHarvest()
+                _ = self.recoverForHarvest()
             default:
                 self.sessionStore.refreshSessionManifest(sessionId: "s1", nowMs: Int64(i))
-                self.sessionStore.writeSessionManifest(sessionId: "s1", realAgentId: 1, sessionStartMs: 0)
+                self.sessionStore.writeSessionManifest(sessionId: "s1", realAgentId: 7, sessionStartMs: 0, appVersion: "1.0")
             }
         }
         eventStore.synchronize(); manifestStore.synchronize()
@@ -1055,12 +1064,6 @@ final class NREventPersistenceStressTests: XCTestCase {
         XCTAssertEqual(Set(eventStore.fetchAll().map { $0.eventUUID }), ["uuid-2"])
     }
 
-    /// Recovered events are staged for grouped upload rather than returned; read them back from there.
-    private func recoveredUUIDs(from controller: NREventPersistenceController) -> [String] {
-        _ = controller.recoverPersistedEventsStagingForHarvest()
-        return controller.pendingGroupedRecoveryUploads().flatMap { $0["eventUUIDs"] as? [String] ?? [] }
-    }
-
     // 2c'. App terminated during an attempted harvest: the events were pulled for it, the upload
     // never completed, and nothing confirmed. They must still be on disk and recovered on relaunch.
     func testTerminationDuringHarvestLeavesEventsForRecoveryOnRelaunch() {
@@ -1071,7 +1074,7 @@ final class NREventPersistenceStressTests: XCTestCase {
 
         let relaunched = NREventPersistenceController(eventStore: NRFileEventStore(storePath: storePath),
                                                       sessionStore: NRSessionStore(manifestStore: NRSessionManifestStore(storePath: storePath)))
-        XCTAssertEqual(recoveredUUIDs(from: relaunched).count, 2,
+        XCTAssertEqual(recoverForHarvest(relaunched).count, 2,
                        "events from an interrupted harvest must be recovered, not lost")
     }
 
@@ -1082,23 +1085,22 @@ final class NREventPersistenceStressTests: XCTestCase {
         let relaunchedStore = NRFileEventStore(storePath: storePath)
         let relaunched = NREventPersistenceController(eventStore: relaunchedStore,
                                                       sessionStore: NRSessionStore(manifestStore: NRSessionManifestStore(storePath: storePath)))
-        let uuids = recoveredUUIDs(from: relaunched)
-        XCTAssertEqual(uuids.count, 2)
-        relaunched.confirmGroupedRecoveryUploadSucceeded(eventUUIDs: uuids)
+        XCTAssertEqual(recoverForHarvest(relaunched).count, 2)
+        relaunched.confirmLastRecoveryHarvestSucceeded()
         relaunchedStore.synchronize() // the delete is async; drain it before the next "launch" scans the disk
 
         let relaunchedAgain = NREventPersistenceController(eventStore: NRFileEventStore(storePath: storePath),
                                                            sessionStore: NRSessionStore(manifestStore: NRSessionManifestStore(storePath: storePath)))
-        XCTAssertEqual(recoveredUUIDs(from: relaunchedAgain).count, 0)
+        XCTAssertEqual(recoverForHarvest(relaunchedAgain).count, 0)
     }
 
     // 2d. Manifest write/refresh race: final manifest must be one of the written values and parseable.
     func testManifestRefreshRace() {
-        sessionStore.writeSessionManifest(sessionId: "s1", realAgentId: 1, sessionStartMs: 0)
+        sessionStore.writeSessionManifest(sessionId: "s1", realAgentId: 7, sessionStartMs: 0, appVersion: "1.0")
         manifestStore.synchronize()
         DispatchQueue.concurrentPerform(iterations: 2_000) { i in
             if i % 2 == 0 { self.sessionStore.refreshSessionManifest(sessionId: "s1", nowMs: Int64(i)) }
-            else { self.sessionStore.writeSessionManifest(sessionId: "s1", realAgentId: 1, sessionStartMs: 0) }
+            else { self.sessionStore.writeSessionManifest(sessionId: "s1", realAgentId: 7, sessionStartMs: 0, appVersion: "1.0") }
         }
         manifestStore.synchronize()
         XCTAssertNotNil(manifestStore.manifest(forSessionId: "s1"))
@@ -1164,7 +1166,7 @@ final class NREventPersistenceStressTests: XCTestCase {
     // The manifest lives beside its events; emptying a session removes its directory only once
     // nothing (events or manifest) is left.
     func testSessionDirectoryIsRemovedOnlyWhenEmpty() {
-        sessionStore.writeSessionManifest(sessionId: "s1", realAgentId: 1, sessionStartMs: 0)
+        sessionStore.writeSessionManifest(sessionId: "s1", realAgentId: 7, sessionStartMs: 0, appVersion: "1.0")
         record(1)
         eventStore.synchronize(); manifestStore.synchronize()
         sut.discardPersistedEvent(eventUUID: "uuid-1")
@@ -1241,7 +1243,7 @@ final class NREventPersistenceStressTests: XCTestCase {
     func testClaimRacingRecoverySweepAndRefreshPartitionsEvents() {
         let sessions = 6, perSession = 120
         for s in 0..<sessions {
-            sessionStore.writeSessionManifest(sessionId: "s\(s)", realAgentId: 1, sessionStartMs: 0)
+            sessionStore.writeSessionManifest(sessionId: "s\(s)", realAgentId: 7, sessionStartMs: 0, appVersion: "1.0")
         }
         recordSessions(sessions, perSession: perSession)
         manifestStore.synchronize()
@@ -1255,8 +1257,7 @@ final class NREventPersistenceStressTests: XCTestCase {
                 let c = self.sut.claimPersistedEvents(forCrashSessionId: "s3")
                 lock.lock(); claimed += c; lock.unlock()
             case 1:
-                _ = self.sut.recoverPersistedEventsStagingForHarvest(excludingSessionId: "s3")
-                let r = self.sut.pendingGroupedRecoveryUploads().flatMap { $0["events"] as? [[String: Any]] ?? [] }
+                let r = self.recoverForHarvest(excludingSessionId: "s3")
                 lock.lock(); recovered += r; lock.unlock()
             case 2:
                 self.sut.performRetentionSweep(nowMs: 1_000)

@@ -310,7 +310,8 @@
     // Attributes persist into the live session's manifest.
     [[NRSessionStore shared] writeSessionManifestWithSessionId:@"previous-session"
                                                    realAgentId:0
-                                                sessionStartMs:1000];
+                                                sessionStartMs:1000
+                                                    appVersion:@"1.0"];
 
     // Set attributes
     XCTAssertTrue([manager setSessionAttribute:attribute value:@"blurg"], @"Failed to successfully set session attribute");

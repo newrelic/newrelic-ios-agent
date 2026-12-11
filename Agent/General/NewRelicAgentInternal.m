@@ -628,7 +628,8 @@ static NSString* kNRMAAnalyticsInitializationLock = @"AnalyticsInitializationLoc
         int64_t sessionStartMs = (int64_t)([self.appSessionStartDate timeIntervalSince1970] * 1000.0);
         [[NRSessionStore shared] writeSessionManifestWithSessionId:self->_agentConfiguration.sessionIdentifier
                                                                   realAgentId:NRMA_getAgentId()
-                                                               sessionStartMs:sessionStartMs];
+                                                               sessionStartMs:sessionStartMs
+                                                                   appVersion:[NRMAAgentConfiguration connectionInformation].applicationInformation.appVersion];
     }
 
     NRMAReachability* r = [NewRelicInternalUtils reachability];
@@ -680,15 +681,13 @@ static NSString* kNRMAAnalyticsInitializationLock = @"AnalyticsInitializationLoc
     }
 #endif
 
-    // Recover events persisted by a previous force-quit/crashed session and stage them
-    // for the next harvest. Runs here, not in -initialize, since every caller starts the
-    // harvester only *after* this method, guaranteeing staging lands before its first execute.
+    // Stage events persisted by a previous force-quit/crashed session. Runs here, before this
+    // session records anything of its own. NRMAHarvester takes them once connect settles on
+    // this session's data_token (an event is only sent if it was recorded under the same app
+    // version and agentId) and adds them to the harvest data.
     if ([NRMAFlags shouldEnableEventPersistence]) {
         int64_t nowMs = (int64_t)([[NSDate date] timeIntervalSince1970] * 1000.0);
         [[NREventPersistenceController shared] performRetentionSweepWithNowMs:nowMs];
-
-        // Recovered events are staged internally for upload,
-        // flushed from NRMAHarvester once this session's connect succeeds
         [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:pendingCrashSessionId];
     }
 

@@ -91,13 +91,14 @@ extension AppDelegate {
         }
     }
 
-      // Headless driver for WebViewTerminationCrashReproViewController.swift.
+    // Headless driver for WebViewTerminationCrashReproViewController.swift.
     // On the iOS 26.5 simulator:
     //
     //   xcrun simctl launch --console <sim> com.newrelic.NRApp.bitcode -RunWebViewDeallocCrashRepro
     //
     // Prints "SURVIVED" if the app outlives the killed WebContent process.
     func runWebViewDeallocCrashReproIfRequested() {
+#if os(iOS)
         guard ProcessInfo.processInfo.arguments.contains("-RunWebViewDeallocCrashRepro") else { return }
 
         // Delay so NewRelic.start() has installed the WKWebView instrumentation.

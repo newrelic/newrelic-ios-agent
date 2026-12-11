@@ -1372,7 +1372,8 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
     // Recovery takes the realAgentId from the session's manifest, not from the event.
     [[NRSessionStore shared] writeSessionManifestWithSessionId:@"offline-persist-confirm-test-session"
                                                    realAgentId:7
-                                                sessionStartMs:0];
+                                                sessionStartMs:0
+                                                    appVersion:@"1.0"];
     [self addTeardownBlock:^{
         [[NRSessionStore shared] resetLiveStateForTesting];
         [[NRSessionStore shared] deleteAllManifestsForTesting];
@@ -1385,16 +1386,15 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
                                                             sessionId:@"offline-persist-confirm-test-session"];
 
     // Checks whether the sentinel is still on disk, via the same recovery sweep
-    // production uses. Recovered events are staged internally, not returned directly --
-    // read them back via -pendingGroupedRecoveryUploads (draining is in-memory only,
-    // so re-sweeping always reflects current disk state).
+    // production uses.
     BOOL (^containsSentinel)(void) = ^BOOL{
         [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:nil];
-        for (NSDictionary *bucket in [[NREventPersistenceController shared] pendingGroupedRecoveryUploads]) {
-            for (NSDictionary *candidate in bucket[@"events"]) {
-                if ([candidate[@"eventType"] isEqualToString:@"OfflinePersistConfirmSentinel"]) {
-                    return YES;
-                }
+        NRRecoveredEventBatch *batch = [[NREventPersistenceController shared] takeRecoveredEventsForHarvestWithAppVersion:@"1.0" realAgentId:7];
+        [[NREventPersistenceController shared] markRecoveredEventsPendingConfirmationWithEventUUIDs:batch.eventUUIDs];
+        NSArray *recovered = batch.events;
+        for (NSDictionary *candidate in recovered) {
+            if ([candidate[@"eventType"] isEqualToString:@"OfflinePersistConfirmSentinel"]) {
+                return YES;
             }
         }
         return NO;
