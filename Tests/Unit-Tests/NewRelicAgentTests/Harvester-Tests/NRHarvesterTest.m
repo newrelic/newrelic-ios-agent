@@ -1389,7 +1389,9 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
     // production uses.
     BOOL (^containsSentinel)(void) = ^BOOL{
         [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:nil];
-        NSArray *recovered = [[NREventPersistenceController shared] takeRecoveredEventsForHarvestWithAppVersion:@"1.0" realAgentId:7];
+        NRRecoveredEventBatch *batch = [[NREventPersistenceController shared] takeRecoveredEventsForHarvestWithAppVersion:@"1.0" realAgentId:7];
+        [[NREventPersistenceController shared] markRecoveredEventsPendingConfirmationWithEventUUIDs:batch.eventUUIDs];
+        NSArray *recovered = batch.events;
         for (NSDictionary *candidate in recovered) {
             if ([candidate[@"eventType"] isEqualToString:@"OfflinePersistConfirmSentinel"]) {
                 return YES;

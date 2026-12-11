@@ -8,6 +8,19 @@
 import Foundation
 @_implementationOnly import NewRelicPrivate
 
+/// Recovered events cleared for sending, with the UUIDs of their persisted copies.
+@objc(NRRecoveredEventBatch)
+@objcMembers
+public class NRRecoveredEventBatch: NSObject {
+    public let events: [[String: Any]]
+    public let eventUUIDs: [String]
+
+    init(events: [[String: Any]], eventUUIDs: [String]) {
+        self.events = events
+        self.eventUUIDs = eventUUIDs
+    }
+}
+
 /// Coordinates event persistence (`NRFileEventStore`): write, recovery, confirmation, and
 /// retention. Session attributes live in `NRSessionStore` and are persisted regardless of the
 /// event-persistence flag; this controller only reads them to attribute recovered events.
@@ -35,6 +48,11 @@ public class NREventPersistenceController: NSObject {
         let realAgentId: UInt64
     }
     private var stagedRecovered: [String: StagedEvent] = [:]
+    // Recovered events that went into the live harvestData, dropped once a harvest succeeds.
+    // Kept apart from `pendingConfirmationUUIDs`: harvestData dies with its harvester, so these
+    // are released on harvester stop (`releaseRecoveredPendingConfirmation`) and then recovered
+    // again, where a fresh event's pending UUID has no such second chance.
+    private var recoveredPendingUUIDs: Set<String> = []
     private let stateLock = NSLock()
 
     public override convenience init() {
@@ -90,11 +108,11 @@ public class NREventPersistenceController: NSObject {
 
         // This sweep can run again mid-process (foreground, startNewSessionForUserId:,
         // 4-hour restart) while an earlier harvest still has one of these events
-        // in flight and marked pending. Skip those so they don't get staged twice.
+        // in flight and marked pending, or while it is still staged. Skip those so they don't get staged twice.
         // Safe: pendingConfirmationUUIDs is in-memory only, so a skipped record is
         // still recoverable on the next launch.
         stateLock.lock()
-        let inFlightUUIDs = pendingConfirmationUUIDs
+        let inFlightUUIDs = pendingConfirmationUUIDs.union(recoveredPendingUUIDs).union(stagedRecovered.keys)
         stateLock.unlock()
 
         let records = eventStore.fetchAll().filter { $0.sessionId != excludingSessionId && !inFlightUUIDs.contains($0.eventUUID) }
@@ -121,8 +139,6 @@ public class NREventPersistenceController: NSObject {
         stateLock.lock()
         // Merge, not append -- a record re-discovered by a later sweep overwrites its entry.
         stagedRecovered.merge(staged) { _, new in new }
-        // Pending from here on, so a later sweep skips them until a harvest confirms them.
-        pendingConfirmationUUIDs.formUnion(staged.keys)
         stateLock.unlock()
     }
 
@@ -133,19 +149,23 @@ public class NREventPersistenceController: NSObject {
     /// agent ID as the running app. Every other event is deleted -- including one whose version
     /// or agent ID is unknown (no manifest, or one that didn't record the version) -- and counted
     /// in the DroppedAppUpdate metric. Mirrors the Android agent.
+    ///
+    /// The returned events are not yet pending: call `markRecoveredEventsPendingConfirmation`
+    /// once they are in the harvest data. Until then a later sweep recovers them again.
     @objc(takeRecoveredEventsForHarvestWithAppVersion:realAgentId:)
-    public func takeRecoveredEventsForHarvest(appVersion: String, realAgentId: UInt64) -> [[String: Any]] {
+    public func takeRecoveredEventsForHarvest(appVersion: String, realAgentId: UInt64) -> NRRecoveredEventBatch {
         stateLock.lock()
         let staged = stagedRecovered
         stagedRecovered.removeAll()
         stateLock.unlock()
-        guard !staged.isEmpty else { return [] }
 
-        var sendable: [[String: Any]] = []
+        var events: [[String: Any]] = []
+        var eventUUIDs: [String] = []
         var droppedUUIDs: [String] = []
         for (uuid, event) in staged {
             if event.appVersion == appVersion, event.realAgentId > 0, event.realAgentId == realAgentId {
-                sendable.append(event.json)
+                events.append(event.json)
+                eventUUIDs.append(uuid)
             } else {
                 droppedUUIDs.append(uuid)
             }
@@ -154,12 +174,28 @@ public class NREventPersistenceController: NSObject {
         if !droppedUUIDs.isEmpty {
             NRLOG_AGENT_WARNING("NREventPersistence: dropped \(droppedUUIDs.count) persisted event(s) recorded under another app version or agentId")
             NRMASupportMetricHelper.enqueueEventPersistenceDroppedAppUpdateMetric(withCount: UInt(droppedUUIDs.count))
-            stateLock.lock()
-            pendingConfirmationUUIDs.subtract(droppedUUIDs)
-            stateLock.unlock()
             eventStore.delete(eventUUIDs: droppedUUIDs)
         }
-        return sendable
+        return NRRecoveredEventBatch(events: events, eventUUIDs: eventUUIDs)
+    }
+
+    /// Call once a taken batch is in the harvest data. Its events are then deleted by the next
+    /// `confirmLastRecoveryHarvestSucceeded`, and skipped by sweeps until then.
+    @objc(markRecoveredEventsPendingConfirmationWithEventUUIDs:)
+    public func markRecoveredEventsPendingConfirmation(eventUUIDs: [String]) {
+        guard !eventUUIDs.isEmpty else { return }
+        stateLock.lock()
+        recoveredPendingUUIDs.formUnion(eventUUIDs)
+        stateLock.unlock()
+    }
+
+    /// Forgets which recovered events were in the harvest data, so the next sweep stages them
+    /// again. For when the harvester is stopped or replaced: its harvest data, and any recovered
+    /// event not yet sent from it, is gone, but the events are still on disk.
+    @objc public func releaseRecoveredPendingConfirmation() {
+        stateLock.lock()
+        recoveredPendingUUIDs.removeAll()
+        stateLock.unlock()
     }
 
     /// Manifest found -> its sessionAttributes. Missing/corrupt -> empty (graceful
@@ -237,8 +273,9 @@ public class NREventPersistenceController: NSObject {
     /// confirm); overlapping harvests would need per-harvest batches.
     public func confirmLastRecoveryHarvestSucceeded() {
         stateLock.lock()
-        let uuids = pendingConfirmationUUIDs
+        let uuids = pendingConfirmationUUIDs.union(recoveredPendingUUIDs)
         pendingConfirmationUUIDs.removeAll()
+        recoveredPendingUUIDs.removeAll()
         stateLock.unlock()
         eventStore.delete(eventUUIDs: Array(uuids))
     }
@@ -248,6 +285,7 @@ public class NREventPersistenceController: NSObject {
     @objc public func clearPendingConfirmationForTesting() {
         stateLock.lock()
         pendingConfirmationUUIDs.removeAll()
+        recoveredPendingUUIDs.removeAll()
         stateLock.unlock()
     }
 
@@ -259,6 +297,7 @@ public class NREventPersistenceController: NSObject {
     @objc public func purgeAll() {
         stateLock.lock()
         pendingConfirmationUUIDs.removeAll()
+        recoveredPendingUUIDs.removeAll()
         stagedRecovered.removeAll()
         stateLock.unlock()
         sessionStore.discardLiveSession()

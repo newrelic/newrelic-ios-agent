@@ -327,12 +327,14 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
 - (void) addRecoveredEventsForConfiguration:(NRMAHarvesterConfiguration*)configuration
 {
     if (![NRMAFlags shouldEnableEventPersistence]) return;
-    NSArray* recoveredEvents = [[NREventPersistenceController shared]
-                                takeRecoveredEventsForHarvestWithAppVersion:[NRMAAgentConfiguration connectionInformation].applicationInformation.appVersion ?: @""
-                                                                realAgentId:(uint64_t)configuration.data_token.realAgentId];
-    if (recoveredEvents.count > 0) {
-        NRLOG_AGENT_VERBOSE(@"NREventPersistence: adding %lu recovered event(s) to harvest data", (unsigned long)recoveredEvents.count);
-        [NRMAHarvestController addRecoveredAnalyticsEvents:recoveredEvents];
+    NREventPersistenceController* persistence = [NREventPersistenceController shared];
+    NRRecoveredEventBatch* batch = [persistence takeRecoveredEventsForHarvestWithAppVersion:[NRMAAgentConfiguration connectionInformation].applicationInformation.appVersion ?: @""
+                                                                                realAgentId:(uint64_t)configuration.data_token.realAgentId];
+    if (batch.events.count == 0) return;
+    NRLOG_AGENT_VERBOSE(@"NREventPersistence: adding %lu recovered event(s) to harvest data", (unsigned long)batch.events.count);
+    // Pending only once they're in the harvest data -- otherwise they stay recoverable.
+    if ([NRMAHarvestController addRecoveredAnalyticsEvents:batch.events]) {
+        [persistence markRecoveredEventsPendingConfirmationWithEventUUIDs:batch.eventUUIDs];
     }
 }
 

@@ -121,6 +121,10 @@ static NSObject* NRMAHarvestControllerAccessorLock;
 
 + (void) deinitialize
 {
+    // The harvest data goes with the controller; recovered events not yet sent from it are
+    // still on disk, so let the next sweep stage them again.
+    [[NREventPersistenceController shared] releaseRecoveredPendingConfirmation];
+
     // Serialize teardown on the initialization lock so it cannot interleave with
     // +initialize: (which holds the same lock). +stop calls this while already
     // holding the lock and @synchronized is recursive, so the reentrant acquire is
@@ -432,11 +436,11 @@ static NSObject* NRMAHarvestControllerAccessorLock;
     }
 }
 
-+ (void) addRecoveredAnalyticsEvents:(NSArray*)events
++ (BOOL) addRecoveredAnalyticsEvents:(NSArray*)events
 {
-    if (events.count == 0) return;
+    if (events.count == 0) return YES;
     NRMAHarvestData* harvestData = [[self class] harvestData];
-    if (harvestData == nil) return;
+    if (harvestData == nil) return NO;
     @synchronized(harvestData) {
         NSError *error = nil;
         NSData *eventsData = [NRMAJSON dataWithJSONObject:events options:0 error:&error];
@@ -445,6 +449,7 @@ static NSObject* NRMAHarvestControllerAccessorLock;
         }
         [harvestData.analyticsEvents addEvents:events];
     }
+    return YES;
 }
 
 + (void) addHarvestableActivity:(NRMAHarvestableActivity*)activity

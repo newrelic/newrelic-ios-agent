@@ -419,7 +419,9 @@ final class NREventPersistenceControllerTests: XCTestCase {
                                    excludingSessionId: String? = nil) -> [[String: Any]] {
         let target = controller ?? sut!
         target.recoverPersistedEventsStagingForHarvest(excludingSessionId: excludingSessionId)
-        return target.takeRecoveredEventsForHarvest(appVersion: Self.appVersion, realAgentId: 7)
+        let batch = target.takeRecoveredEventsForHarvest(appVersion: Self.appVersion, realAgentId: 7)
+        target.markRecoveredEventsPendingConfirmation(eventUUIDs: batch.eventUUIDs)   // as NRMAHarvester does
+        return batch.events
     }
 
     func testRecoverReturnsTheRecoveredEvents() {
@@ -512,6 +514,53 @@ final class NREventPersistenceControllerTests: XCTestCase {
         XCTAssertTrue(recoverForHarvest(excludingSessionId: "crash").isEmpty)
         eventStore.synchronize()
         XCTAssertEqual(eventStore.fetchAll().count, 1)
+    }
+
+    // A harvester restart replaces harvestData, so recovered events that were in it are gone
+    // without having been sent. They must be recoverable again, not skipped as "pending" and
+    // then deleted by the new session's first successful harvest.
+    func testRecoveredEventsAreRecoveredAgainAfterTheHarvesterIsReleased() {
+        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
+        eventStore.synchronize()
+
+        XCTAssertEqual(recoverForHarvest().count, 1)
+        XCTAssertTrue(recoverForHarvest().isEmpty, "still pending while its harvest data is alive")
+
+        sut.releaseRecoveredPendingConfirmation()
+        XCTAssertEqual(recoverForHarvest().count, 1, "released events must be staged again")
+
+        sut.confirmLastRecoveryHarvestSucceeded()
+        eventStore.synchronize()
+        XCTAssertTrue(eventStore.fetchAll().isEmpty)
+    }
+
+    func testReleasingDoesNotCauseAnUnsentRecoveredEventToBeDeletedByALaterHarvest() {
+        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
+        eventStore.synchronize()
+
+        XCTAssertEqual(recoverForHarvest().count, 1)
+        sut.releaseRecoveredPendingConfirmation()   // harvester replaced; its harvest data is gone
+        sut.confirmLastRecoveryHarvestSucceeded()   // the new session's first harvest succeeds
+        eventStore.synchronize()
+
+        XCTAssertEqual(eventStore.fetchAll().count, 1, "an event that never went out must stay on disk")
+    }
+
+    // addRecoveredAnalyticsEvents: returns NO with no harvest data; the events must then not be
+    // marked pending, or they'd be skipped by sweeps and deleted by the next successful harvest.
+    func testATakenBatchThatWasNeverAddedToAHarvestIsNotPending() {
+        eventStore.store(makeRecord(uuid: "uuid-1", sessionId: "session-1"))
+        eventStore.synchronize()
+
+        sut.recoverPersistedEventsStagingForHarvest()
+        let batch = sut.takeRecoveredEventsForHarvest(appVersion: Self.appVersion, realAgentId: 7)
+        XCTAssertEqual(batch.events.count, 1)
+        // no markRecoveredEventsPendingConfirmation: it was never added to a harvest
+
+        sut.confirmLastRecoveryHarvestSucceeded()
+        eventStore.synchronize()
+        XCTAssertEqual(eventStore.fetchAll().count, 1)
+        XCTAssertEqual(recoverForHarvest().count, 1, "and a later sweep recovers it")
     }
 
     func testUnconfirmedRecoveryLeavesEventsOnDisk() {
@@ -887,7 +936,9 @@ final class NREventPersistenceStressTests: XCTestCase {
                                    excludingSessionId: String? = nil) -> [[String: Any]] {
         let target = controller ?? sut!
         target.recoverPersistedEventsStagingForHarvest(excludingSessionId: excludingSessionId)
-        return target.takeRecoveredEventsForHarvest(appVersion: "1.0", realAgentId: 7)
+        let batch = target.takeRecoveredEventsForHarvest(appVersion: "1.0", realAgentId: 7)
+        target.markRecoveredEventsPendingConfirmation(eventUUIDs: batch.eventUUIDs)
+        return batch.events
     }
 
     private func record(_ i: Int, session: String = "s1", ts: Int64? = nil, attrs: [String: Any] = [:]) {

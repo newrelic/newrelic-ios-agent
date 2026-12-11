@@ -427,7 +427,9 @@
 - (NSArray<NSDictionary *> *)stagedRecoveredEvents {
     [[NREventPersistenceController shared] clearPendingConfirmationForTesting];
     [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:nil];
-    return [[NREventPersistenceController shared] takeRecoveredEventsForHarvestWithAppVersion:@"1.0" realAgentId:1234];
+    NRRecoveredEventBatch *batch = [[NREventPersistenceController shared] takeRecoveredEventsForHarvestWithAppVersion:@"1.0" realAgentId:1234];
+    [[NREventPersistenceController shared] markRecoveredEventsPendingConfirmationWithEventUUIDs:batch.eventUUIDs];
+    return batch.events;
 }
 
 // Cleanup: sweeps and confirms (deletes) the recovered events, so this test's sentinel

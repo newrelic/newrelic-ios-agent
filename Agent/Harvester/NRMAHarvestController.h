@@ -81,7 +81,8 @@
 // Stages already-resolved recovered events as plain JSON dictionaries. Unlike
 // +addHarvestableAnalytics:, never touches harvestData.analyticsAttributes, so a
 // recovered session's attributes can't clobber the current session's.
-+ (void) addRecoveredAnalyticsEvents:(NSArray* _Nonnull)events;
+// Returns NO when there is no harvest data to add them to.
++ (BOOL) addRecoveredAnalyticsEvents:(NSArray* _Nonnull)events;
 @end
 
 #ifdef __cplusplus
