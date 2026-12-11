@@ -69,6 +69,7 @@ struct AddExpenseScreen: View {
                 }
             }
             .navigationTitle("Add Expense")
+            .onAppear { ScreenTraffic.send(for: .swiftUIAddExpense) }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

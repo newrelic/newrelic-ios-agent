@@ -147,7 +147,22 @@ final class NRCollectorStub {
             return "crumb     \(pad(string(event, "name"), 28)) currentView=\(string(event, "currentView"))"
 
         case "MobileRequest", "MobileRequestError":
-            return "\(pad(type, 18)) \(string(event, "requestUrl")) → \(string(event, "statusCode"))"
+            // The error code for a failure, the status otherwise; `scenario=` is the tracked header the
+            // Network Requests screen sets on each request, so a line can be traced to its scenario.
+            var line = "\(pad(type, 18)) \(string(event, "requestMethod")) \(string(event, "requestUrl"))"
+            if event["networkErrorCode"] != nil {
+                line += " → error \(string(event, "networkErrorCode"))"
+            } else {
+                line += " → \(string(event, "statusCode"))"
+            }
+            if let scenario = event[NetworkScenarioRunner.scenarioHeader] as? String {
+                line += " scenario=\(scenario)"
+            }
+            // The screen that sent it (ScreenTraffic) next to the view the agent credited it to.
+            if let screen = event[ScreenTraffic.screenHeader] as? String {
+                line += " screen=\"\(screen)\" currentView=\"\(string(event, "currentView"))\""
+            }
+            return line
 
         case "MobileHandledException":
             return "handled   \(string(event, "name")): \(string(event, "exceptionMessage"))"

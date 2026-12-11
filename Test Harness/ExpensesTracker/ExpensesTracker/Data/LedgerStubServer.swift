@@ -22,6 +22,9 @@
 //      GET    /simulate/status/:code/:nonce          → same, with a cache-busting nonce so each call
 //                                                      is a distinct URL (the "unique" menu items)
 //
+//      *      /net/...                               → the Network Requests screen's routes; listed in
+//                                                      LedgerStubServer+NetworkLab.swift
+//
 //  Every mutating route replies with the full ledger, so a caller never has to guess whether its
 //  local copy is still right — the same guarantee Firebase's snapshot listeners gave for free.
 //
@@ -37,7 +40,8 @@ final class LedgerStubServer {
     static let port: UInt16 = 8081
     static var baseURL: String { "http://127.0.0.1:\(port)" }
 
-    private let server = HttpServer()
+    /// Internal rather than private so LedgerStubServer+NetworkLab.swift can register its routes on it.
+    let server = HttpServer()
     private var isRunning = false
 
     /// Guards `ledgers`, which Swifter touches from its own connection queues.
@@ -76,6 +80,7 @@ final class LedgerStubServer {
         seedIfEmpty()
         registerLedgerRoutes()
         registerSimulationRoutes()
+        registerNetworkLabRoutes()
 
         do {
             try server.start(Self.port, forceIPv4: true)

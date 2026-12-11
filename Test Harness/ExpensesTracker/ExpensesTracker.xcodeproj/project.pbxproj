@@ -7,136 +7,141 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		08F50BF4C1CFC66FB9EA3CF9 /* HttpResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14DCBCA95AECCE1742B668AA /* HttpResponse.swift */; };
-		0B89C05F1460D12AA9AB46BA /* ExpenseListScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FE3D24A38AC6AC387C6BF71 /* ExpenseListScreen.swift */; };
-		0C4C14410748CC6188EFD2C5 /* HttpRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BCB85E1B00759A36264C59A /* HttpRouter.swift */; };
-		0F866D5D379F1B918370FC83 /* Socket.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33578C53A71E3A5BEB08E193 /* Socket.swift */; };
-		114AD4D1BF910410839E48AF /* String+File.swift in Sources */ = {isa = PBXBuildFile; fileRef = 201C146390B81489E6738786 /* String+File.swift */; };
-		1C19A80B10E41BD2FE375A20 /* RegistrationViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC177D58B174D8FCFE9505D3 /* RegistrationViewController.swift */; };
-		1F8BD73CB5582CA0AB8FA2B6 /* NRCollectorStub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28725B387BEB20593CC8635D /* NRCollectorStub.swift */; };
-		203037E5503F7B2739162C7C /* Errno.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9993FF3561E55E58B588EE58 /* Errno.swift */; };
-		24F432D7B567D8BE9C548A54 /* HttpServerIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = B970456F524C52F97FF62A8C /* HttpServerIO.swift */; };
-		25AE4BA1B6E3C6835C46E318 /* String+SHA1.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9CD30BFAA038216B4AADE14 /* String+SHA1.swift */; };
-		274929FE41AF4C123BCAC390 /* NewRelicTestMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF76A83CADA9E7CF26004B80 /* NewRelicTestMenu.swift */; };
-		2C2704E46DE39D02E2802EF5 /* DashboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0A223AC387A2A9F62C55A10 /* DashboardViewController.swift */; };
-		2DDAE60D2CF909A832DF0B63 /* String+Misc.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BDAE7BA7579F7D117D85DFB /* String+Misc.swift */; };
-		2FF51A2929DF08FDEDE3CFF0 /* MimeTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DA4CFA0B58B18C249C79FC1 /* MimeTypes.swift */; };
-		3A5CA3B173BD89EA7431583E /* ExpenseDetailScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C901EDA3A24C2BD9F1ACA88 /* ExpenseDetailScreen.swift */; };
-		3E4434642C7B144D2E303FCB /* RecordEditorViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE91C6DF364D37815E2EE336 /* RecordEditorViewController.swift */; };
-		3EEC28A3B2CEA087CE1F3640 /* LedgerListViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4176CCFCDCDEE17D4B9A8D2 /* LedgerListViewController.swift */; };
-		413FA53B5B0D722A6E1DA296 /* ExpenseItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DA634A7E9D7A90CFDF7297B /* ExpenseItem.swift */; };
-		44018C233768F9DCACD56339 /* SideMenuViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB8B97BF4CD989A63BFFD4E3 /* SideMenuViewController.swift */; };
-		5244863FBC9C00351EFDFA37 /* ExpenseImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B7167AF7FBA44F6EB1A55DE /* ExpenseImage.swift */; };
-		56E62E639A243B34AA295775 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 245289840EFBBD5BA6BAC0B9 /* Foundation.framework */; };
-		5823A64D8E5B7E029F2B349B /* LedgerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 981BFEE9E025567527366749 /* LedgerStore.swift */; };
-		59CCE38A263C078DC613607E /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B480992BEC6C20494DBAEAC /* AppDelegate.swift */; };
-		5EAA9C6B87D0160DFCD6199C /* HTTPParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4873759ED27BA454F199C40B /* HTTPParser.swift */; };
-		60D996F36064900C19CD9C9A /* HttpRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06CA4F4E55C49E4BAEDDC6A /* HttpRequest.swift */; };
-		61976D130AB54D3B02F9D993 /* AppFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F923D0EC892A164FC60A9B71 /* AppFlow.swift */; };
-		62B227C9A696799A0D8F4008 /* LedgerStubServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04997500627F562907C1AD41 /* LedgerStubServer.swift */; };
-		67D9B39548BE6563281A94A2 /* String+BASE64.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A59AD7324D58639937E8F62 /* String+BASE64.swift */; };
-		6B31BAB997306A18393B9ADA /* SwiftUISectionHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF38FEB53A22E86B49B2DE6E /* SwiftUISectionHost.swift */; };
-		74517E015127FC8D2C842025 /* NewRelic.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = C7F7318B74B9E548033369CF /* NewRelic.framework */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		7AA942B55C661C5FA9F01C20 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C0542569DBB8516737DCE2C /* Theme.swift */; };
-		7F07BE9FF73A32253BF9D217 /* SplashViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3413C25CA32B1C47C2858CE0 /* SplashViewController.swift */; };
-		80F43F50B97DBC3D13758130 /* Socket+File.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDD3505703EBDB276E505212 /* Socket+File.swift */; };
-		81EA53E5588BF19CF5D8EBCF /* Files.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55A3B03188A520B3B49DBA9 /* Files.swift */; };
-		88E728F46717DC22DF0B24BA /* RecordStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32355AE93842F8D7B9CAB667 /* RecordStripView.swift */; };
-		89C9EAA1E55B1B9B41C218A4 /* InstrumentedViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5333ADF8765523F6684EE544 /* InstrumentedViewController.swift */; };
-		909BA5A31ECC512823D63BCE /* Scopes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F12BFF9A36E731166747CAA /* Scopes.swift */; };
-		919BDC28FF9499B1CD1F320F /* UIViewController+Toast.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB02706D3E2663FAFE037E83 /* UIViewController+Toast.swift */; };
-		A2AADA29E29CF80A3877A298 /* NRAPI-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 222152BD539B6EF26F06781B /* NRAPI-Info.plist */; };
-		A4FB7C266CCE3924E0E719A9 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5527B640C9A5BCF05F441168 /* SceneDelegate.swift */; };
-		ABAF5426F82A7E4759F74F50 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7657EF9EF87D274AB0A5A683 /* Assets.xcassets */; };
-		AC1FF7EB97459B3CF4373199 /* AddExpenseScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A59D6DD8AFF561BCFAAA34 /* AddExpenseScreen.swift */; };
-		AD1C248DDEEAE87FF925A40E /* ViewName.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9966C4CEEBFE581971A0C18E /* ViewName.swift */; };
-		B1881CAF725D4866080D2E91 /* IncomeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F264F40152BDC909DC4781A6 /* IncomeViewController.swift */; };
-		B18A63444D34DA66612146B3 /* Process.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF7F1C77C57011FC56C95B43 /* Process.swift */; };
-		C12516293AFD33D4F209BD5C /* ForgotPasswordViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36580A8CE8C1EFE99DD08238 /* ForgotPasswordViewController.swift */; };
-		C1841BF93AF761E4ECDD5EBA /* NumberFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ADF5188246DD15BB6558014 /* NumberFormatting.swift */; };
-		C91605E19D467BE63EF4027C /* HttpServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E667B0ED2E5567815625DA1D /* HttpServer.swift */; };
-		CA4E9F0819F10B2E80FE4DB2 /* Socket+Server.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D026A36D5F018172B324B2D /* Socket+Server.swift */; };
-		CD988449ECE48BF800CE7072 /* AuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E4AF754433D11341EA7076D /* AuthService.swift */; };
-		D4262507BD5B54A61BFE7FC2 /* LedgerRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C702ED8484A60D00ED9E637 /* LedgerRecord.swift */; };
-		D784A51335A449AEE44F3C10 /* HomeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A776C940AD1259346605D78F /* HomeViewController.swift */; };
-		DC72BD320718DC2ECD03D07B /* AppLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53B4D90B6C90DCAAD93A8C66 /* AppLog.swift */; };
-		E568D366C9DA7F68986F7085 /* RecordCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80194572A017BACC45D81892 /* RecordCell.swift */; };
-		E9DC2DD82AC2F40E94D0555D /* NewRelicConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40DB447B17FD6A4B9CA00031 /* NewRelicConfig.swift */; };
-		EDDDC24175F57193946D652E /* ExpenseViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 464BFE1FC7DFED50AD0E2C42 /* ExpenseViewController.swift */; };
-		EE8BCCD49D25E50095B71150 /* WebSockets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66041DF042CD72DF851A3925 /* WebSockets.swift */; };
-		F09BEB81CCA3F333EF92D86A /* LoginViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4A2456D6FA73C62DD3C43FF /* LoginViewController.swift */; };
-		F3C4F976BD6E760A5F01A635 /* ErrorReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABE724D67AC3B6E1135A1D2E /* ErrorReporter.swift */; };
-		F7755B6724E35D41CDFF7334 /* ExpenseItemCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C95BED6B6F5FF8AD750E2290 /* ExpenseItemCard.swift */; };
-		FA554D9966CCA58799B401CE /* NewRelic.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C7F7318B74B9E548033369CF /* NewRelic.framework */; };
+		0A0D18BE44807A1B5182EC93 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A45BF08F7B82EE119A7AD0A /* AppDelegate.swift */; };
+		0A468C8A7837791EF25AFEFE /* LoginViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B970791053B41A1AEF7F2F20 /* LoginViewController.swift */; };
+		0CFEDBD610DEB70ACE7AB3A4 /* Socket+File.swift in Sources */ = {isa = PBXBuildFile; fileRef = E693488E72458F6948C79014 /* Socket+File.swift */; };
+		0E0783480C39E3301D8B732A /* NumberFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9999A33E7AD4B8137EEB50D /* NumberFormatting.swift */; };
+		116BD21F32D6E3C086BF665B /* ExpenseItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 913EFEB61FE29868E510C7C1 /* ExpenseItem.swift */; };
+		15AB07769C90F77D4345ECD0 /* IncomeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90C4455B3A3BC869F1B0ADA0 /* IncomeViewController.swift */; };
+		167552357BEB5EBB2DF7CEBF /* RecordCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D3CFCC44EAC3E6128F7C1A4 /* RecordCell.swift */; };
+		1BFBB9FD274FDCC5DE19E500 /* Files.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EDFAE16C14316477AEC4DA2 /* Files.swift */; };
+		1C1F05C01D3B3C02578F6C5F /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07B37A576957EAA67FB9F51E /* Theme.swift */; };
+		22D22A9B130F046139DCEEE3 /* InstrumentedViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1C2E82C5F27A62A94A0F413 /* InstrumentedViewController.swift */; };
+		29C8D6414214F476FCAC7FE3 /* NewRelicConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41095B16D8C887712C9C257C /* NewRelicConfig.swift */; };
+		2D0B0E241F4C52365FA993EE /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE2CFDD80B0D10893F0A52C2 /* SceneDelegate.swift */; };
+		30188AB75C74CE236983384F /* LedgerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CF40980AD9517B94EAD5BC1 /* LedgerStore.swift */; };
+		34B07BAAB4DAFF8F60E55C89 /* NewRelic.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9F289B1C8BE13D6220FA8436 /* NewRelic.framework */; };
+		37E6679D32E537AE923C037B /* LedgerStubServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12E3213F4828C012043D830 /* LedgerStubServer.swift */; };
+		4247778E10DFFE70AC2200CE /* HomeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B64D200FA2235D40810B329A /* HomeViewController.swift */; };
+		4519AF9E9CA297EA42D1CF89 /* Errno.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCD6CE13D02303C9B863AF29 /* Errno.swift */; };
+		484F64DC741EA59D1C6E150E /* NewRelicTestMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 704325AE19BAAD49DC31E202 /* NewRelicTestMenu.swift */; };
+		51CECF2C8E5DC98D04BF5532 /* NetworkScenario.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23DFD1DFC63C5136DC7569EA /* NetworkScenario.swift */; };
+		52B9AED02645F60F29644730 /* RegistrationViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DECF1A139F0E7B2688DAA7B /* RegistrationViewController.swift */; };
+		53F55468D7E2B61A06957307 /* NetworkScenarioRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 710B19634B1CD4D6F4A56417 /* NetworkScenarioRunner.swift */; };
+		566A76AE37C2D5821D233B5E /* AuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBA9E34B01CD43FC41C06349 /* AuthService.swift */; };
+		5AB280A26F301BF033A2EF57 /* ExpenseDetailScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = E85F445EC9164CC54AFCA81E /* ExpenseDetailScreen.swift */; };
+		5B759228B26F5C370D478730 /* ExpenseViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F9C45D2018110E80969E1A7 /* ExpenseViewController.swift */; };
+		5BE71D092BF342FF343E8D79 /* ViewName.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94F6B7B66374E9177A575115 /* ViewName.swift */; };
+		618D7810F814EB365E966B81 /* HttpResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12590D1B2D7CE1CF4544C6BE /* HttpResponse.swift */; };
+		625A2C89854F29CF224AE5E4 /* RecordStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF2486B6AA1015E2AA843DE8 /* RecordStripView.swift */; };
+		72525B0F176DE1C35E78BF08 /* ScreenTraffic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06635EA9B716C147B0334AB8 /* ScreenTraffic.swift */; };
+		7520D27B2804C6944344EA45 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9185C38E21231E340C0A0E5E /* Assets.xcassets */; };
+		7857599D1F637D3F09C28BE7 /* Process.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F080635B486C9AC0981F778 /* Process.swift */; };
+		7B12E4F2CBD56ADBB5FCA232 /* String+BASE64.swift in Sources */ = {isa = PBXBuildFile; fileRef = E92F542DF9D0D3949859A93F /* String+BASE64.swift */; };
+		7BCD51EE2626958FF6B25CFB /* LedgerListViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D66E309535D40C85F1EA8268 /* LedgerListViewController.swift */; };
+		7F48AD8424EB1B8E4479EDC9 /* HttpServerIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = B492FA7272D3430CB48043A2 /* HttpServerIO.swift */; };
+		85A06A6D756F1F78A69B5A74 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B871DB7F434F221C3848228C /* Foundation.framework */; };
+		8D3BF86B872AFFCBCBDFAD77 /* HttpRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6C75A023BBB94EF437C5AF4 /* HttpRouter.swift */; };
+		9179BED35075602533F3463A /* Socket+Server.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDCF7FFCD9D9BD47D3965C31 /* Socket+Server.swift */; };
+		9AACE826B1FBBB08FC6C90BD /* Scopes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C4C3DFDEC3A732A043BE022 /* Scopes.swift */; };
+		9F3AFE3789D9EEEE80B1D5F2 /* UIViewController+Toast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 362B1ADF25625F93E578C0C4 /* UIViewController+Toast.swift */; };
+		9FEB033EF2AF74E428CA939E /* MimeTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF957217FB3DB9F6CBDDA9EE /* MimeTypes.swift */; };
+		A2C51B427E0A998A097B0228 /* Socket.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CA652A00EC47BB10C9D2F8F /* Socket.swift */; };
+		A436F42C84E1C4127DB72A24 /* DashboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7F4F1FFF855617658CF86A1 /* DashboardViewController.swift */; };
+		A9FC3EB5ADD266F6D4FC2096 /* LedgerRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 745E6EAE88F84DD4ADAF8534 /* LedgerRecord.swift */; };
+		AA620030EE2B1AFE352EA5DF /* ExpenseItemCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AEEF1B0F61567208F00F818 /* ExpenseItemCard.swift */; };
+		ACED8504DEFD8A14276ACDD7 /* SideMenuViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABB56FF98EFAECA3037B28A3 /* SideMenuViewController.swift */; };
+		AF12E7BEEC0D78D7F058CC8B /* NewRelic.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 9F289B1C8BE13D6220FA8436 /* NewRelic.framework */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AFDE6795CB18EF723DB5212A /* HttpRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBECEA6C28ABB9772A07F9DD /* HttpRequest.swift */; };
+		B24EFD54CE41BD254E774447 /* AppFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B713F1E4BECA29E1A41390F /* AppFlow.swift */; };
+		B8708C275AFC7A15C0930D91 /* RecordEditorViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AEA3DD0F842020C85316BB7 /* RecordEditorViewController.swift */; };
+		B990D633EBD51D44235F92FA /* SwiftUISectionHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5108BDDB3F561921612BA7BC /* SwiftUISectionHost.swift */; };
+		BB78A00903871EFEBBF14261 /* SplashViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23836B3228102D2495C04747 /* SplashViewController.swift */; };
+		C045B8DD0938D0D50AC54161 /* AppLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10299EA5B03ACA0CC670142D /* AppLog.swift */; };
+		C2BF4BAE2DCC50FBED9CB86C /* String+Misc.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC51EE0393BDDFBD11357F6 /* String+Misc.swift */; };
+		CCC99CD927773C3CA5CEE3BD /* WebSockets.swift in Sources */ = {isa = PBXBuildFile; fileRef = F56395F2EE2929883BF7894C /* WebSockets.swift */; };
+		D6BE4B4B36533B5F7D390870 /* ForgotPasswordViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29E6D763B61F1B47A5131DCA /* ForgotPasswordViewController.swift */; };
+		D6EDD69B4AA4B2C32136D624 /* HttpServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 554785664EA5B99F5B478488 /* HttpServer.swift */; };
+		DADD85B4CF94B010A10A7C63 /* NetworkRequestsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 494418C03DC8505456E2109B /* NetworkRequestsViewController.swift */; };
+		DB899E38DA8A294A6C159E92 /* ExpenseListScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93708E4753638A536CD3D410 /* ExpenseListScreen.swift */; };
+		DD9C1A027A6C5226DA4782D9 /* ErrorReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1886D9DEE4299508A6A18861 /* ErrorReporter.swift */; };
+		E62F8A682747711E0FBF5129 /* HTTPParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FE45414D90D0270FA7F9A00 /* HTTPParser.swift */; };
+		E8549F4EEDA871CF367FC9C8 /* NRCollectorStub.swift in Sources */ = {isa = PBXBuildFile; fileRef = A308A00294411D6AF6AF4BF2 /* NRCollectorStub.swift */; };
+		EA7A22FEB29111E58B118B8D /* ExpenseImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1672159F1BF36E4307E9C19B /* ExpenseImage.swift */; };
+		F0B8A5A9AF322C4F97E46131 /* String+SHA1.swift in Sources */ = {isa = PBXBuildFile; fileRef = B754F78D0C76DE0D2B4F576E /* String+SHA1.swift */; };
+		F165389D12CB4A6DB1846D56 /* LedgerStubServer+NetworkLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31DD3F47FC4D6D73B66C6C61 /* LedgerStubServer+NetworkLab.swift */; };
+		F738A4CB521F593B74392E2A /* NRAPI-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 20298F22A111DD72479784E1 /* NRAPI-Info.plist */; };
+		F86E8B7E7A1AAC71528DB2FF /* AddExpenseScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F54A266BCFCF9B7A77ACC890 /* AddExpenseScreen.swift */; };
+		FC0BCB4A891FE129ACAF501E /* String+File.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C4AC8984EEC9BFE5C3F5921 /* String+File.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		21324FA8FEE798169BCE811C /* PBXContainerItemProxy */ = {
+		0BA2441D230FC425F6D50137 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 0AF91CD05BAEA9D7FFF29203 /* Agent.xcodeproj */;
-			proxyType = 2;
-			remoteGlobalIDString = 3431DD172BED375E00FF145F;
-			remoteInfo = Subproject;
-		};
-		4B7AE959BA7B73D27D3EF014 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0AF91CD05BAEA9D7FFF29203 /* Agent.xcodeproj */;
-			proxyType = 2;
-			remoteGlobalIDString = 0256586024EB19BF00FE3125;
-			remoteInfo = Subproject;
-		};
-		542322AC946C44DD7BBE1D77 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0AF91CD05BAEA9D7FFF29203 /* Agent.xcodeproj */;
+			containerPortal = 6C03BA2FA02A4FB3A1AB93A4 /* Agent.xcodeproj */;
 			proxyType = 1;
 			remoteGlobalIDString = 021A15B924C9EEE700E8DFD5;
 			remoteInfo = Agent_iOS;
 		};
-		8BAD9F9443293A3BFD0245C0 /* PBXContainerItemProxy */ = {
+		18912981880365B59E696D47 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 0AF91CD05BAEA9D7FFF29203 /* Agent.xcodeproj */;
+			containerPortal = 6C03BA2FA02A4FB3A1AB93A4 /* Agent.xcodeproj */;
 			proxyType = 2;
 			remoteGlobalIDString = 021A15BA24C9EEE700E8DFD5;
 			remoteInfo = Subproject;
 		};
-		8C2D578127F0F8B4C84798B8 /* PBXContainerItemProxy */ = {
+		300DAFF1D29BB9714B41BFEE /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 0AF91CD05BAEA9D7FFF29203 /* Agent.xcodeproj */;
+			containerPortal = 6C03BA2FA02A4FB3A1AB93A4 /* Agent.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 3431DD172BED375E00FF145F;
+			remoteInfo = Subproject;
+		};
+		69D019E5EBECD374056FBABE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6C03BA2FA02A4FB3A1AB93A4 /* Agent.xcodeproj */;
 			proxyType = 2;
 			remoteGlobalIDString = 02FF4CAC24E3201400115469;
 			remoteInfo = Subproject;
 		};
-		BC17E3333F2FFE5486FB78F1 /* PBXContainerItemProxy */ = {
+		6B108366ACE514E62F253839 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 0AF91CD05BAEA9D7FFF29203 /* Agent.xcodeproj */;
+			containerPortal = 6C03BA2FA02A4FB3A1AB93A4 /* Agent.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 0256586024EB19BF00FE3125;
+			remoteInfo = Subproject;
+		};
+		7DEF420018CC4EE940CB948B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6C03BA2FA02A4FB3A1AB93A4 /* Agent.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 348232222BC5EEE60070FAC3;
+			remoteInfo = Subproject;
+		};
+		C7AE9411B6767DC4658C2490 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6C03BA2FA02A4FB3A1AB93A4 /* Agent.xcodeproj */;
 			proxyType = 2;
 			remoteGlobalIDString = 0209ABB824E7054800E45C90;
 			remoteInfo = Subproject;
 		};
-		D1666BD77614C9C9D29579D6 /* PBXContainerItemProxy */ = {
+		D47D89324FC3ED076DB9C446 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 0AF91CD05BAEA9D7FFF29203 /* Agent.xcodeproj */;
+			containerPortal = 6C03BA2FA02A4FB3A1AB93A4 /* Agent.xcodeproj */;
 			proxyType = 2;
 			remoteGlobalIDString = 025658A824EB2AAC00FE3125;
-			remoteInfo = Subproject;
-		};
-		E2522327F526BE061BF5AA2B /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0AF91CD05BAEA9D7FFF29203 /* Agent.xcodeproj */;
-			proxyType = 2;
-			remoteGlobalIDString = 348232222BC5EEE60070FAC3;
 			remoteInfo = Subproject;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		3D9EC0BD0C9C185D4CC86857 /* Embed Frameworks */ = {
+		A809A9263DF868C267338CBE /* Embed Frameworks */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
-				74517E015127FC8D2C842025 /* NewRelic.framework in Embed Frameworks */,
+				AF12E7BEEC0D78D7F058CC8B /* NewRelic.framework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -144,295 +149,314 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		04997500627F562907C1AD41 /* LedgerStubServer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LedgerStubServer.swift; sourceTree = "<group>"; };
-		0AF91CD05BAEA9D7FFF29203 /* Agent.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = Agent.xcodeproj; path = ../../Agent.xcodeproj; sourceTree = "<group>"; };
-		0BCB85E1B00759A36264C59A /* HttpRouter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HttpRouter.swift; sourceTree = "<group>"; };
-		14DCBCA95AECCE1742B668AA /* HttpResponse.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HttpResponse.swift; sourceTree = "<group>"; };
-		1BDAE7BA7579F7D117D85DFB /* String+Misc.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "String+Misc.swift"; sourceTree = "<group>"; };
-		1DA634A7E9D7A90CFDF7297B /* ExpenseItem.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExpenseItem.swift; sourceTree = "<group>"; };
-		1F12BFF9A36E731166747CAA /* Scopes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scopes.swift; sourceTree = "<group>"; };
-		1FE3D24A38AC6AC387C6BF71 /* ExpenseListScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExpenseListScreen.swift; sourceTree = "<group>"; };
-		201C146390B81489E6738786 /* String+File.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "String+File.swift"; sourceTree = "<group>"; };
-		222152BD539B6EF26F06781B /* NRAPI-Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "NRAPI-Info.plist"; sourceTree = "<group>"; };
-		245289840EFBBD5BA6BAC0B9 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
-		28725B387BEB20593CC8635D /* NRCollectorStub.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRCollectorStub.swift; sourceTree = "<group>"; };
-		2A840ADF3660ED209BCBD403 /* ExpensesTracker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ExpensesTracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		2B7167AF7FBA44F6EB1A55DE /* ExpenseImage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExpenseImage.swift; sourceTree = "<group>"; };
-		32355AE93842F8D7B9CAB667 /* RecordStripView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordStripView.swift; sourceTree = "<group>"; };
-		33578C53A71E3A5BEB08E193 /* Socket.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Socket.swift; sourceTree = "<group>"; };
-		3413C25CA32B1C47C2858CE0 /* SplashViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SplashViewController.swift; sourceTree = "<group>"; };
-		36580A8CE8C1EFE99DD08238 /* ForgotPasswordViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ForgotPasswordViewController.swift; sourceTree = "<group>"; };
-		40DB447B17FD6A4B9CA00031 /* NewRelicConfig.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NewRelicConfig.swift; sourceTree = "<group>"; };
-		464BFE1FC7DFED50AD0E2C42 /* ExpenseViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExpenseViewController.swift; sourceTree = "<group>"; };
-		4873759ED27BA454F199C40B /* HTTPParser.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HTTPParser.swift; sourceTree = "<group>"; };
-		4DA4CFA0B58B18C249C79FC1 /* MimeTypes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MimeTypes.swift; sourceTree = "<group>"; };
-		5333ADF8765523F6684EE544 /* InstrumentedViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InstrumentedViewController.swift; sourceTree = "<group>"; };
-		53B4D90B6C90DCAAD93A8C66 /* AppLog.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppLog.swift; sourceTree = "<group>"; };
-		5527B640C9A5BCF05F441168 /* SceneDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
-		5C901EDA3A24C2BD9F1ACA88 /* ExpenseDetailScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExpenseDetailScreen.swift; sourceTree = "<group>"; };
-		5D026A36D5F018172B324B2D /* Socket+Server.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "Socket+Server.swift"; sourceTree = "<group>"; };
-		66041DF042CD72DF851A3925 /* WebSockets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebSockets.swift; sourceTree = "<group>"; };
-		6B480992BEC6C20494DBAEAC /* AppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		7657EF9EF87D274AB0A5A683 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		7A59AD7324D58639937E8F62 /* String+BASE64.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "String+BASE64.swift"; sourceTree = "<group>"; };
-		7ADF5188246DD15BB6558014 /* NumberFormatting.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NumberFormatting.swift; sourceTree = "<group>"; };
-		80194572A017BACC45D81892 /* RecordCell.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordCell.swift; sourceTree = "<group>"; };
-		8C0542569DBB8516737DCE2C /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
-		981BFEE9E025567527366749 /* LedgerStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LedgerStore.swift; sourceTree = "<group>"; };
-		9966C4CEEBFE581971A0C18E /* ViewName.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ViewName.swift; sourceTree = "<group>"; };
-		9993FF3561E55E58B588EE58 /* Errno.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Errno.swift; sourceTree = "<group>"; };
-		9C702ED8484A60D00ED9E637 /* LedgerRecord.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LedgerRecord.swift; sourceTree = "<group>"; };
-		9E4AF754433D11341EA7076D /* AuthService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AuthService.swift; sourceTree = "<group>"; };
-		A0A223AC387A2A9F62C55A10 /* DashboardViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DashboardViewController.swift; sourceTree = "<group>"; };
-		A4A2456D6FA73C62DD3C43FF /* LoginViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LoginViewController.swift; sourceTree = "<group>"; };
-		A55A3B03188A520B3B49DBA9 /* Files.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Files.swift; sourceTree = "<group>"; };
-		A776C940AD1259346605D78F /* HomeViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeViewController.swift; sourceTree = "<group>"; };
-		ABE39E47E485893571B07FF4 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		ABE724D67AC3B6E1135A1D2E /* ErrorReporter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ErrorReporter.swift; sourceTree = "<group>"; };
-		B970456F524C52F97FF62A8C /* HttpServerIO.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HttpServerIO.swift; sourceTree = "<group>"; };
-		BC177D58B174D8FCFE9505D3 /* RegistrationViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RegistrationViewController.swift; sourceTree = "<group>"; };
-		BF38FEB53A22E86B49B2DE6E /* SwiftUISectionHost.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SwiftUISectionHost.swift; sourceTree = "<group>"; };
-		C95BED6B6F5FF8AD750E2290 /* ExpenseItemCard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExpenseItemCard.swift; sourceTree = "<group>"; };
-		CB8B97BF4CD989A63BFFD4E3 /* SideMenuViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SideMenuViewController.swift; sourceTree = "<group>"; };
-		CDD3505703EBDB276E505212 /* Socket+File.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "Socket+File.swift"; sourceTree = "<group>"; };
-		CE91C6DF364D37815E2EE336 /* RecordEditorViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordEditorViewController.swift; sourceTree = "<group>"; };
-		D06CA4F4E55C49E4BAEDDC6A /* HttpRequest.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HttpRequest.swift; sourceTree = "<group>"; };
-		D4176CCFCDCDEE17D4B9A8D2 /* LedgerListViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LedgerListViewController.swift; sourceTree = "<group>"; };
-		D9CD30BFAA038216B4AADE14 /* String+SHA1.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "String+SHA1.swift"; sourceTree = "<group>"; };
-		DF76A83CADA9E7CF26004B80 /* NewRelicTestMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NewRelicTestMenu.swift; sourceTree = "<group>"; };
-		E2A59D6DD8AFF561BCFAAA34 /* AddExpenseScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AddExpenseScreen.swift; sourceTree = "<group>"; };
-		E667B0ED2E5567815625DA1D /* HttpServer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HttpServer.swift; sourceTree = "<group>"; };
-		EB02706D3E2663FAFE037E83 /* UIViewController+Toast.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "UIViewController+Toast.swift"; sourceTree = "<group>"; };
-		EF7F1C77C57011FC56C95B43 /* Process.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Process.swift; sourceTree = "<group>"; };
-		F264F40152BDC909DC4781A6 /* IncomeViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IncomeViewController.swift; sourceTree = "<group>"; };
-		F923D0EC892A164FC60A9B71 /* AppFlow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppFlow.swift; sourceTree = "<group>"; };
+		06635EA9B716C147B0334AB8 /* ScreenTraffic.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScreenTraffic.swift; sourceTree = "<group>"; };
+		07B37A576957EAA67FB9F51E /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		0A45BF08F7B82EE119A7AD0A /* AppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		10299EA5B03ACA0CC670142D /* AppLog.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppLog.swift; sourceTree = "<group>"; };
+		12023E87B42F7B7C6FD900EA /* ExpensesTracker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ExpensesTracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		12590D1B2D7CE1CF4544C6BE /* HttpResponse.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HttpResponse.swift; sourceTree = "<group>"; };
+		1672159F1BF36E4307E9C19B /* ExpenseImage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExpenseImage.swift; sourceTree = "<group>"; };
+		1886D9DEE4299508A6A18861 /* ErrorReporter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ErrorReporter.swift; sourceTree = "<group>"; };
+		20298F22A111DD72479784E1 /* NRAPI-Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "NRAPI-Info.plist"; sourceTree = "<group>"; };
+		23836B3228102D2495C04747 /* SplashViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SplashViewController.swift; sourceTree = "<group>"; };
+		23DFD1DFC63C5136DC7569EA /* NetworkScenario.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NetworkScenario.swift; sourceTree = "<group>"; };
+		29E6D763B61F1B47A5131DCA /* ForgotPasswordViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ForgotPasswordViewController.swift; sourceTree = "<group>"; };
+		2EDFAE16C14316477AEC4DA2 /* Files.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Files.swift; sourceTree = "<group>"; };
+		31DD3F47FC4D6D73B66C6C61 /* LedgerStubServer+NetworkLab.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "LedgerStubServer+NetworkLab.swift"; sourceTree = "<group>"; };
+		362B1ADF25625F93E578C0C4 /* UIViewController+Toast.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "UIViewController+Toast.swift"; sourceTree = "<group>"; };
+		3AEEF1B0F61567208F00F818 /* ExpenseItemCard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExpenseItemCard.swift; sourceTree = "<group>"; };
+		3B713F1E4BECA29E1A41390F /* AppFlow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppFlow.swift; sourceTree = "<group>"; };
+		41095B16D8C887712C9C257C /* NewRelicConfig.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NewRelicConfig.swift; sourceTree = "<group>"; };
+		494418C03DC8505456E2109B /* NetworkRequestsViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NetworkRequestsViewController.swift; sourceTree = "<group>"; };
+		5108BDDB3F561921612BA7BC /* SwiftUISectionHost.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SwiftUISectionHost.swift; sourceTree = "<group>"; };
+		554785664EA5B99F5B478488 /* HttpServer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HttpServer.swift; sourceTree = "<group>"; };
+		5C4C3DFDEC3A732A043BE022 /* Scopes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scopes.swift; sourceTree = "<group>"; };
+		5D3CFCC44EAC3E6128F7C1A4 /* RecordCell.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordCell.swift; sourceTree = "<group>"; };
+		5FE45414D90D0270FA7F9A00 /* HTTPParser.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HTTPParser.swift; sourceTree = "<group>"; };
+		6AEA3DD0F842020C85316BB7 /* RecordEditorViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordEditorViewController.swift; sourceTree = "<group>"; };
+		6C03BA2FA02A4FB3A1AB93A4 /* Agent.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = Agent.xcodeproj; path = ../../Agent.xcodeproj; sourceTree = "<group>"; };
+		6F080635B486C9AC0981F778 /* Process.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Process.swift; sourceTree = "<group>"; };
+		6F9C45D2018110E80969E1A7 /* ExpenseViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExpenseViewController.swift; sourceTree = "<group>"; };
+		704325AE19BAAD49DC31E202 /* NewRelicTestMenu.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NewRelicTestMenu.swift; sourceTree = "<group>"; };
+		710B19634B1CD4D6F4A56417 /* NetworkScenarioRunner.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NetworkScenarioRunner.swift; sourceTree = "<group>"; };
+		745E6EAE88F84DD4ADAF8534 /* LedgerRecord.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LedgerRecord.swift; sourceTree = "<group>"; };
+		7C4AC8984EEC9BFE5C3F5921 /* String+File.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "String+File.swift"; sourceTree = "<group>"; };
+		90C4455B3A3BC869F1B0ADA0 /* IncomeViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IncomeViewController.swift; sourceTree = "<group>"; };
+		913EFEB61FE29868E510C7C1 /* ExpenseItem.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExpenseItem.swift; sourceTree = "<group>"; };
+		9185C38E21231E340C0A0E5E /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		93708E4753638A536CD3D410 /* ExpenseListScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExpenseListScreen.swift; sourceTree = "<group>"; };
+		94F6B7B66374E9177A575115 /* ViewName.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ViewName.swift; sourceTree = "<group>"; };
+		9CA652A00EC47BB10C9D2F8F /* Socket.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Socket.swift; sourceTree = "<group>"; };
+		9CF40980AD9517B94EAD5BC1 /* LedgerStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LedgerStore.swift; sourceTree = "<group>"; };
+		9DECF1A139F0E7B2688DAA7B /* RegistrationViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RegistrationViewController.swift; sourceTree = "<group>"; };
+		A308A00294411D6AF6AF4BF2 /* NRCollectorStub.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NRCollectorStub.swift; sourceTree = "<group>"; };
+		ABB56FF98EFAECA3037B28A3 /* SideMenuViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SideMenuViewController.swift; sourceTree = "<group>"; };
+		B492FA7272D3430CB48043A2 /* HttpServerIO.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HttpServerIO.swift; sourceTree = "<group>"; };
+		B64D200FA2235D40810B329A /* HomeViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeViewController.swift; sourceTree = "<group>"; };
+		B754F78D0C76DE0D2B4F576E /* String+SHA1.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "String+SHA1.swift"; sourceTree = "<group>"; };
+		B871DB7F434F221C3848228C /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		B970791053B41A1AEF7F2F20 /* LoginViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LoginViewController.swift; sourceTree = "<group>"; };
+		B9999A33E7AD4B8137EEB50D /* NumberFormatting.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NumberFormatting.swift; sourceTree = "<group>"; };
+		BDCF7FFCD9D9BD47D3965C31 /* Socket+Server.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "Socket+Server.swift"; sourceTree = "<group>"; };
+		BE2CFDD80B0D10893F0A52C2 /* SceneDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		BFC51EE0393BDDFBD11357F6 /* String+Misc.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "String+Misc.swift"; sourceTree = "<group>"; };
+		C12E3213F4828C012043D830 /* LedgerStubServer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LedgerStubServer.swift; sourceTree = "<group>"; };
+		C1CD30121A300DB80D048A89 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		CBA9E34B01CD43FC41C06349 /* AuthService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AuthService.swift; sourceTree = "<group>"; };
+		CBECEA6C28ABB9772A07F9DD /* HttpRequest.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HttpRequest.swift; sourceTree = "<group>"; };
+		D66E309535D40C85F1EA8268 /* LedgerListViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LedgerListViewController.swift; sourceTree = "<group>"; };
+		D6C75A023BBB94EF437C5AF4 /* HttpRouter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HttpRouter.swift; sourceTree = "<group>"; };
+		D7F4F1FFF855617658CF86A1 /* DashboardViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DashboardViewController.swift; sourceTree = "<group>"; };
+		DCD6CE13D02303C9B863AF29 /* Errno.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Errno.swift; sourceTree = "<group>"; };
+		E1C2E82C5F27A62A94A0F413 /* InstrumentedViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InstrumentedViewController.swift; sourceTree = "<group>"; };
+		E693488E72458F6948C79014 /* Socket+File.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "Socket+File.swift"; sourceTree = "<group>"; };
+		E85F445EC9164CC54AFCA81E /* ExpenseDetailScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExpenseDetailScreen.swift; sourceTree = "<group>"; };
+		E92F542DF9D0D3949859A93F /* String+BASE64.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "String+BASE64.swift"; sourceTree = "<group>"; };
+		F54A266BCFCF9B7A77ACC890 /* AddExpenseScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AddExpenseScreen.swift; sourceTree = "<group>"; };
+		F56395F2EE2929883BF7894C /* WebSockets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebSockets.swift; sourceTree = "<group>"; };
+		FF2486B6AA1015E2AA843DE8 /* RecordStripView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordStripView.swift; sourceTree = "<group>"; };
+		FF957217FB3DB9F6CBDDA9EE /* MimeTypes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MimeTypes.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		9D9E7CE54542CC2311F26652 /* Frameworks */ = {
+		C3DE17C23154CF14E9B4E6FE /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				56E62E639A243B34AA295775 /* Foundation.framework in Frameworks */,
-				FA554D9966CCA58799B401CE /* NewRelic.framework in Frameworks */,
+				85A06A6D756F1F78A69B5A74 /* Foundation.framework in Frameworks */,
+				34B07BAAB4DAFF8F60E55C89 /* NewRelic.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		09753149225B3D28E9BBE036 /* UIKit */ = {
+		0E69EC746C6EBA35DBA10E42 /* Screens */ = {
 			isa = PBXGroup;
 			children = (
-				A0A223AC387A2A9F62C55A10 /* DashboardViewController.swift */,
-				464BFE1FC7DFED50AD0E2C42 /* ExpenseViewController.swift */,
-				36580A8CE8C1EFE99DD08238 /* ForgotPasswordViewController.swift */,
-				A776C940AD1259346605D78F /* HomeViewController.swift */,
-				F264F40152BDC909DC4781A6 /* IncomeViewController.swift */,
-				5333ADF8765523F6684EE544 /* InstrumentedViewController.swift */,
-				D4176CCFCDCDEE17D4B9A8D2 /* LedgerListViewController.swift */,
-				A4A2456D6FA73C62DD3C43FF /* LoginViewController.swift */,
-				DF76A83CADA9E7CF26004B80 /* NewRelicTestMenu.swift */,
-				80194572A017BACC45D81892 /* RecordCell.swift */,
-				CE91C6DF364D37815E2EE336 /* RecordEditorViewController.swift */,
-				32355AE93842F8D7B9CAB667 /* RecordStripView.swift */,
-				BC177D58B174D8FCFE9505D3 /* RegistrationViewController.swift */,
-				CB8B97BF4CD989A63BFFD4E3 /* SideMenuViewController.swift */,
-				3413C25CA32B1C47C2858CE0 /* SplashViewController.swift */,
-				8C0542569DBB8516737DCE2C /* Theme.swift */,
-				EB02706D3E2663FAFE037E83 /* UIViewController+Toast.swift */,
-			);
-			name = UIKit;
-			path = UIKit;
-			sourceTree = "<group>";
-		};
-		255959C230961DE757233EB8 /* ExpensesTracker */ = {
-			isa = PBXGroup;
-			children = (
-				5FF2C3209F7AD80928E86089 /* App */,
-				9A22E0C7E637F3753D860F79 /* Data */,
-				488556AF5BEF762D786EA967 /* Model */,
-				2703A953E00C9035404BCDCA /* Navigation */,
-				DF053B1167F58A0F000B8B66 /* Screens */,
-				ABE39E47E485893571B07FF4 /* Info.plist */,
-				7657EF9EF87D274AB0A5A683 /* Assets.xcassets */,
-				222152BD539B6EF26F06781B /* NRAPI-Info.plist */,
-			);
-			name = ExpensesTracker;
-			path = ExpensesTracker;
-			sourceTree = "<group>";
-		};
-		2703A953E00C9035404BCDCA /* Navigation */ = {
-			isa = PBXGroup;
-			children = (
-				F923D0EC892A164FC60A9B71 /* AppFlow.swift */,
-				9966C4CEEBFE581971A0C18E /* ViewName.swift */,
-			);
-			name = Navigation;
-			path = Navigation;
-			sourceTree = "<group>";
-		};
-		39059FBA1E469483DF191E40 /* iOS */ = {
-			isa = PBXGroup;
-			children = (
-				245289840EFBBD5BA6BAC0B9 /* Foundation.framework */,
-			);
-			name = iOS;
-			sourceTree = "<group>";
-		};
-		488556AF5BEF762D786EA967 /* Model */ = {
-			isa = PBXGroup;
-			children = (
-				9C702ED8484A60D00ED9E637 /* LedgerRecord.swift */,
-			);
-			name = Model;
-			path = Model;
-			sourceTree = "<group>";
-		};
-		55EC7DB651CA2CEA39ADF29A /* Swifter */ = {
-			isa = PBXGroup;
-			children = (
-				9993FF3561E55E58B588EE58 /* Errno.swift */,
-				A55A3B03188A520B3B49DBA9 /* Files.swift */,
-				4873759ED27BA454F199C40B /* HTTPParser.swift */,
-				D06CA4F4E55C49E4BAEDDC6A /* HttpRequest.swift */,
-				14DCBCA95AECCE1742B668AA /* HttpResponse.swift */,
-				0BCB85E1B00759A36264C59A /* HttpRouter.swift */,
-				E667B0ED2E5567815625DA1D /* HttpServer.swift */,
-				B970456F524C52F97FF62A8C /* HttpServerIO.swift */,
-				4DA4CFA0B58B18C249C79FC1 /* MimeTypes.swift */,
-				EF7F1C77C57011FC56C95B43 /* Process.swift */,
-				1F12BFF9A36E731166747CAA /* Scopes.swift */,
-				CDD3505703EBDB276E505212 /* Socket+File.swift */,
-				5D026A36D5F018172B324B2D /* Socket+Server.swift */,
-				33578C53A71E3A5BEB08E193 /* Socket.swift */,
-				7A59AD7324D58639937E8F62 /* String+BASE64.swift */,
-				201C146390B81489E6738786 /* String+File.swift */,
-				1BDAE7BA7579F7D117D85DFB /* String+Misc.swift */,
-				D9CD30BFAA038216B4AADE14 /* String+SHA1.swift */,
-				66041DF042CD72DF851A3925 /* WebSockets.swift */,
-			);
-			name = Swifter;
-			path = ../NRTestApp/NRTestAppUITests/Swifter;
-			sourceTree = "<group>";
-		};
-		5FF2C3209F7AD80928E86089 /* App */ = {
-			isa = PBXGroup;
-			children = (
-				6B480992BEC6C20494DBAEAC /* AppDelegate.swift */,
-				53B4D90B6C90DCAAD93A8C66 /* AppLog.swift */,
-				ABE724D67AC3B6E1135A1D2E /* ErrorReporter.swift */,
-				40DB447B17FD6A4B9CA00031 /* NewRelicConfig.swift */,
-				7ADF5188246DD15BB6558014 /* NumberFormatting.swift */,
-				5527B640C9A5BCF05F441168 /* SceneDelegate.swift */,
-			);
-			name = App;
-			path = App;
-			sourceTree = "<group>";
-		};
-		9A22E0C7E637F3753D860F79 /* Data */ = {
-			isa = PBXGroup;
-			children = (
-				9E4AF754433D11341EA7076D /* AuthService.swift */,
-				981BFEE9E025567527366749 /* LedgerStore.swift */,
-				04997500627F562907C1AD41 /* LedgerStubServer.swift */,
-				28725B387BEB20593CC8635D /* NRCollectorStub.swift */,
-			);
-			name = Data;
-			path = Data;
-			sourceTree = "<group>";
-		};
-		9CEF732A64C942D9A3A9708A /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				39059FBA1E469483DF191E40 /* iOS */,
-			);
-			name = Frameworks;
-			sourceTree = "<group>";
-		};
-		A3278133D2399ED7E0364859 /* SwiftUI */ = {
-			isa = PBXGroup;
-			children = (
-				E2A59D6DD8AFF561BCFAAA34 /* AddExpenseScreen.swift */,
-				5C901EDA3A24C2BD9F1ACA88 /* ExpenseDetailScreen.swift */,
-				2B7167AF7FBA44F6EB1A55DE /* ExpenseImage.swift */,
-				1DA634A7E9D7A90CFDF7297B /* ExpenseItem.swift */,
-				C95BED6B6F5FF8AD750E2290 /* ExpenseItemCard.swift */,
-				1FE3D24A38AC6AC387C6BF71 /* ExpenseListScreen.swift */,
-				BF38FEB53A22E86B49B2DE6E /* SwiftUISectionHost.swift */,
-			);
-			name = SwiftUI;
-			path = SwiftUI;
-			sourceTree = "<group>";
-		};
-		DF053B1167F58A0F000B8B66 /* Screens */ = {
-			isa = PBXGroup;
-			children = (
-				A3278133D2399ED7E0364859 /* SwiftUI */,
-				09753149225B3D28E9BBE036 /* UIKit */,
+				537E1C62B70A3C3D1B579135 /* SwiftUI */,
+				B54033DCE9DB7B3A9977416E /* UIKit */,
 			);
 			name = Screens;
 			path = Screens;
 			sourceTree = "<group>";
 		};
-		F4BD5EE1809C6E356E8ED80E = {
+		11151D283F2FAB39A7A5E4A2 /* App */ = {
 			isa = PBXGroup;
 			children = (
-				F5F7D605C80C67E11CC663C8 /* Products */,
-				9CEF732A64C942D9A3A9708A /* Frameworks */,
-				255959C230961DE757233EB8 /* ExpensesTracker */,
-				55EC7DB651CA2CEA39ADF29A /* Swifter */,
-				0AF91CD05BAEA9D7FFF29203 /* Agent.xcodeproj */,
+				0A45BF08F7B82EE119A7AD0A /* AppDelegate.swift */,
+				10299EA5B03ACA0CC670142D /* AppLog.swift */,
+				1886D9DEE4299508A6A18861 /* ErrorReporter.swift */,
+				41095B16D8C887712C9C257C /* NewRelicConfig.swift */,
+				B9999A33E7AD4B8137EEB50D /* NumberFormatting.swift */,
+				BE2CFDD80B0D10893F0A52C2 /* SceneDelegate.swift */,
+			);
+			name = App;
+			path = App;
+			sourceTree = "<group>";
+		};
+		117B8A3897A57F6C5BAD4E82 = {
+			isa = PBXGroup;
+			children = (
+				673E812841E86EF14CEE4B60 /* Products */,
+				F80F5BDD7171B60E8647F9E5 /* Frameworks */,
+				3141D8BB6C7832428D0B7212 /* ExpensesTracker */,
+				4E3C935F9CB4A024CAEDDBF9 /* Swifter */,
+				6C03BA2FA02A4FB3A1AB93A4 /* Agent.xcodeproj */,
 			);
 			sourceTree = "<group>";
 		};
-		F5F7D605C80C67E11CC663C8 /* Products */ = {
+		3141D8BB6C7832428D0B7212 /* ExpensesTracker */ = {
 			isa = PBXGroup;
 			children = (
-				2A840ADF3660ED209BCBD403 /* ExpensesTracker.app */,
-				C7F7318B74B9E548033369CF /* NewRelic.framework */,
-				E6BA0F3815D94D62EBC2DE73 /* NewRelic.framework */,
-				20E90DCB3512E5725CB917CA /* Agent_Tests.xctest */,
-				CA5C0EF7F5400BA55717E415 /* Agent_tvos_Tests.xctest */,
-				992758BBA847FD7240750E11 /* Stress Tests.xctest */,
-				C140287C74284518A3BC76C4 /* NewRelic.framework */,
-				429A09C957238E6BE695B32B /* Agent-watchos-Tests.xctest */,
+				11151D283F2FAB39A7A5E4A2 /* App */,
+				482FEEFAB6F83CF423BB62E3 /* Data */,
+				CD0FBF56CB7575B76AB13C6D /* Model */,
+				6F9DE78EFA98E93C93E3DF77 /* Navigation */,
+				E7E8164181E69F8864AFE87F /* Network */,
+				0E69EC746C6EBA35DBA10E42 /* Screens */,
+				C1CD30121A300DB80D048A89 /* Info.plist */,
+				9185C38E21231E340C0A0E5E /* Assets.xcassets */,
+				20298F22A111DD72479784E1 /* NRAPI-Info.plist */,
+			);
+			name = ExpensesTracker;
+			path = ExpensesTracker;
+			sourceTree = "<group>";
+		};
+		482FEEFAB6F83CF423BB62E3 /* Data */ = {
+			isa = PBXGroup;
+			children = (
+				CBA9E34B01CD43FC41C06349 /* AuthService.swift */,
+				9CF40980AD9517B94EAD5BC1 /* LedgerStore.swift */,
+				31DD3F47FC4D6D73B66C6C61 /* LedgerStubServer+NetworkLab.swift */,
+				C12E3213F4828C012043D830 /* LedgerStubServer.swift */,
+				A308A00294411D6AF6AF4BF2 /* NRCollectorStub.swift */,
+			);
+			name = Data;
+			path = Data;
+			sourceTree = "<group>";
+		};
+		4E3C935F9CB4A024CAEDDBF9 /* Swifter */ = {
+			isa = PBXGroup;
+			children = (
+				DCD6CE13D02303C9B863AF29 /* Errno.swift */,
+				2EDFAE16C14316477AEC4DA2 /* Files.swift */,
+				5FE45414D90D0270FA7F9A00 /* HTTPParser.swift */,
+				CBECEA6C28ABB9772A07F9DD /* HttpRequest.swift */,
+				12590D1B2D7CE1CF4544C6BE /* HttpResponse.swift */,
+				D6C75A023BBB94EF437C5AF4 /* HttpRouter.swift */,
+				554785664EA5B99F5B478488 /* HttpServer.swift */,
+				B492FA7272D3430CB48043A2 /* HttpServerIO.swift */,
+				FF957217FB3DB9F6CBDDA9EE /* MimeTypes.swift */,
+				6F080635B486C9AC0981F778 /* Process.swift */,
+				5C4C3DFDEC3A732A043BE022 /* Scopes.swift */,
+				E693488E72458F6948C79014 /* Socket+File.swift */,
+				BDCF7FFCD9D9BD47D3965C31 /* Socket+Server.swift */,
+				9CA652A00EC47BB10C9D2F8F /* Socket.swift */,
+				E92F542DF9D0D3949859A93F /* String+BASE64.swift */,
+				7C4AC8984EEC9BFE5C3F5921 /* String+File.swift */,
+				BFC51EE0393BDDFBD11357F6 /* String+Misc.swift */,
+				B754F78D0C76DE0D2B4F576E /* String+SHA1.swift */,
+				F56395F2EE2929883BF7894C /* WebSockets.swift */,
+			);
+			name = Swifter;
+			path = ../NRTestApp/NRTestAppUITests/Swifter;
+			sourceTree = "<group>";
+		};
+		537E1C62B70A3C3D1B579135 /* SwiftUI */ = {
+			isa = PBXGroup;
+			children = (
+				F54A266BCFCF9B7A77ACC890 /* AddExpenseScreen.swift */,
+				E85F445EC9164CC54AFCA81E /* ExpenseDetailScreen.swift */,
+				1672159F1BF36E4307E9C19B /* ExpenseImage.swift */,
+				913EFEB61FE29868E510C7C1 /* ExpenseItem.swift */,
+				3AEEF1B0F61567208F00F818 /* ExpenseItemCard.swift */,
+				93708E4753638A536CD3D410 /* ExpenseListScreen.swift */,
+				5108BDDB3F561921612BA7BC /* SwiftUISectionHost.swift */,
+			);
+			name = SwiftUI;
+			path = SwiftUI;
+			sourceTree = "<group>";
+		};
+		673E812841E86EF14CEE4B60 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				12023E87B42F7B7C6FD900EA /* ExpensesTracker.app */,
+				9F289B1C8BE13D6220FA8436 /* NewRelic.framework */,
+				A68FA638C907928F214FC16F /* NewRelic.framework */,
+				43DED703E40A88885BB5D4D5 /* Agent_Tests.xctest */,
+				BE59CF7AF58DD654222C2F3E /* Agent_tvos_Tests.xctest */,
+				75CFC94D69340561A435B036 /* Stress Tests.xctest */,
+				33D3E042B7E748CBD7ED1BE1 /* NewRelic.framework */,
+				1F3C915E492A694AB50AD0E7 /* Agent-watchos-Tests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		6F9DE78EFA98E93C93E3DF77 /* Navigation */ = {
+			isa = PBXGroup;
+			children = (
+				3B713F1E4BECA29E1A41390F /* AppFlow.swift */,
+				94F6B7B66374E9177A575115 /* ViewName.swift */,
+			);
+			name = Navigation;
+			path = Navigation;
+			sourceTree = "<group>";
+		};
+		B54033DCE9DB7B3A9977416E /* UIKit */ = {
+			isa = PBXGroup;
+			children = (
+				D7F4F1FFF855617658CF86A1 /* DashboardViewController.swift */,
+				6F9C45D2018110E80969E1A7 /* ExpenseViewController.swift */,
+				29E6D763B61F1B47A5131DCA /* ForgotPasswordViewController.swift */,
+				B64D200FA2235D40810B329A /* HomeViewController.swift */,
+				90C4455B3A3BC869F1B0ADA0 /* IncomeViewController.swift */,
+				E1C2E82C5F27A62A94A0F413 /* InstrumentedViewController.swift */,
+				D66E309535D40C85F1EA8268 /* LedgerListViewController.swift */,
+				B970791053B41A1AEF7F2F20 /* LoginViewController.swift */,
+				494418C03DC8505456E2109B /* NetworkRequestsViewController.swift */,
+				704325AE19BAAD49DC31E202 /* NewRelicTestMenu.swift */,
+				5D3CFCC44EAC3E6128F7C1A4 /* RecordCell.swift */,
+				6AEA3DD0F842020C85316BB7 /* RecordEditorViewController.swift */,
+				FF2486B6AA1015E2AA843DE8 /* RecordStripView.swift */,
+				9DECF1A139F0E7B2688DAA7B /* RegistrationViewController.swift */,
+				ABB56FF98EFAECA3037B28A3 /* SideMenuViewController.swift */,
+				23836B3228102D2495C04747 /* SplashViewController.swift */,
+				07B37A576957EAA67FB9F51E /* Theme.swift */,
+				362B1ADF25625F93E578C0C4 /* UIViewController+Toast.swift */,
+			);
+			name = UIKit;
+			path = UIKit;
+			sourceTree = "<group>";
+		};
+		CD0FBF56CB7575B76AB13C6D /* Model */ = {
+			isa = PBXGroup;
+			children = (
+				745E6EAE88F84DD4ADAF8534 /* LedgerRecord.swift */,
+			);
+			name = Model;
+			path = Model;
+			sourceTree = "<group>";
+		};
+		E7E8164181E69F8864AFE87F /* Network */ = {
+			isa = PBXGroup;
+			children = (
+				23DFD1DFC63C5136DC7569EA /* NetworkScenario.swift */,
+				710B19634B1CD4D6F4A56417 /* NetworkScenarioRunner.swift */,
+				06635EA9B716C147B0334AB8 /* ScreenTraffic.swift */,
+			);
+			name = Network;
+			path = Network;
+			sourceTree = "<group>";
+		};
+		EBC43E9BE5E942A0311C83B5 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				B871DB7F434F221C3848228C /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		F80F5BDD7171B60E8647F9E5 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				EBC43E9BE5E942A0311C83B5 /* iOS */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A09565028781DE90D4D06239 /* ExpensesTracker */ = {
+		79D536CAD79C82CDD8413BE4 /* ExpensesTracker */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = FB005BAD5D29FC6494051F52 /* Build configuration list for PBXNativeTarget "ExpensesTracker" */;
+			buildConfigurationList = 9EB04D0C9D608A2F48BCC8F3 /* Build configuration list for PBXNativeTarget "ExpensesTracker" */;
 			buildPhases = (
-				7627A10BDC93EE9D8EE74940 /* Sources */,
-				9D9E7CE54542CC2311F26652 /* Frameworks */,
-				3885008F6CA9293C97002C21 /* Resources */,
-				3D9EC0BD0C9C185D4CC86857 /* Embed Frameworks */,
+				E409462E892B18DC2EC52B68 /* Sources */,
+				C3DE17C23154CF14E9B4E6FE /* Frameworks */,
+				58CEEFFF232D2905C8FBED7D /* Resources */,
+				A809A9263DF868C267338CBE /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				83D5F85B5B5C63F6214BBAB2 /* PBXTargetDependency */,
+				DF7CCC119D4192574DA2130D /* PBXTargetDependency */,
 			);
 			name = ExpensesTracker;
 			productName = ExpensesTracker;
-			productReference = 2A840ADF3660ED209BCBD403 /* ExpensesTracker.app */;
+			productReference = 12023E87B42F7B7C6FD900EA /* ExpensesTracker.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		6065FC3E98B67551B49CC574 /* Project object */ = {
+		63C98621BE80A8D7B4F079A1 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
 			};
-			buildConfigurationList = F56802124A0777949B1202CF /* Build configuration list for PBXProject "ExpensesTracker" */;
+			buildConfigurationList = 2F4787B3299767FB08E80917 /* Build configuration list for PBXProject "ExpensesTracker" */;
 			compatibilityVersion = "Xcode 3.2";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -440,164 +464,169 @@
 				en,
 				Base,
 			);
-			mainGroup = F4BD5EE1809C6E356E8ED80E;
+			mainGroup = 117B8A3897A57F6C5BAD4E82;
 			minimizedProjectReferenceProxies = 0;
 			preferredProjectObjectVersion = 100;
-			productRefGroup = F5F7D605C80C67E11CC663C8 /* Products */;
+			productRefGroup = 673E812841E86EF14CEE4B60 /* Products */;
 			projectDirPath = "";
 			projectReferences = (
 				{
-					ProductGroup = F5F7D605C80C67E11CC663C8 /* Products */;
-					ProjectRef = 0AF91CD05BAEA9D7FFF29203 /* Agent.xcodeproj */;
+					ProductGroup = 673E812841E86EF14CEE4B60 /* Products */;
+					ProjectRef = 6C03BA2FA02A4FB3A1AB93A4 /* Agent.xcodeproj */;
 				},
 			);
 			projectRoot = "";
 			targets = (
-				A09565028781DE90D4D06239 /* ExpensesTracker */,
+				79D536CAD79C82CDD8413BE4 /* ExpensesTracker */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXReferenceProxy section */
-		20E90DCB3512E5725CB917CA /* Agent_Tests.xctest */ = {
-			isa = PBXReferenceProxy;
-			fileType = wrapper.cfbundle;
-			path = Agent_Tests.xctest;
-			remoteRef = BC17E3333F2FFE5486FB78F1 /* PBXContainerItemProxy */;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		429A09C957238E6BE695B32B /* Agent-watchos-Tests.xctest */ = {
+		1F3C915E492A694AB50AD0E7 /* Agent-watchos-Tests.xctest */ = {
 			isa = PBXReferenceProxy;
 			fileType = wrapper.cfbundle;
 			path = "Agent-watchos-Tests.xctest";
-			remoteRef = 21324FA8FEE798169BCE811C /* PBXContainerItemProxy */;
+			remoteRef = 300DAFF1D29BB9714B41BFEE /* PBXContainerItemProxy */;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
-		992758BBA847FD7240750E11 /* Stress Tests.xctest */ = {
+		33D3E042B7E748CBD7ED1BE1 /* NewRelic.framework */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.framework;
+			path = NewRelic.framework;
+			remoteRef = 7DEF420018CC4EE940CB948B /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		43DED703E40A88885BB5D4D5 /* Agent_Tests.xctest */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.cfbundle;
+			path = Agent_Tests.xctest;
+			remoteRef = C7AE9411B6767DC4658C2490 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		75CFC94D69340561A435B036 /* Stress Tests.xctest */ = {
 			isa = PBXReferenceProxy;
 			fileType = wrapper.cfbundle;
 			path = "Stress Tests.xctest";
-			remoteRef = D1666BD77614C9C9D29579D6 /* PBXContainerItemProxy */;
+			remoteRef = D47D89324FC3ED076DB9C446 /* PBXContainerItemProxy */;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
-		C140287C74284518A3BC76C4 /* NewRelic.framework */ = {
+		9F289B1C8BE13D6220FA8436 /* NewRelic.framework */ = {
 			isa = PBXReferenceProxy;
 			fileType = wrapper.framework;
 			path = NewRelic.framework;
-			remoteRef = E2522327F526BE061BF5AA2B /* PBXContainerItemProxy */;
+			remoteRef = 18912981880365B59E696D47 /* PBXContainerItemProxy */;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
-		C7F7318B74B9E548033369CF /* NewRelic.framework */ = {
+		A68FA638C907928F214FC16F /* NewRelic.framework */ = {
 			isa = PBXReferenceProxy;
 			fileType = wrapper.framework;
 			path = NewRelic.framework;
-			remoteRef = 8BAD9F9443293A3BFD0245C0 /* PBXContainerItemProxy */;
+			remoteRef = 69D019E5EBECD374056FBABE /* PBXContainerItemProxy */;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
-		CA5C0EF7F5400BA55717E415 /* Agent_tvos_Tests.xctest */ = {
+		BE59CF7AF58DD654222C2F3E /* Agent_tvos_Tests.xctest */ = {
 			isa = PBXReferenceProxy;
 			fileType = wrapper.cfbundle;
 			path = Agent_tvos_Tests.xctest;
-			remoteRef = 4B7AE959BA7B73D27D3EF014 /* PBXContainerItemProxy */;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		E6BA0F3815D94D62EBC2DE73 /* NewRelic.framework */ = {
-			isa = PBXReferenceProxy;
-			fileType = wrapper.framework;
-			path = NewRelic.framework;
-			remoteRef = 8C2D578127F0F8B4C84798B8 /* PBXContainerItemProxy */;
+			remoteRef = 6B108366ACE514E62F253839 /* PBXContainerItemProxy */;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 /* End PBXReferenceProxy section */
 
 /* Begin PBXResourcesBuildPhase section */
-		3885008F6CA9293C97002C21 /* Resources */ = {
+		58CEEFFF232D2905C8FBED7D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				ABAF5426F82A7E4759F74F50 /* Assets.xcassets in Resources */,
-				A2AADA29E29CF80A3877A298 /* NRAPI-Info.plist in Resources */,
+				7520D27B2804C6944344EA45 /* Assets.xcassets in Resources */,
+				F738A4CB521F593B74392E2A /* NRAPI-Info.plist in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		7627A10BDC93EE9D8EE74940 /* Sources */ = {
+		E409462E892B18DC2EC52B68 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				59CCE38A263C078DC613607E /* AppDelegate.swift in Sources */,
-				DC72BD320718DC2ECD03D07B /* AppLog.swift in Sources */,
-				F3C4F976BD6E760A5F01A635 /* ErrorReporter.swift in Sources */,
-				E9DC2DD82AC2F40E94D0555D /* NewRelicConfig.swift in Sources */,
-				C1841BF93AF761E4ECDD5EBA /* NumberFormatting.swift in Sources */,
-				A4FB7C266CCE3924E0E719A9 /* SceneDelegate.swift in Sources */,
-				CD988449ECE48BF800CE7072 /* AuthService.swift in Sources */,
-				5823A64D8E5B7E029F2B349B /* LedgerStore.swift in Sources */,
-				62B227C9A696799A0D8F4008 /* LedgerStubServer.swift in Sources */,
-				1F8BD73CB5582CA0AB8FA2B6 /* NRCollectorStub.swift in Sources */,
-				D4262507BD5B54A61BFE7FC2 /* LedgerRecord.swift in Sources */,
-				61976D130AB54D3B02F9D993 /* AppFlow.swift in Sources */,
-				AD1C248DDEEAE87FF925A40E /* ViewName.swift in Sources */,
-				AC1FF7EB97459B3CF4373199 /* AddExpenseScreen.swift in Sources */,
-				3A5CA3B173BD89EA7431583E /* ExpenseDetailScreen.swift in Sources */,
-				5244863FBC9C00351EFDFA37 /* ExpenseImage.swift in Sources */,
-				413FA53B5B0D722A6E1DA296 /* ExpenseItem.swift in Sources */,
-				F7755B6724E35D41CDFF7334 /* ExpenseItemCard.swift in Sources */,
-				0B89C05F1460D12AA9AB46BA /* ExpenseListScreen.swift in Sources */,
-				6B31BAB997306A18393B9ADA /* SwiftUISectionHost.swift in Sources */,
-				2C2704E46DE39D02E2802EF5 /* DashboardViewController.swift in Sources */,
-				EDDDC24175F57193946D652E /* ExpenseViewController.swift in Sources */,
-				C12516293AFD33D4F209BD5C /* ForgotPasswordViewController.swift in Sources */,
-				D784A51335A449AEE44F3C10 /* HomeViewController.swift in Sources */,
-				B1881CAF725D4866080D2E91 /* IncomeViewController.swift in Sources */,
-				89C9EAA1E55B1B9B41C218A4 /* InstrumentedViewController.swift in Sources */,
-				3EEC28A3B2CEA087CE1F3640 /* LedgerListViewController.swift in Sources */,
-				F09BEB81CCA3F333EF92D86A /* LoginViewController.swift in Sources */,
-				274929FE41AF4C123BCAC390 /* NewRelicTestMenu.swift in Sources */,
-				E568D366C9DA7F68986F7085 /* RecordCell.swift in Sources */,
-				3E4434642C7B144D2E303FCB /* RecordEditorViewController.swift in Sources */,
-				88E728F46717DC22DF0B24BA /* RecordStripView.swift in Sources */,
-				1C19A80B10E41BD2FE375A20 /* RegistrationViewController.swift in Sources */,
-				44018C233768F9DCACD56339 /* SideMenuViewController.swift in Sources */,
-				7F07BE9FF73A32253BF9D217 /* SplashViewController.swift in Sources */,
-				7AA942B55C661C5FA9F01C20 /* Theme.swift in Sources */,
-				919BDC28FF9499B1CD1F320F /* UIViewController+Toast.swift in Sources */,
-				203037E5503F7B2739162C7C /* Errno.swift in Sources */,
-				81EA53E5588BF19CF5D8EBCF /* Files.swift in Sources */,
-				5EAA9C6B87D0160DFCD6199C /* HTTPParser.swift in Sources */,
-				60D996F36064900C19CD9C9A /* HttpRequest.swift in Sources */,
-				08F50BF4C1CFC66FB9EA3CF9 /* HttpResponse.swift in Sources */,
-				0C4C14410748CC6188EFD2C5 /* HttpRouter.swift in Sources */,
-				C91605E19D467BE63EF4027C /* HttpServer.swift in Sources */,
-				24F432D7B567D8BE9C548A54 /* HttpServerIO.swift in Sources */,
-				2FF51A2929DF08FDEDE3CFF0 /* MimeTypes.swift in Sources */,
-				B18A63444D34DA66612146B3 /* Process.swift in Sources */,
-				909BA5A31ECC512823D63BCE /* Scopes.swift in Sources */,
-				80F43F50B97DBC3D13758130 /* Socket+File.swift in Sources */,
-				CA4E9F0819F10B2E80FE4DB2 /* Socket+Server.swift in Sources */,
-				0F866D5D379F1B918370FC83 /* Socket.swift in Sources */,
-				67D9B39548BE6563281A94A2 /* String+BASE64.swift in Sources */,
-				114AD4D1BF910410839E48AF /* String+File.swift in Sources */,
-				2DDAE60D2CF909A832DF0B63 /* String+Misc.swift in Sources */,
-				25AE4BA1B6E3C6835C46E318 /* String+SHA1.swift in Sources */,
-				EE8BCCD49D25E50095B71150 /* WebSockets.swift in Sources */,
+				0A0D18BE44807A1B5182EC93 /* AppDelegate.swift in Sources */,
+				C045B8DD0938D0D50AC54161 /* AppLog.swift in Sources */,
+				DD9C1A027A6C5226DA4782D9 /* ErrorReporter.swift in Sources */,
+				29C8D6414214F476FCAC7FE3 /* NewRelicConfig.swift in Sources */,
+				0E0783480C39E3301D8B732A /* NumberFormatting.swift in Sources */,
+				2D0B0E241F4C52365FA993EE /* SceneDelegate.swift in Sources */,
+				566A76AE37C2D5821D233B5E /* AuthService.swift in Sources */,
+				30188AB75C74CE236983384F /* LedgerStore.swift in Sources */,
+				F165389D12CB4A6DB1846D56 /* LedgerStubServer+NetworkLab.swift in Sources */,
+				37E6679D32E537AE923C037B /* LedgerStubServer.swift in Sources */,
+				E8549F4EEDA871CF367FC9C8 /* NRCollectorStub.swift in Sources */,
+				A9FC3EB5ADD266F6D4FC2096 /* LedgerRecord.swift in Sources */,
+				B24EFD54CE41BD254E774447 /* AppFlow.swift in Sources */,
+				5BE71D092BF342FF343E8D79 /* ViewName.swift in Sources */,
+				51CECF2C8E5DC98D04BF5532 /* NetworkScenario.swift in Sources */,
+				53F55468D7E2B61A06957307 /* NetworkScenarioRunner.swift in Sources */,
+				72525B0F176DE1C35E78BF08 /* ScreenTraffic.swift in Sources */,
+				F86E8B7E7A1AAC71528DB2FF /* AddExpenseScreen.swift in Sources */,
+				5AB280A26F301BF033A2EF57 /* ExpenseDetailScreen.swift in Sources */,
+				EA7A22FEB29111E58B118B8D /* ExpenseImage.swift in Sources */,
+				116BD21F32D6E3C086BF665B /* ExpenseItem.swift in Sources */,
+				AA620030EE2B1AFE352EA5DF /* ExpenseItemCard.swift in Sources */,
+				DB899E38DA8A294A6C159E92 /* ExpenseListScreen.swift in Sources */,
+				B990D633EBD51D44235F92FA /* SwiftUISectionHost.swift in Sources */,
+				A436F42C84E1C4127DB72A24 /* DashboardViewController.swift in Sources */,
+				5B759228B26F5C370D478730 /* ExpenseViewController.swift in Sources */,
+				D6BE4B4B36533B5F7D390870 /* ForgotPasswordViewController.swift in Sources */,
+				4247778E10DFFE70AC2200CE /* HomeViewController.swift in Sources */,
+				15AB07769C90F77D4345ECD0 /* IncomeViewController.swift in Sources */,
+				22D22A9B130F046139DCEEE3 /* InstrumentedViewController.swift in Sources */,
+				7BCD51EE2626958FF6B25CFB /* LedgerListViewController.swift in Sources */,
+				0A468C8A7837791EF25AFEFE /* LoginViewController.swift in Sources */,
+				DADD85B4CF94B010A10A7C63 /* NetworkRequestsViewController.swift in Sources */,
+				484F64DC741EA59D1C6E150E /* NewRelicTestMenu.swift in Sources */,
+				167552357BEB5EBB2DF7CEBF /* RecordCell.swift in Sources */,
+				B8708C275AFC7A15C0930D91 /* RecordEditorViewController.swift in Sources */,
+				625A2C89854F29CF224AE5E4 /* RecordStripView.swift in Sources */,
+				52B9AED02645F60F29644730 /* RegistrationViewController.swift in Sources */,
+				ACED8504DEFD8A14276ACDD7 /* SideMenuViewController.swift in Sources */,
+				BB78A00903871EFEBBF14261 /* SplashViewController.swift in Sources */,
+				1C1F05C01D3B3C02578F6C5F /* Theme.swift in Sources */,
+				9F3AFE3789D9EEEE80B1D5F2 /* UIViewController+Toast.swift in Sources */,
+				4519AF9E9CA297EA42D1CF89 /* Errno.swift in Sources */,
+				1BFBB9FD274FDCC5DE19E500 /* Files.swift in Sources */,
+				E62F8A682747711E0FBF5129 /* HTTPParser.swift in Sources */,
+				AFDE6795CB18EF723DB5212A /* HttpRequest.swift in Sources */,
+				618D7810F814EB365E966B81 /* HttpResponse.swift in Sources */,
+				8D3BF86B872AFFCBCBDFAD77 /* HttpRouter.swift in Sources */,
+				D6EDD69B4AA4B2C32136D624 /* HttpServer.swift in Sources */,
+				7F48AD8424EB1B8E4479EDC9 /* HttpServerIO.swift in Sources */,
+				9FEB033EF2AF74E428CA939E /* MimeTypes.swift in Sources */,
+				7857599D1F637D3F09C28BE7 /* Process.swift in Sources */,
+				9AACE826B1FBBB08FC6C90BD /* Scopes.swift in Sources */,
+				0CFEDBD610DEB70ACE7AB3A4 /* Socket+File.swift in Sources */,
+				9179BED35075602533F3463A /* Socket+Server.swift in Sources */,
+				A2C51B427E0A998A097B0228 /* Socket.swift in Sources */,
+				7B12E4F2CBD56ADBB5FCA232 /* String+BASE64.swift in Sources */,
+				FC0BCB4A891FE129ACAF501E /* String+File.swift in Sources */,
+				C2BF4BAE2DCC50FBED9CB86C /* String+Misc.swift in Sources */,
+				F0B8A5A9AF322C4F97E46131 /* String+SHA1.swift in Sources */,
+				CCC99CD927773C3CA5CEE3BD /* WebSockets.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		83D5F85B5B5C63F6214BBAB2 /* PBXTargetDependency */ = {
+		DF7CCC119D4192574DA2130D /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = Agent_iOS;
-			targetProxy = 542322AC946C44DD7BBE1D77 /* PBXContainerItemProxy */;
+			targetProxy = 0BA2441D230FC425F6D50137 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		3328C98B41928350EC2CBC26 /* Debug */ = {
+		374BC56388257D0464A5E9E6 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -658,66 +687,7 @@
 			};
 			name = Debug;
 		};
-		5CA5965EB3641B5EADE92C1B /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGNING_ALLOWED = NO;
-				CODE_SIGNING_REQUIRED = NO;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_PREVIEWS = YES;
-				ET_BUNDLE_ID = com.newrelic.ExpensesTracker;
-				ET_PROVISIONING_PROFILE = "";
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = ExpensesTracker/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(ET_BUNDLE_ID)";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "$(ET_PROVISIONING_PROFILE)";
-				SDKROOT = iphoneos;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
-		B4343DF819F928CFD1BA5D4D /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGNING_ALLOWED = NO;
-				CODE_SIGNING_REQUIRED = NO;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_PREVIEWS = YES;
-				ET_BUNDLE_ID = com.newrelic.ExpensesTracker;
-				ET_PROVISIONING_PROFILE = "";
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = ExpensesTracker/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(ET_BUNDLE_ID)";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "$(ET_PROVISIONING_PROFILE)";
-				SDKROOT = iphoneos;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Debug;
-		};
-		B6C6517285163AFFC2AC38E9 /* Release */ = {
+		470A6074BFD574CF61838C4D /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -771,28 +741,87 @@
 			};
 			name = Release;
 		};
+		47DC88AAD8DDD23760537CAC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				ET_BUNDLE_ID = com.newrelic.ExpensesTracker;
+				ET_PROVISIONING_PROFILE = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ExpensesTracker/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ET_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "$(ET_PROVISIONING_PROFILE)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		C2C21748DDBC50B1CE9D81C4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				ET_BUNDLE_ID = com.newrelic.ExpensesTracker;
+				ET_PROVISIONING_PROFILE = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ExpensesTracker/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ET_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "$(ET_PROVISIONING_PROFILE)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		F56802124A0777949B1202CF /* Build configuration list for PBXProject "ExpensesTracker" */ = {
+		2F4787B3299767FB08E80917 /* Build configuration list for PBXProject "ExpensesTracker" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				3328C98B41928350EC2CBC26 /* Debug */,
-				B6C6517285163AFFC2AC38E9 /* Release */,
+				374BC56388257D0464A5E9E6 /* Debug */,
+				470A6074BFD574CF61838C4D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		FB005BAD5D29FC6494051F52 /* Build configuration list for PBXNativeTarget "ExpensesTracker" */ = {
+		9EB04D0C9D608A2F48BCC8F3 /* Build configuration list for PBXNativeTarget "ExpensesTracker" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				5CA5965EB3641B5EADE92C1B /* Release */,
-				B4343DF819F928CFD1BA5D4D /* Debug */,
+				47DC88AAD8DDD23760537CAC /* Release */,
+				C2C21748DDBC50B1CE9D81C4 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
 	};
-	rootObject = 6065FC3E98B67551B49CC574 /* Project object */;
+	rootObject = 63C98621BE80A8D7B4F079A1 /* Project object */;
 }

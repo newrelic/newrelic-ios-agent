@@ -63,6 +63,7 @@ struct ExpenseDetailScreen: View {
         }
         .background(Color(.systemBackground))
         .navigationTitle("Expense Details")
+        .onAppear { ScreenTraffic.send(for: .swiftUIExpenseDetail) }
         .navigationBarTitleDisplayMode(.inline)
     }
 }

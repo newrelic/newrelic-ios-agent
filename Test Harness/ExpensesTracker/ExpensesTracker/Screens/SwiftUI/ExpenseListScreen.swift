@@ -51,6 +51,7 @@ struct ExpenseListScreen: View {
         }
         .background(Color(.secondarySystemBackground))
         .navigationTitle("SwiftUI Screen")
+        .onAppear { ScreenTraffic.send(for: .swiftUIExpenseList) }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {

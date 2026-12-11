@@ -71,6 +71,8 @@ class InstrumentedViewController: UIViewController {
 
         if reportsViewOnAppear {
             //reportView()
+            // NR-663461: every screen sends its own fixed HTTP traffic on each appearance (ScreenTraffic).
+            ScreenTraffic.send(for: viewName)
         }
         NewRelic.logDebug("\(viewName.rawValue): viewDidAppear")
 

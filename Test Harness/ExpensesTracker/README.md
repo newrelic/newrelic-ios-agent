@@ -60,7 +60,14 @@ Once uploaded, the same workflow runs `LambdaTest/tests-expensestracker/` throug
 walks every screen and every function: each auth validation message and success path, every tab and side-menu
 route, add/edit/delete with every editor validation, all thirteen test-menu options (the crashes and hangs each in
 a session of their own, followed by a relaunch so the crash report uploads), the Expense tab's reporter, and the
-whole SwiftUI section. Each spec ends by backgrounding the app so the agent harvests before the session closes.
+whole SwiftUI section, every Network Requests scenario, and one visit to every screen for its per-screen traffic.
+Each spec ends by backgrounding the app so the agent harvests before the session closes.
+
+After the suite, `LambdaTest/verify-expensestracker-nrdb.js` queries NerdGraph. It fails the run if any
+screen's requests never reached NRDB, and reports the `currentView` each screen's requests were credited to
+(`--strict` also fails on screens never credited to themselves). It runs only when the
+`EXPENSESTRACKER_NR_USER_API_KEY` and `EXPENSESTRACKER_NR_ACCOUNT_ID` secrets are set; the key is a user key
+for the staging account the app token reports to.
 
 `uploadApp-expensestracker-realdevice.yml` (manual dispatch) archives a signed IPA and runs the same suite on a
 real LambdaTest device, where the crash specs also confirm from the device syslog that each crash report uploaded.
@@ -101,6 +108,88 @@ Three options needed translating rather than transcribing:
   `ArrayIndexOutOfBoundsException` and `ClassCastException` — rather than `NewRelic.crashNow()`.
 - **Slow network** issues an actual slow request. The Android version only posted a delayed `Runnable`, so
   the agent never saw a slow transaction at all.
+
+## Per-screen traffic
+
+Every screen sends its own fixed HTTP traffic each time it appears (`Network/ScreenTraffic.swift`), for
+checking how the agent attributes `MobileRequest` / `MobileRequestError` events to views (`currentView`,
+`currentViewInstanceId`) — what the HTTP Requests "By view" UI is built on (NR-663461, NR-600323). Each
+screen's plan mixes methods, statuses (2xx, redirects, 4xx, 5xx), response times, request and response sizes,
+URLSession styles (completion, async/await, delegate, upload, download, Combine), and parallel and sequential
+calls. Between them the screens also cover a timeout, a refused connection and a cancelled task.
+
+The requests go to real public APIs — jsonplaceholder.typicode.com, dummyjson.com, httpbin.org and
+postman-echo.com — plus the local ledger, so domain breakdowns have several rows. Each carries an
+`X-ExpensesTracker-Screen` header naming the screen that sent it, which the agent records as an attribute.
+Comparing it with `currentView` shows where attribution went wrong:
+
+```sql
+SELECT count(*) FROM MobileRequest, MobileRequestError WHERE `X-ExpensesTracker-Screen` IS NOT NULL
+  FACET `X-ExpensesTracker-Screen`, currentView SINCE 1 hour ago
+```
+
+Two cases are built in to disagree:
+
+- **App Launch:** two requests sent from `didFinishLaunching` before any view exists. The local one usually
+  finishes with no `currentView`, the remote one on the Splash.
+- **Splash:** a request with a 3 s server delay that finishes after the Splash has moved on to Login. The
+  agent stamps `currentView` when a request completes, so it is credited to `LoginViewController`.
+
+UIKit screens appear in `currentView` under their view controller class (`DashboardViewController`), since
+automatic view tracking names them. Home's own requests land on whichever tab is showing, and the test menu's
+on the Income tab under it. In capture mode the collector stub prints `screen=` and `currentView=` on each
+request event.
+
+## Network Requests
+
+**Side menu ▸ Network Requests** runs a catalog of HTTP request variations (`Network/NetworkScenario.swift`),
+each of which should surface as a `MobileRequest` or `MobileRequestError` event. This screen has no Android
+counterpart. Tap a row to run one scenario, a section's **Run** to run a category, or **Run ▸ Run Local
+Scenarios / Run All Scenarios** for everything, one at a time. Each row shows its expected and observed results.
+
+| Category | Covers |
+|---|---|
+| URLSession APIs | data, upload (data / file / streamed) and download tasks, each with a completion handler, a delegate and async/await; `bytes(for:)`; shared, default and ephemeral sessions; Combine `dataTaskPublisher`; `NSURLConnection`; a `WKWebView` load |
+| HTTP Methods | GET, HEAD, POST (JSON, form, multipart, empty), PUT, PATCH, DELETE, OPTIONS, a custom verb |
+| Status Codes | 200–206, 304, 400–429, 500–504, a unique-URL 404, error statuses through async and delegate |
+| Redirects | 301/302/303/307/308, POST through 303 and 307, a 4-hop chain, a redirect the delegate refuses, a loop |
+| Payloads & Content Types | empty to 10 MB responses, a close-delimited body, 1 MB and 5 MB uploads, JSON/text/HTML/XML/PNG/binary |
+| Headers, URLs & Tracing | tracked headers, GraphQL (Apollo headers, query, mutation, `errors`), encoded/unicode queries, fragments, credentials in the URL, a 4 KB URL, `setURLRegexRules` obfuscation, agent-injected, app-supplied and foreign `traceparent` |
+| Network Failures | connection refused, DNS, timeout, cancel, connection lost mid-body, TLS, ATS, unsupported scheme |
+| Manual Reporting API | every `noticeNetworkRequest` / `noticeNetworkFailure` overload, with timers, start/end times, trace context and params |
+| Concurrency & Repetition | 20 parallel, a mixed parallel burst, 5 sequential, the same URL ×10, a slow response, the app's own ledger reload |
+| External Hosts | real public APIs: jsonplaceholder (CRUD, a 1 MB response), dummyjson (search, server delay, 404), httpbin (redirects, upload and download tasks, 503, a timeout) and postman-echo (GET/POST/async/404/500/delay/gzip/deflate; the Android app's host). Only **Run All** includes these, since they need internet |
+
+Everything except External Hosts is served by `LedgerStubServer` (`Data/LedgerStubServer+NetworkLab.swift`
+lists the `/net` routes), so outcomes are deterministic.
+
+Each request carries an `X-ExpensesTracker-Scenario` header, which `NewRelicConfig` adds to the agent's
+tracked headers. URL-only APIs can't set a header, so they carry the scenario id in the path instead. Each
+scenario also records a `NetworkScenario` custom event with its observed results, and each run records a
+`NetworkScenarioRun` event. Together they let the agent's data be checked against what the app saw:
+
+```sql
+SELECT requestUrl, requestMethod, statusCode, networkErrorCode, `X-ExpensesTracker-Scenario`
+  FROM MobileRequest, MobileRequestError WHERE `X-ExpensesTracker-Scenario` IS NOT NULL SINCE 1 hour ago LIMIT MAX
+SELECT scenario, expected, matched, status_code, error_code FROM NetworkScenario SINCE 1 hour ago LIMIT MAX
+```
+
+`NewRelicConfig` turns on `NRFeatureFlag_SwiftAsyncURLSessionSupport`, which is off by default. Without it these
+produce no network events (checked in capture mode): every async/await API (`data`, `bytes`, `upload`,
+`download`), including `LedgerStore`'s own requests, and `downloadTask(with:completionHandler:)` in both its
+URL and URLRequest forms. Only the delegate-based download task is recorded without the flag.
+
+Launching with `-ETNetworkScenarios local` (or `all`, or a category slug such as `failure`) opens the screen and
+starts that run without UI automation. Use it when testing locally with tools like Pepper, whose in-process
+network interceptor changes what the agent sees and stalls the main thread on large responses. In capture mode
+the collector stub prints each `MobileRequest*` event with its `scenario=` header:
+
+```sh
+SIMCTL_CHILD_NR_MODE=capture xcrun simctl launch --console-pty booted com.newrelic.ExpensesTracker -ETNetworkScenarios local
+```
+
+`LambdaTest/tests-expensestracker/09-network-requests.test.js` runs a category, a single row, and then Run All.
+`10-screen-traffic.test.js` visits every screen once in a fixed order and waits on each for its traffic.
 
 ## Fixed rather than ported
 

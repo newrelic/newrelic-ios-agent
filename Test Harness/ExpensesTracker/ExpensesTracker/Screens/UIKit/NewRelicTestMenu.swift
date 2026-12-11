@@ -71,6 +71,8 @@ enum NewRelicTestMenu {
         }
 
         presenter.present(sheet, animated: true)
+        // An action sheet, not a view controller of ours, so it sends its traffic here (ScreenTraffic).
+        ScreenTraffic.send(for: .testMenu)
     }
 
     // MARK: - The options

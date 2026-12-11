@@ -25,6 +25,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         LedgerStubServer.shared.start()
 
         NewRelicConfig.start()
+        // Before any view exists: the attribution edge case NR-663461 asks for. See ScreenTraffic.
+        ScreenTraffic.sendLaunchTraffic()
 
         return true
     }

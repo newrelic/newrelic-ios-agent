@@ -121,7 +121,21 @@ enum NewRelicConfig {
             """)
         }
 
+        configureNetworkTracking()
         recordStartupContext()
+    }
+
+    /// For ScreenTraffic and the Network Requests screen (NetworkScenario). The scenario header lets every
+    /// MobileRequest and MobileRequestError event be matched to the call that issued it, and the screen
+    /// header to the screen that sent it, for comparison with the agent's currentView. The URL rule is what
+    /// the `header.obfuscated` scenario checks.
+    private static func configureNetworkTracking() {
+        NewRelic.addHTTPHeaderTracking(for: [NetworkScenarioRunner.scenarioHeader,
+                                             NetworkScenarioRunner.requestIDHeader,
+                                             ScreenTraffic.screenHeader])
+        NewRelic.setURLRegexRules([
+            "(/net/account/)\\d+(/card/)\\d+": "$1REDACTED$2REDACTED"
+        ])
     }
 
     /// The Android app's onCreate did four things after starting the agent: logged device
@@ -166,6 +180,11 @@ enum NewRelicConfig {
         NewRelic.enableFeatures([
             NRMAFeatureFlags.NRFeatureFlag_NewEventSystem,
             NRMAFeatureFlags.NRFeatureFlag_LogReporting,
+            // Off by default in the agent. Without it, URLSession's async/await APIs (data(for:),
+            // upload(for:from:), download(for:), bytes(for:)) and downloadTask(with:completionHandler:)
+            // produce no network events at all — and LedgerStore and many Network Requests scenarios
+            // use them.
+            NRMAFeatureFlags.NRFeatureFlag_SwiftAsyncURLSessionSupport,
 
             // Automatic UIKit + SwiftUI view tracking. Gates every .NRMobile* modifier and the
             // automatic view events for the UIKit half of the app.

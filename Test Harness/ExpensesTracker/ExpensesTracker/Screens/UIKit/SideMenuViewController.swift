@@ -40,6 +40,7 @@ final class SideMenuViewController: InstrumentedViewController {
     }
 
     var onSelect: ((Destination) -> Void)?
+    var onNetworkRequests: (() -> Void)?
     var onLogout: (() -> Void)?
 
     override func viewDidLoad() {
@@ -52,9 +53,10 @@ final class SideMenuViewController: InstrumentedViewController {
 
         let header = makeHeader()
         let destinations = Destination.allCases.map(makeRow)
+        let networkRequests = makeNetworkRequestsRow()
         let logout = makeLogoutRow()
 
-        let stack = UIStackView(arrangedSubviews: [header] + destinations + [spacer(), logout])
+        let stack = UIStackView(arrangedSubviews: [header] + destinations + [networkRequests, spacer(), logout])
         stack.axis = .vertical
         stack.spacing = 4
         stack.alignment = .fill
@@ -116,6 +118,24 @@ final class SideMenuViewController: InstrumentedViewController {
         button.accessibilityIdentifier = "sidemenu.\(destination.title.lowercased())"
         button.addAction(UIAction { [weak self] _ in
             self?.onSelect?(destination)
+        }, for: .touchUpInside)
+        return button
+    }
+
+    /// Not a Destination: it pushes a screen of its own rather than selecting a tab.
+    private func makeNetworkRequestsRow() -> UIButton {
+        var configuration = UIButton.Configuration.plain()
+        configuration.title = "Network Requests"
+        configuration.image = UIImage(systemName: "network")
+        configuration.imagePadding = 14
+        configuration.baseForegroundColor = .label
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 20, bottom: 14, trailing: 20)
+
+        let button = UIButton(configuration: configuration)
+        button.contentHorizontalAlignment = .leading
+        button.accessibilityIdentifier = "sidemenu.network"
+        button.addAction(UIAction { [weak self] _ in
+            self?.onNetworkRequests?()
         }, for: .touchUpInside)
         return button
     }

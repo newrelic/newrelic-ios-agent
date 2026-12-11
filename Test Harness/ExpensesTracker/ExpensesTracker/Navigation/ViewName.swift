@@ -51,6 +51,8 @@ enum ViewName: String, CaseIterable {
     /// The New Relic test menu. Instrumented like any other screen — the events it generates are
     /// the point of the app, so the menu that generates them should be visible in the timeline too.
     case testMenu        = "New Relic Test Menu"
+    /// Every HTTP request variation the agent instruments (NetworkScenario). No Android counterpart.
+    case networkRequests = "Network Requests"
 
     // MARK: SwiftUI — the ComposeActivity half
 

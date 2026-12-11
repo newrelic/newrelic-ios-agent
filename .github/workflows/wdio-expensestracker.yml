@@ -56,8 +56,22 @@ jobs:
           echo "LT_APP_ID=$APP_ID_INPUT" >> "$GITHUB_ENV"
           echo "Using app ID: $APP_ID_INPUT"
 
+      # The NRDB check below only looks at data from this run onwards (epoch milliseconds, for NRQL SINCE).
+      - name: Record run start
+        run: echo "ET_SINCE=$(date +%s)000" >> "$GITHUB_ENV"
+
       - name: Execute ExpensesTracker tests
         run: npm run test:wdio-expensestracker
+
+      # NR-663461: confirms each screen's requests reached NRDB as MobileRequest / MobileRequestError and
+      # reports the currentView each was attributed to. Skipped (exits 0) until both secrets exist; the key
+      # is a user key for the staging account EXPENSESTRACKER_APP_TOKEN reports to.
+      - name: Verify requests in NRDB
+        if: ${{ always() }}
+        env:
+          NR_USER_API_KEY: ${{ secrets.EXPENSESTRACKER_NR_USER_API_KEY }}
+          NR_ACCOUNT_ID: ${{ secrets.EXPENSESTRACKER_NR_ACCOUNT_ID }}
+        run: node LambdaTest/verify-expensestracker-nrdb.js
 
       - name: Read test results
         if: ${{ always() }}

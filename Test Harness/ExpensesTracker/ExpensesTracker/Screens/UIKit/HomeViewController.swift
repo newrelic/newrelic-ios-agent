@@ -67,6 +67,18 @@ final class HomeViewController: InstrumentedViewController {
         installSideMenu()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+
+        // See NetworkRequestsViewController: `-ETNetworkScenarios <set>` runs scenarios without UI automation.
+        if let request = NetworkRequestsViewController.consumeLaunchRequest() {
+            let screen = NetworkRequestsViewController()
+            screen.loadViewIfNeeded()
+            navigationController?.pushViewController(screen, animated: false)
+            screen.run(request.scenarios, label: request.label)
+        }
+    }
+
     // MARK: - Navigation bar
 
     private func configureNavigationBar() {
@@ -177,6 +189,10 @@ final class HomeViewController: InstrumentedViewController {
             self?.closeSideMenu(reportingUnderlyingTab: false)
             self?.select(destination)
         }
+        sideMenu.onNetworkRequests = { [weak self] in
+            self?.closeSideMenu(reportingUnderlyingTab: false)
+            self?.navigationController?.pushViewController(NetworkRequestsViewController(), animated: true)
+        }
         sideMenu.onLogout = { [weak self] in
             self?.closeSideMenu(reportingUnderlyingTab: false)
             self?.confirmLogout()
@@ -195,6 +211,7 @@ final class HomeViewController: InstrumentedViewController {
         NewRelic.recordBreadcrumb("side_menu_opened", attributes: ["screen": viewName.rawValue])
         // See SideMenuViewController.reportsViewOnAppear: this is the moment the drawer becomes visible.
         sideMenu.reportView()
+        ScreenTraffic.send(for: .sideMenu)
 
         UIView.animate(withDuration: 0.28, delay: 0, options: [.curveEaseOut]) {
             self.dimmingView.alpha = 1
