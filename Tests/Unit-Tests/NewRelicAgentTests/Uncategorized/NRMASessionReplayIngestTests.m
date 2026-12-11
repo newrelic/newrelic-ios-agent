@@ -259,13 +259,10 @@ static NSString *uploadAttributes(NSURL *url)
     XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestDroppedDisabled);
 }
 
-- (void) testErrorModeIsDroppedUntilAnErrorSwitchesToFull
+- (void) testAcceptedInErrorMode
 {
     [self useErrorSampling];
     [self startSession];
-    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestDroppedDisabled);
-    [self.agent sessionReplayOnError:nil];
-    NRMADrainReplayQueue(self.manager);
     XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
 }
 
@@ -366,6 +363,47 @@ static NSString *uploadAttributes(NSURL *url)
     [self useErrorSampling];
     [self startSession];
     [self.agent sessionReplayOnError:nil];
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertFalse([self sessionHasReplay]);
+    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertTrue([self sessionHasReplay]);
+}
+
+- (void) testHasReplayWaitsForAnErrorInErrorMode
+{
+    [self useAnalytics];
+    [self useErrorSampling];
+    [self startSession];
+    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertFalse([self sessionHasReplay]);
+    [self.agent sessionReplayOnError:nil];
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertTrue([self sessionHasReplay]);
+}
+
+// The replay queue runs the switch first, so the batch is stored in full and opens the stream.
+- (void) testAnErrorQueuedBeforeTheFirstBatchStillSetsHasReplay
+{
+    [self useAnalytics];
+    [self useErrorSampling];
+    [self startSession];
+    [self.agent sessionReplayOnError:nil];
+    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertTrue([self sessionHasReplay]);
+}
+
+- (void) testRecordReplayAfterAPauseInErrorModeWaitsForTheFirstStoredEvents
+{
+    [self useAnalytics];
+    [self useErrorSampling];
+    [self startSession];
+    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertTrue([self.agent pauseReplay]);
+    XCTAssertTrue([self.agent recordReplay]);
     NRMADrainReplayQueue(self.manager);
     XCTAssertFalse([self sessionHasReplay]);
     XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);

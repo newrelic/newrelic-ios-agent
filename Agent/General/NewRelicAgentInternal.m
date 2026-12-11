@@ -885,8 +885,9 @@ static NSString* NRMASessionReplayRecordingModeName(SessionReplayRecordingMode m
         return kNRSessionReplayIngestDroppedDisabled;
     }
     // The same check and mode the configuration getter reports.
+    SessionReplayRecordingMode mode = [_sessionReplay sessionReplayMode];
     if (![self isSessionReplayResolvedAndEnabled:[NRMAHarvestController configuration]]
-        || [_sessionReplay sessionReplayMode] != SessionReplayRecordingModeFull) {
+        || (mode != SessionReplayRecordingModeFull && mode != SessionReplayRecordingModeError)) {
         return kNRSessionReplayIngestDroppedDisabled;
     }
     if (eventsJSON.length == 0) {

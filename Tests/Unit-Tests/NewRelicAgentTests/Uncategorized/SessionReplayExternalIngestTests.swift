@@ -183,4 +183,110 @@ final class SessionReplayExternalIngestTests: XCTestCase {
         manager.harvest(final: true); drain()
         XCTAssertTrue(reporter.uploads.isEmpty)
     }
+
+    // MARK: - Error mode
+
+    private func startInErrorMode() {
+        manager.stop(); manager.start(with: .error); drain()
+    }
+
+    /// Whether Documents/SessionReplayFrames/<path> exists.
+    private func framesFileExists(_ path: String) -> Bool {
+        let frames = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SessionReplayFrames")
+        return FileManager.default.fileExists(atPath: frames.appendingPathComponent(path).path)
+    }
+
+    func testErrorModeBuffersWithoutUploading() {
+        startInErrorMode()
+        record(rrwebEvent(4, 1), rrwebEvent(2, 1))
+        manager.harvest(); drain()
+        XCTAssertTrue(reporter.uploads.isEmpty)
+    }
+
+    func testAnErrorUploadsTheWindowAtTheNextHarvest() throws {
+        startInErrorMode()
+        record(rrwebEvent(4, 0), rrwebEvent(2, 0))
+        record(rrwebEvent(4, 10_000), rrwebEvent(2, 10_000))
+        record(rrwebEvent(3, 20_000))
+        record(rrwebEvent(4, 26_000), rrwebEvent(2, 26_000))
+        record(rrwebEvent(3, 30_000))
+        manager.onError(nil); drain(); manager.harvest(); drain()
+        let window = try XCTUnwrap(reporter.uploads.first, "the window uploads at the first harvest after the error")
+        XCTAssertEqual(try uploadedTimestamps(0), [10_000, 10_000, 20_000, 26_000, 26_000, 30_000])
+        XCTAssertEqual(request(for: window)?.isFirstChunk, true)
+        record(rrwebEvent(3, 31_000)); manager.harvest(); drain()
+        XCTAssertEqual(reporter.uploads.count, 2)
+        XCTAssertEqual(try uploadedTimestamps(1), [31_000])
+    }
+
+    // The crash handler reads the marker at the next launch: uploads after a crash, clears otherwise.
+    func testErrorModeWritesTheMarkerAndAnErrorRemovesIt() {
+        startInErrorMode()
+        record(rrwebEvent(4, 1), rrwebEvent(2, 1))
+        XCTAssertTrue(framesFileExists(".errorMode"))
+        manager.onError(nil); drain()
+        XCTAssertFalse(framesFileExists(".errorMode"))
+    }
+
+    func testSessionEndInErrorModeDeletesTheWindow() {
+        startInErrorMode()
+        record(rrwebEvent(4, 1), rrwebEvent(2, 1))
+        let session = manager.currentSessionId()
+        XCTAssertTrue(framesFileExists("\(session)/frame_0.json"))
+        manager.endSession(); drain()
+        XCTAssertTrue(reporter.uploads.isEmpty)
+        XCTAssertFalse(framesFileExists("\(session)/frame_0.json"))
+        XCTAssertFalse(framesFileExists("\(session)_upload_url.txt"))
+    }
+
+    // A quick background bounce keeps the mode and changes the session without a session end.
+    func testASessionChangeInErrorModeDeletesTheEarlierWindow() {
+        let switching = SessionSwitchingManager(reporter: reporter, url: "mobile-collector.newrelic.com" as NSString)
+        switching.externalCaptureSource = true
+        switching.start(with: .error)
+        switching.recordExternalEvents(rrwebBatch([rrwebEvent(4, 1), rrwebEvent(2, 1)]))
+        _ = switching.isManuallyActive()
+        let earlierSession = switching.sessionId
+        XCTAssertTrue(framesFileExists("\(earlierSession)/frame_0.json"))
+        switching.sessionId = "session-b-\(UUID().uuidString)"
+        switching.recordExternalEvents(rrwebBatch([rrwebEvent(4, 2), rrwebEvent(2, 2)]))
+        _ = switching.isManuallyActive()
+        switching.stop()
+        XCTAssertFalse(framesFileExists("\(earlierSession)/frame_0.json"))
+        XCTAssertFalse(framesFileExists("\(earlierSession)_upload_url.txt"))
+        XCTAssertTrue(framesFileExists("\(switching.sessionId)/frame_0.json"))
+    }
+
+    // Native capture's start drops its buffered frames, so a window from before a pause never uploads.
+    func testRecordingAfterAPauseInErrorModeDropsTheWindow() throws {
+        startInErrorMode()
+        record(rrwebEvent(4, 1), rrwebEvent(2, 1))
+        let session = manager.currentSessionId()
+        _ = manager.manualPauseReplay()
+        XCTAssertTrue(framesFileExists("\(session)/frame_0.json"))   // kept while paused, for a crash
+        _ = manager.manualRecordReplay(); drain()
+        XCTAssertFalse(framesFileExists("\(session)/frame_0.json"))
+        record(rrwebEvent(3, 2))                                      // the stream starts again at a Meta
+        record(rrwebEvent(4, 3), rrwebEvent(2, 3))
+        manager.harvest(); drain()
+        XCTAssertEqual(reporter.uploads.count, 1)
+        XCTAssertEqual(try uploadedTimestamps(0), [3, 3])
+    }
+
+    func testAnErrorInANewSessionDeletesTheEarlierWindow() {
+        let switching = SessionSwitchingManager(reporter: reporter, url: "mobile-collector.newrelic.com" as NSString)
+        switching.externalCaptureSource = true
+        switching.start(with: .error)
+        switching.recordExternalEvents(rrwebBatch([rrwebEvent(4, 1), rrwebEvent(2, 1)]))
+        _ = switching.isManuallyActive()
+        let earlierSession = switching.sessionId
+        switching.sessionId = "session-b-\(UUID().uuidString)"
+        switching.onError(nil)
+        switching.harvest()
+        switching.stop()
+        XCTAssertTrue(reporter.uploads.isEmpty)
+        XCTAssertFalse(framesFileExists("\(earlierSession)/frame_0.json"))
+        XCTAssertFalse(framesFileExists("\(earlierSession)_upload_url.txt"))
+    }
 }
