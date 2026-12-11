@@ -142,7 +142,7 @@ public class SessionReplayManager: NSObject {
                 NRLOG_AGENT_DEBUG("Error detected - transitioning session replay to full mode")
                 sessionReplay.transitionToFullModeOnError()
                 // The external window becomes the session's replay.
-                if externalCaptureSource && !externalBuffer.isEmpty && externalBuffer.openSessionId == currentSessionId() {
+                if externalCaptureSource && !externalBuffer.isEmpty {
                     NewRelicAgentInternal.sharedInstance()?.sessionReplayStoredExternalEvents()
                 }
                 self.publishConfiguration()

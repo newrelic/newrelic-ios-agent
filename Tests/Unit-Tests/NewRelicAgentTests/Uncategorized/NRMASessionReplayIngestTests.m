@@ -395,6 +395,30 @@ static NSString *uploadAttributes(NSURL *url)
     XCTAssertTrue([self sessionHasReplay]);
 }
 
+// A failed write closes the stream, and the window stored before it still uploads after an error.
+- (void) testAnErrorAfterAFailedWriteStillSetsHasReplay
+{
+    [self useAnalytics];
+    [self useErrorSampling];
+    [self startSession];
+    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
+    NRMADrainReplayQueue(self.manager);
+
+    // A directory where the next batch's file goes fails its write, as a full disk would.
+    NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *nextBatchFile = [[[documents stringByAppendingPathComponent:kNRMA_SessionReplayFrames_folder]
+                                stringByAppendingPathComponent:@"unknown_session"]
+                               stringByAppendingPathComponent:@"frame_1.json"];
+    XCTAssertTrue([[NSFileManager defaultManager] createDirectoryAtPath:nextBatchFile withIntermediateDirectories:NO attributes:nil error:nil]);
+    XCTAssertEqualObjects([self ingest:batch], kNRSessionReplayIngestAccepted);
+    NRMADrainReplayQueue(self.manager);
+
+    [self.agent sessionReplayOnError:nil];
+    NRMADrainReplayQueue(self.manager);
+    XCTAssertTrue([self sessionHasReplay]);
+    [[NSFileManager defaultManager] removeItemAtPath:nextBatchFile error:nil];
+}
+
 - (void) testRecordReplayAfterAPauseInErrorModeWaitsForTheFirstStoredEvents
 {
     [self useAnalytics];
