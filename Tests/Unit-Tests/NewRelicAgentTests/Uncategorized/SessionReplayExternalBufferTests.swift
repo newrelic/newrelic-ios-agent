@@ -238,6 +238,48 @@ final class SessionReplayExternalBufferTests: XCTestCase {
         XCTAssertGreaterThan(chunk.payload.count, 1_000_000)   // the reporter drops it and counts the max-payload metric
     }
 
+    // MARK: - Trimming
+
+    func testTrimKeepsTheNewestMetaAtOrBeforeTheCutoff() throws {
+        append(rrwebEvent(4, 0), rrwebEvent(2, 0))
+        append(rrwebEvent(4, 10_000), rrwebEvent(2, 10_000))
+        append(rrwebEvent(3, 20_000))
+        append(rrwebEvent(4, 26_000), rrwebEvent(2, 26_000))
+        append(rrwebEvent(3, 30_000))
+        buffer.trim(keepingAtLeast: 15_000)                          // cutoff 15 000: the Meta at 10 000
+        XCTAssertNil(file("s1/frame_0.json"))
+        XCTAssertNotNil(file("s1/frame_1.json"))
+        let chunk = try XCTUnwrap(buffer.takeChunk(final: false, isFirstChunk: true))
+        XCTAssertEqual(try payloadTimestamps(chunk), [10_000, 10_000, 20_000, 26_000, 26_000, 30_000])
+    }
+
+    func testTrimWithoutAMetaBeforeTheCutoffKeepsEverything() throws {
+        append(rrwebEvent(4, 20_000), rrwebEvent(2, 20_000))
+        append(rrwebEvent(3, 40_000))
+        buffer.trim(keepingAtLeast: 15_000)                          // cutoff 25 000: only the Meta at 20 000
+        let chunk = try XCTUnwrap(buffer.takeChunk(final: false, isFirstChunk: true))
+        XCTAssertEqual(try payloadTimestamps(chunk), [20_000, 20_000, 40_000])
+    }
+
+    func testTrimRewritesTheURLFileForTheKeptBatches() {
+        append(rrwebEvent(4, 0), rrwebEvent(2, 0))
+        append(rrwebEvent(4, 10_000), rrwebEvent(2, 10_000))
+        append(rrwebEvent(3, 30_000))
+        buffer.trim(keepingAtLeast: 15_000)
+        let onDisk = ["s1/frame_1.json", "s1/frame_2.json"].map { file($0)!.utf8.count }.reduce(0, +)
+        XCTAssertEqual(provided.last, ExternalReplayUploadMetadata(uncompressedSize: onDisk, firstTimestamp: 10_000, lastTimestamp: 30_000,
+                                                                   isFirstChunk: true, isGZipped: true, hasMeta: true))
+    }
+
+    func testDiscardDeletesTheSessionsFilesAndRequiresANewMeta() {
+        append(rrwebEvent(4, 1), rrwebEvent(2, 1))
+        buffer.discard()
+        XCTAssertNil(file("s1/frame_0.json"))
+        XCTAssertNil(file("s1_upload_url.txt"))
+        XCTAssertTrue(buffer.isEmpty)
+        XCTAssertEqual(append(rrwebEvent(3, 2)), .appended(kept: 0, droppedBeforeMeta: 1))
+    }
+
     // Runs the real recovery path over files the buffer wrote, as after a crash.
     func testCrashRecoveryUploadsTheBufferFromItsFirstMeta() throws {
         let frames = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
