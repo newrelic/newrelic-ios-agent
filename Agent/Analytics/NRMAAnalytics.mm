@@ -764,10 +764,11 @@ static PersistentStore<std::string,AnalyticEvent>* __eventStore;
 - (BOOL) addEventNamed:(NSString*)name withAttributes:(NSDictionary*)attributes {
     if([NRMAFlags shouldEnableNewEventSystem]){
         if(name == nil || name.length == 0){return NO;}
-        NRMACustomEvent *event = [[NRMACustomEvent alloc] initWithEventType:name
-                                                                  timestamp:[NRMAAnalytics currentTimeMillis]
-                                                sessionElapsedTimeInSeconds:[[NSDate date] timeIntervalSinceDate:_sessionStartTime]
-                                                     withAttributeValidator:_attributeValidator];
+        NRMAInteractionEvent *event = [[NRMAInteractionEvent alloc] initWithTimestamp:[NRMAAnalytics currentTimeMillis]
+                                                          sessionElapsedTimeInSeconds:[[NSDate date] timeIntervalSinceDate:_sessionStartTime]
+                                                                                 name:name
+                                                                             category:@"Custom"
+                                                               withAttributeValidator:_attributeValidator];
         [attributes enumerateKeysAndObjectsUsingBlock:^(id  _Nonnull key, id  _Nonnull obj, BOOL * _Nonnull stop) {
             [event addAttribute:key value:obj];
         }];

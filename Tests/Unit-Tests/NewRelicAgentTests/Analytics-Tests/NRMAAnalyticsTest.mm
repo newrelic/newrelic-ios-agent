@@ -1945,4 +1945,58 @@
                              @"MobileViewTiming"]));
 }
 
+// Records one event through `record` under the requested event system and returns the single
+// serialized event, minus the keys that legitimately differ run to run.
+- (NSDictionary*) eventFromSystem:(BOOL)useNewSystem record:(BOOL (^)(NRMAAnalytics*))record {
+    if (useNewSystem) {
+        [NRMAFlags enableFeatures:NRFeatureFlag_NewEventSystem];
+    } else {
+        [NRMAFlags disableFeatures:NRFeatureFlag_NewEventSystem];
+    }
+    [NRMAAnalytics clearDuplicationStores];
+
+    NRMAAnalytics* analytics = [[NRMAAnalytics alloc] initWithSessionStartTimeMS:0];
+    XCTAssertTrue(record(analytics));
+
+    NSString* json = [analytics analyticsJSONString];
+    NSArray* decode = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding]
+                                                      options:0
+                                                        error:nil];
+    XCTAssertEqual(decode.count, 1u);
+
+    NSMutableDictionary* event = [decode.firstObject mutableCopy];
+    [event removeObjectsForKeys:@[@"timestamp", @"sessionElapsedTime", @"timeSinceLoad"]];
+    return event;
+}
+
+- (void) testAddEventNamedMatchesAcrossEventSystems {
+    NSDictionary* attributes = @{@"stringKey": @"value", @"intKey": @42, @"boolKey": @YES};
+    BOOL (^record)(NRMAAnalytics*) = ^BOOL(NRMAAnalytics* analytics) {
+        return [analytics addEventNamed:@"MyNamedEvent" withAttributes:attributes];
+    };
+
+    NSDictionary* legacy = [self eventFromSystem:NO record:record];
+    NSDictionary* modern = [self eventFromSystem:YES record:record];
+
+    XCTAssertEqualObjects(modern[@"eventType"], @"Mobile");
+    XCTAssertEqualObjects(modern[@"category"], @"Custom");
+    XCTAssertEqualObjects(modern[@"name"], @"MyNamedEvent");
+    XCTAssertEqualObjects(modern, legacy);
+}
+
+- (void) testAddCustomEventMatchesAcrossEventSystems {
+    NSDictionary* attributes = @{@"stringKey": @"value", @"intKey": @42, @"boolKey": @YES};
+    BOOL (^record)(NRMAAnalytics*) = ^BOOL(NRMAAnalytics* analytics) {
+        return [analytics addCustomEvent:@"MyCustomEvent" withAttributes:attributes];
+    };
+
+    NSDictionary* legacy = [self eventFromSystem:NO record:record];
+    NSDictionary* modern = [self eventFromSystem:YES record:record];
+
+    XCTAssertEqualObjects(modern[@"eventType"], @"MyCustomEvent");
+    XCTAssertNil(modern[@"category"]);
+    XCTAssertNil(modern[@"name"]);
+    XCTAssertEqualObjects(modern, legacy);
+}
+
 @end
