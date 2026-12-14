@@ -1388,6 +1388,8 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
     // Checks whether the sentinel is still on disk, via the same recovery sweep
     // production uses.
     BOOL (^containsSentinel)(void) = ^BOOL{
+        // Sweep as a fresh launch would: sessions started in this process are otherwise skipped.
+        [[NRSessionStore shared] clearSessionsStartedInProcess];
         [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:nil];
         NRRecoveredEventBatch *batch = [[NREventPersistenceController shared] takeRecoveredEventsForHarvestWithAppVersion:@"1.0" realAgentId:7];
         [[NREventPersistenceController shared] markRecoveredEventsPendingConfirmationWithEventUUIDs:batch.eventUUIDs];
