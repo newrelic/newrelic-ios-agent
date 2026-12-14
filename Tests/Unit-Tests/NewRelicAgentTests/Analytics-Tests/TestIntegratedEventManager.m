@@ -424,7 +424,11 @@
 // Recovered events are returned for the regular harvest buffer and marked pending
 // confirmation, so a repeat sweep skips them. Clear that first, so every call reflects
 // what is currently on disk.
+//
+// Sweeps as a fresh launch would: setUp's session counts as started in this process, and a
+// sweep skips those sessions because their events are still in the live buffer.
 - (NSArray<NSDictionary *> *)stagedRecoveredEvents {
+    [[NRSessionStore shared] clearSessionsStartedInProcess];
     [[NREventPersistenceController shared] clearPendingConfirmationForTesting];
     [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:nil];
     NRRecoveredEventBatch *batch = [[NREventPersistenceController shared] takeRecoveredEventsForHarvestWithAppVersion:@"1.0" realAgentId:1234];
