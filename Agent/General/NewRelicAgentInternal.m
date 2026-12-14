@@ -1281,6 +1281,8 @@ static UIBackgroundTaskIdentifier background_task;
     @synchronized(kNRMAAnalyticsInitializationLock) {
         self.analyticsController = nil;
     }
+    // The buffer is gone, so those sessions' persisted events are only recoverable by the sweep.
+    [[NRSessionStore shared] clearSessionsStartedInProcess];
 
     [NRMALastActivityTraceController clearLastActivityStamp];
 }

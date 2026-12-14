@@ -789,6 +789,62 @@ final class NREventPersistenceControllerTests: XCTestCase {
         XCTAssertEqual(recoverForHarvest(excludingSessionId: nil).count, 1)
     }
 
+    // MARK: - Sessions started in this process (live buffer already holds their events)
+
+    func testRecoverSkipsEventsOfASessionStartedInThisProcess() {
+        sessionStore.writeSessionManifest(sessionId: "session-A", realAgentId: 7, sessionStartMs: 1, appVersion: Self.appVersion)
+        eventStore.store(makeRecord(uuid: "uuid-a", sessionId: "session-A"))
+        eventStore.synchronize()
+
+        // A session change in the same process (setUserId, return from background).
+        sessionStore.writeSessionManifest(sessionId: "session-B", realAgentId: 7, sessionStartMs: 2, appVersion: Self.appVersion)
+
+        XCTAssertTrue(recoverForHarvest().isEmpty,
+                      "session-A's event is still in the live buffer; recovering it too would send it twice")
+        eventStore.synchronize()
+        XCTAssertEqual(eventStore.fetchAll().count, 1, "the persisted copy stays until the buffered one is confirmed")
+    }
+
+    func testRecoverStillRecoversSessionsFromAPreviousLaunch() {
+        eventStore.store(makeRecord(uuid: "uuid-old", sessionId: "old-launch"))
+        eventStore.synchronize()
+        sessionStore.writeSessionManifest(sessionId: "session-A", realAgentId: 7, sessionStartMs: 1, appVersion: Self.appVersion)
+
+        let events = recoverForHarvest()
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0][kNRMA_RA_sessionId] as? String, "old-launch")
+    }
+
+    func testRecoverSkipsEverySessionStartedInThisProcess() {
+        for (i, id) in ["session-A", "session-B", "session-C"].enumerated() {
+            sessionStore.writeSessionManifest(sessionId: id, realAgentId: 7, sessionStartMs: Int64(i), appVersion: Self.appVersion)
+            eventStore.store(makeRecord(uuid: "uuid-\(id)", sessionId: id))
+        }
+        eventStore.synchronize()
+
+        XCTAssertEqual(sessionStore.sessionIdsStartedInThisProcess(), ["session-A", "session-B", "session-C"])
+        XCTAssertTrue(recoverForHarvest().isEmpty)
+    }
+
+    func testClearingSessionsStartedInProcessLetsTheSweepRecoverTheirEvents() {
+        // agentShutdown drops the buffer; only the sweep on foreground can send these events.
+        sessionStore.writeSessionManifest(sessionId: "session-A", realAgentId: 7, sessionStartMs: 1, appVersion: Self.appVersion)
+        eventStore.store(makeRecord(uuid: "uuid-a", sessionId: "session-A"))
+        eventStore.synchronize()
+        XCTAssertTrue(recoverForHarvest().isEmpty)
+
+        sessionStore.clearSessionsStartedInProcess()
+        XCTAssertTrue(sessionStore.sessionIdsStartedInThisProcess().isEmpty)
+
+        XCTAssertEqual(recoverForHarvest().count, 1)
+    }
+
+    func testResetLiveStateForTestingForgetsSessionsStartedInProcess() {
+        sessionStore.writeSessionManifest(sessionId: "session-A", realAgentId: 7, sessionStartMs: 1)
+        sessionStore.resetLiveStateForTesting()
+        XCTAssertTrue(sessionStore.sessionIdsStartedInThisProcess().isEmpty)
+    }
+
     func testRecoverAndClaimPartitionEventsWithNoDuplicatesOrGaps() {
         eventStore.store(makeRecord(uuid: "uuid-a", sessionId: "session-A"))
         eventStore.store(makeRecord(uuid: "uuid-b", sessionId: "session-B"))

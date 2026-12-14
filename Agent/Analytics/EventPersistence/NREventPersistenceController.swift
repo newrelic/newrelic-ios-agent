@@ -115,7 +115,13 @@ public class NREventPersistenceController: NSObject {
         let inFlightUUIDs = pendingConfirmationUUIDs.union(recoveredPendingUUIDs).union(stagedRecovered.keys)
         stateLock.unlock()
 
-        let records = eventStore.fetchAll().filter { $0.sessionId != excludingSessionId && !inFlightUUIDs.contains($0.eventUUID) }
+        // Sessions started in this process still have their events in the live buffer, which
+        // the next harvest sends; staging them as well would send each one twice.
+        let startedHere = sessionStore.sessionIdsStartedInThisProcess()
+
+        let records = eventStore.fetchAll().filter {
+            $0.sessionId != excludingSessionId && !startedHere.contains($0.sessionId) && !inFlightUUIDs.contains($0.eventUUID)
+        }
         guard !records.isEmpty else { return }
         NRLOG_AGENT_DEBUG("NREventPersistence: recovering \(records.count) persisted event(s) from a previous session")
 
