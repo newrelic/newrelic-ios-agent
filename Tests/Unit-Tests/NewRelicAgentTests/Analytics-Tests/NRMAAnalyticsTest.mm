@@ -2279,7 +2279,8 @@
     // A name in only one list succeeds under one event system and fails under the other.
     XCTAssertEqualObjects([NRMAAnalytics reservedEventTypes],
                           (@[@"Mobile", @"MobileCrash", @"MobileRequest", @"MobileRequestError",
-                             @"MobileSession", @"MobileBreadcrumb"]));
+                             @"MobileSession", @"MobileBreadcrumb", @"MobileView",
+                             @"MobileViewTiming"]));
 }
 
 @end

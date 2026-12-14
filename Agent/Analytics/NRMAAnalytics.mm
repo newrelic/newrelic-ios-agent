@@ -1050,7 +1050,9 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
              kNRMA_RET_mobileRequest,
              kNRMA_RET_mobileRequestError,
              kNRMA_RET_mobileSession,
-             kNRMA_RET_mobileBreadcrumb];
+             kNRMA_RET_mobileBreadcrumb,
+             kNRMA_RET_mobileView,
+             kNRMA_RET_mobileViewTiming];
 }
 
 + (NSArray<NSString*>*) reservedKeywords {
