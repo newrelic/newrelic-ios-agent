@@ -995,9 +995,7 @@ static PersistentStore<std::string,BaseValue>* __attributeStore;
 }
 
 - (void) onHarvestSuccess {
-    if ([NRMAFlags shouldEnableEventPersistence]) {
-        [[NREventPersistenceController shared] confirmLastRecoveryHarvestSucceeded];
-    }
+    [[NREventPersistenceController shared] confirmLastRecoveryHarvestSucceeded];
 }
 
 -(void) handleHarvest {

@@ -38,21 +38,29 @@ public class NREventPersistenceController: NSObject {
     private let eventStore: NRFileEventStore
     private let sessionStore: NRSessionStore
 
-    // UUIDs staged for an outgoing harvest, dropped only once that harvest succeeds.
-    private var pendingConfirmationUUIDs: Set<String> = []
-    // Recovered events awaiting `takeRecoveredEventsForHarvest`, keyed by eventUUID. Carries
-    // the app version and agent ID of the session each was recorded under.
+    // Recovered events awaiting `takeRecoveredEventsForHarvest` carry the app version and agent
+    // ID of the session each was recorded under.
     private struct StagedEvent {
         let json: [String: Any]
         let appVersion: String?
         let realAgentId: UInt64
     }
-    private var stagedRecovered: [String: StagedEvent] = [:]
-    // Recovered events that went into the live harvestData, dropped once a harvest succeeds.
-    // Kept apart from `pendingConfirmationUUIDs`: harvestData dies with its harvester, so these
-    // are released on harvester stop (`releaseRecoveredPendingConfirmation`) and then recovered
-    // again, where a fresh event's pending UUID has no such second chance.
-    private var recoveredPendingUUIDs: Set<String> = []
+    // Where an event with a persisted copy is in its trip to the collector. One entry per UUID.
+    private enum EventState {
+        /// Recovered and awaiting `takeRecoveredEventsForHarvest`.
+        case staged(StagedEvent)
+        /// In a harvest's data, fresh from the live buffer or recovered; dropped once a harvest
+        /// succeeds, released if the harvester is stopped first (`releasePendingConfirmation`).
+        case pending
+
+        var isPending: Bool {
+            if case .staged = self { return false }
+            return true
+        }
+    }
+    private var eventStates: [String: EventState] = [:]
+    // Whether this agent lifetime (init until `agentShutdown`) has already swept the disk.
+    private var hasRecoveredThisLifetime = false
     private let stateLock = NSLock()
 
     public override convenience init() {
@@ -97,54 +105,76 @@ public class NREventPersistenceController: NSObject {
 
     // MARK: - Replay
 
-    /// Recovers every persisted event (resolving attributes via `resolveAttributes`) and stages
-    /// it for `takeRecoveredEventsForHarvest(appVersion:realAgentId:)`, which runs once the
+    /// Recovers every persisted event (resolving attributes via `payload(for:)`) and stages it
+    /// for `takeRecoveredEventsForHarvest(appVersion:realAgentId:)`, which runs once the
     /// session's connect has settled on its data_token. `excludingSessionId` skips that
     /// session's events, left for the crash path to claim instead.
+    ///
+    /// Sweeps once per agent lifetime -- the first call after launch, or after
+    /// `resetRecoveryForNewAgentLifetime()` -- so the repeat session starts inside one lifetime
+    /// (`startNewSessionForUserId:`, the 4-hour restart) don't re-read the disk. Whatever a
+    /// failed or replaced harvester left behind waits for the next lifetime.
     @objc(recoverPersistedEventsStagingForHarvestExcludingSessionId:)
     public func recoverPersistedEventsStagingForHarvest(excludingSessionId: String? = nil) {
         guard NRMAFlags.shouldEnableEventPersistence() else { return }
+
+        stateLock.lock()
+        let alreadyRecovered = hasRecoveredThisLifetime
+        hasRecoveredThisLifetime = true
+        stateLock.unlock()
+        guard !alreadyRecovered else { return }
+
+        // The live session's events are still in the live buffer, which the next harvest
+        // sends; staging them as well would send each one twice.
+        stageRecoveredEvents(excludingSessionIds: Set([excludingSessionId, sessionStore.liveSessionId].compactMap { $0 }))
+    }
+
+    /// Sweeps as a fresh launch would, for tests: ignores the once-per-lifetime guard and does
+    /// not skip the live session, which the test's setUp has already started.
+    @objc public func recoverPersistedEventsStagingAsFreshLaunchForTesting() {
+        guard NRMAFlags.shouldEnableEventPersistence() else { return }
+        stageRecoveredEvents(excludingSessionIds: [])
+    }
+
+    private func stageRecoveredEvents(excludingSessionIds: Set<String>) {
         guard eventStore.hasPersistedRecords() else { return }
 
-        // This sweep can run again mid-process (foreground, startNewSessionForUserId:,
-        // 4-hour restart) while an earlier harvest still has one of these events
-        // in flight and marked pending, or while it is still staged. Skip those so they don't get staged twice.
-        // Safe: pendingConfirmationUUIDs is in-memory only, so a skipped record is
-        // still recoverable on the next launch.
+        // After an agent shutdown the old harvester's events can still be in flight, marked
+        // pending or still staged. Skip those so they aren't staged twice.
+        // Safe: this state is in-memory only, so a skipped record is still recoverable on the
+        // next launch.
         stateLock.lock()
-        let inFlightUUIDs = pendingConfirmationUUIDs.union(recoveredPendingUUIDs).union(stagedRecovered.keys)
+        let inFlightUUIDs = Set(eventStates.keys)
         stateLock.unlock()
 
-        // Sessions started in this process still have their events in the live buffer, which
-        // the next harvest sends; staging them as well would send each one twice.
-        let startedHere = sessionStore.sessionIdsStartedInThisProcess()
-
         let records = eventStore.fetchAll().filter {
-            $0.sessionId != excludingSessionId && !startedHere.contains($0.sessionId) && !inFlightUUIDs.contains($0.eventUUID)
+            !excludingSessionIds.contains($0.sessionId) && !inFlightUUIDs.contains($0.eventUUID)
         }
         guard !records.isEmpty else { return }
         NRLOG_AGENT_DEBUG("NREventPersistence: recovering \(records.count) persisted event(s) from a previous session")
 
         var staged: [String: StagedEvent] = [:]
         for record in records {
-            // Session attributes first, then the event's own fields on top -- otherwise
-            // a recovered custom event would ship as an empty shell.
-            var json = resolveAttributes(for: record)
-            for (key, value) in record.attributes {
-                json[key] = value
-            }
-            // Re-assert in case record.attributes was corrupt/stale.
-            json[kNRMA_RA_timestamp] = record.timestamp
-            json[kNRMA_RA_eventType] = record.eventType
-            json[kNRMA_RA_sessionId] = record.sessionId
-            staged[record.eventUUID] = StagedEvent(json: json,
+            staged[record.eventUUID] = StagedEvent(json: payload(for: record),
                                                     appVersion: sessionStore.savedAppVersion(forSessionId: record.sessionId),
                                                     realAgentId: sessionStore.savedRealAgentId(forSessionId: record.sessionId))
         }
 
         stateLock.lock()
-        // Merge, not append -- a record re-discovered by a later sweep overwrites its entry.
-        stagedRecovered.merge(staged) { _, new in new }
+        for (uuid, event) in staged {
+            // A record already pending went out with a harvest since the exclusion list was read.
+            if let existing = eventStates[uuid], existing.isPending { continue }
+            eventStates[uuid] = .staged(event)
+        }
+        stateLock.unlock()
+    }
+
+    /// Lets the next `recoverPersistedEventsStagingForHarvest` sweep the disk again. For agent
+    /// shutdown: the live buffer is discarded with the analytics controller, so the events its
+    /// sessions persisted are only recoverable by a sweep.
+    @objc public func resetRecoveryForNewAgentLifetime() {
+        stateLock.lock()
+        hasRecoveredThisLifetime = false
         stateLock.unlock()
     }
 
@@ -157,12 +187,19 @@ public class NREventPersistenceController: NSObject {
     /// in the DroppedAppUpdate metric. Mirrors the Android agent.
     ///
     /// The returned events are not yet pending: call `markRecoveredEventsPendingConfirmation`
-    /// once they are in the harvest data. Until then a later sweep recovers them again.
+    /// once they are in the harvest data. Until then they are in no state, so a later sweep
+    /// (after `resetRecoveryForNewAgentLifetime()`) recovers them again.
     @objc(takeRecoveredEventsForHarvestWithAppVersion:realAgentId:)
     public func takeRecoveredEventsForHarvest(appVersion: String, realAgentId: UInt64) -> NRRecoveredEventBatch {
+        guard NRMAFlags.shouldEnableEventPersistence() else {
+            return NRRecoveredEventBatch(events: [], eventUUIDs: [])
+        }
+        var staged: [String: StagedEvent] = [:]
         stateLock.lock()
-        let staged = stagedRecovered
-        stagedRecovered.removeAll()
+        for (uuid, state) in eventStates {
+            if case .staged(let event) = state { staged[uuid] = event }
+        }
+        for uuid in staged.keys { eventStates.removeValue(forKey: uuid) }
         stateLock.unlock()
 
         var events: [[String: Any]] = []
@@ -189,19 +226,44 @@ public class NREventPersistenceController: NSObject {
     /// `confirmLastRecoveryHarvestSucceeded`, and skipped by sweeps until then.
     @objc(markRecoveredEventsPendingConfirmationWithEventUUIDs:)
     public func markRecoveredEventsPendingConfirmation(eventUUIDs: [String]) {
-        guard !eventUUIDs.isEmpty else { return }
+        guard NRMAFlags.shouldEnableEventPersistence(), !eventUUIDs.isEmpty else { return }
+        setState(.pending, for: eventUUIDs)
+    }
+
+    /// Forgets which events were in the harvest data, so a later sweep stages them again. For when
+    /// the harvester is stopped or replaced (backgrounding, `setUserId`, the 4-hour restart): its
+    /// harvest data is gone, and so is any event it held that was not sent -- a fresh one kept by
+    /// a failed harvest as much as a recovered one -- but each is still on disk. Without this a
+    /// later harvest's confirmation would delete them unsent.
+    ///
+    /// Trade-off: a request already in flight when the harvester is stopped can still succeed, and
+    /// its events are then sent again once the next sweep stages them. A rare duplicate is taken
+    /// over a loss.
+    @objc public func releasePendingConfirmation() {
         stateLock.lock()
-        recoveredPendingUUIDs.formUnion(eventUUIDs)
+        eventStates = eventStates.filter { !$0.value.isPending }
         stateLock.unlock()
     }
 
-    /// Forgets which recovered events were in the harvest data, so the next sweep stages them
-    /// again. For when the harvester is stopped or replaced: its harvest data, and any recovered
-    /// event not yet sent from it, is gone, but the events are still on disk.
-    @objc public func releaseRecoveredPendingConfirmation() {
+    private func setState(_ state: EventState, for eventUUIDs: [String]) {
         stateLock.lock()
-        recoveredPendingUUIDs.removeAll()
+        for uuid in eventUUIDs { eventStates[uuid] = state }
         stateLock.unlock()
+    }
+
+    /// The JSON a recovered or claimed event ships as. Session attributes first, then the
+    /// event's own fields on top -- otherwise a recovered custom event would ship as an empty
+    /// shell -- then the record's authoritative fields re-asserted in case `record.attributes`
+    /// was corrupt/stale.
+    private func payload(for record: NREventRecord) -> [String: Any] {
+        var json = resolveAttributes(for: record)
+        for (key, value) in record.attributes {
+            json[key] = value
+        }
+        json[kNRMA_RA_timestamp] = record.timestamp
+        json[kNRMA_RA_eventType] = record.eventType
+        json[kNRMA_RA_sessionId] = record.sessionId
+        return json
     }
 
     /// Manifest found -> its sessionAttributes. Missing/corrupt -> empty (graceful
@@ -241,18 +303,7 @@ public class NREventPersistenceController: NSObject {
         let records = eventStore.claim { $0.sessionId == sessionId }
         guard !records.isEmpty else { return [] }
 
-        var payloads: [[String: Any]] = []
-        for record in records {
-            var json = resolveAttributes(for: record)
-            for (key, value) in record.attributes {
-                json[key] = value
-            }
-            json[kNRMA_RA_timestamp] = record.timestamp
-            json[kNRMA_RA_eventType] = record.eventType
-            json[kNRMA_RA_sessionId] = record.sessionId
-            payloads.append(json)
-        }
-        return payloads
+        return records.map { payload(for: $0) }
     }
 
     // MARK: - Pending confirmation (fresh events pulled for a harvest attempt)
@@ -262,10 +313,8 @@ public class NREventPersistenceController: NSObject {
     /// too -- otherwise they'd be wrongly recovered and re-sent on a later relaunch.
     @objc(markEventsPendingConfirmationWithEventUUIDs:)
     public func markEventsPendingConfirmation(eventUUIDs: [String]) {
-        guard !eventUUIDs.isEmpty else { return }
-        stateLock.lock()
-        pendingConfirmationUUIDs.formUnion(eventUUIDs)
-        stateLock.unlock()
+        guard NRMAFlags.shouldEnableEventPersistence(), !eventUUIDs.isEmpty else { return }
+        setState(.pending, for: eventUUIDs)
     }
 
     // MARK: - Confirmation
@@ -278,20 +327,19 @@ public class NREventPersistenceController: NSObject {
     /// serialized (`NRMAHarvester.execute` holds `@synchronized(self)` from payload build to
     /// confirm); overlapping harvests would need per-harvest batches.
     public func confirmLastRecoveryHarvestSucceeded() {
+        guard NRMAFlags.shouldEnableEventPersistence() else { return }
         stateLock.lock()
-        let uuids = pendingConfirmationUUIDs.union(recoveredPendingUUIDs)
-        pendingConfirmationUUIDs.removeAll()
-        recoveredPendingUUIDs.removeAll()
+        let uuids = eventStates.filter { $0.value.isPending }.map { $0.key }
+        for uuid in uuids { eventStates.removeValue(forKey: uuid) }
         stateLock.unlock()
-        eventStore.delete(eventUUIDs: Array(uuids))
+        eventStore.delete(eventUUIDs: uuids)
     }
 
     /// Forgets which events are pending confirmation, so the next sweep sees the disk afresh.
     /// For tests that re-sweep the same store.
     @objc public func clearPendingConfirmationForTesting() {
         stateLock.lock()
-        pendingConfirmationUUIDs.removeAll()
-        recoveredPendingUUIDs.removeAll()
+        eventStates = eventStates.filter { !$0.value.isPending }
         stateLock.unlock()
     }
 
@@ -302,9 +350,8 @@ public class NREventPersistenceController: NSObject {
     /// later start.
     @objc public func purgeAll() {
         stateLock.lock()
-        pendingConfirmationUUIDs.removeAll()
-        recoveredPendingUUIDs.removeAll()
-        stagedRecovered.removeAll()
+        eventStates.removeAll()
+        hasRecoveredThisLifetime = false
         stateLock.unlock()
         sessionStore.discardLiveSession()
         eventStore.deleteAll()

@@ -43,6 +43,13 @@ enum NREventPersistenceFileSupport {
     // The files are the only state: there is no index to keep consistent with them, so a crash
     // can never leave an event the store doesn't know about.
 
+    /// The one serial queue for every read/write/delete in the cache, shared by both stores:
+    /// they work in the same session directories, so one queue means a write can never land after
+    /// -- and resurrect -- a delete, and eviction can never race a write, across event files and
+    /// manifests alike. Neither store calls the other from inside a block, so `sync` here can't
+    /// deadlock.
+    static let ioQueue = DispatchQueue(label: "com.newrelic.eventpersistence.io")
+
     static let rootDirectoryName = "nr_event_cache"
     static let manifestFileName = "_manifest.json"
 
@@ -66,8 +73,9 @@ enum NREventPersistenceFileSupport {
         name.removingPercentEncoding ?? name
     }
 
-    /// Removes `url` only if it is an empty directory. POSIX `rmdir` fails on a non-empty one,
-    /// so this can never delete a file another store wrote in between.
+    /// Removes `url` only if it is an empty directory. A session directory holds both event files
+    /// and the manifest, so each store may only remove it once the other's files are gone too;
+    /// POSIX `rmdir` fails on a non-empty one.
     static func removeDirectoryIfEmpty(_ url: URL) {
         _ = rmdir(url.path)
     }

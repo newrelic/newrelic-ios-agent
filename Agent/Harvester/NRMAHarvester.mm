@@ -326,7 +326,6 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
 // data_token are sent; the rest are deleted -- ingest takes appVersion from the data_token.
 - (void) addRecoveredEventsForConfiguration:(NRMAHarvesterConfiguration*)configuration
 {
-    if (![NRMAFlags shouldEnableEventPersistence]) return;
     NREventPersistenceController* persistence = [NREventPersistenceController shared];
     NRRecoveredEventBatch* batch = [persistence takeRecoveredEventsForHarvestWithAppVersion:[NRMAAgentConfiguration connectionInformation].applicationInformation.appVersion ?: @""
                                                                                 realAgentId:(uint64_t)configuration.data_token.realAgentId];
@@ -469,10 +468,8 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
     if (response.isError) {
         // failure
         if([self checkOfflineAndPersist:response]) {
-            if ([NRMAFlags shouldEnableEventPersistence]) {
-                // These events are now durably in offline storage -- confirm so they aren't recovered again.
-                [[NREventPersistenceController shared] confirmLastRecoveryHarvestSucceeded];
-            }
+            // These events are now durably in offline storage -- confirm so they aren't recovered again.
+            [[NREventPersistenceController shared] confirmLastRecoveryHarvestSucceeded];
             // If the harvest was persisted for offline storage clear the harvest.
             [self.harvestData clear];
         } else {

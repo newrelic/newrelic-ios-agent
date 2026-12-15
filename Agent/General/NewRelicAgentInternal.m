@@ -682,14 +682,13 @@ static NSString* kNRMAAnalyticsInitializationLock = @"AnalyticsInitializationLoc
 #endif
 
     // Stage events persisted by a previous force-quit/crashed session. Runs here, before this
-    // session records anything of its own. NRMAHarvester takes them once connect settles on
-    // this session's data_token (an event is only sent if it was recorded under the same app
-    // version and agentId) and adds them to the harvest data.
-    if ([NRMAFlags shouldEnableEventPersistence]) {
-        int64_t nowMs = (int64_t)([[NSDate date] timeIntervalSince1970] * 1000.0);
-        [[NREventPersistenceController shared] performRetentionSweepWithNowMs:nowMs];
-        [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:pendingCrashSessionId];
-    }
+    // session records anything of its own, and only the first time per agent lifetime (the
+    // controller ignores the repeat session starts). NRMAHarvester takes them once connect
+    // settles on this session's data_token (an event is only sent if it was recorded under the
+    // same app version and agentId) and adds them to the harvest data.
+    int64_t nowMs = (int64_t)([[NSDate date] timeIntervalSince1970] * 1000.0);
+    [[NREventPersistenceController shared] performRetentionSweepWithNowMs:nowMs];
+    [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:pendingCrashSessionId];
 
     // After recovery has read the manifests it needs: drop finished sessions' leftovers. Session
     // attributes are persisted regardless of the event flag, so this isn't flag-gated.
@@ -1281,8 +1280,8 @@ static UIBackgroundTaskIdentifier background_task;
     @synchronized(kNRMAAnalyticsInitializationLock) {
         self.analyticsController = nil;
     }
-    // The buffer is gone, so those sessions' persisted events are only recoverable by the sweep.
-    [[NRSessionStore shared] clearSessionsStartedInProcess];
+    // The buffer is gone, so the events it held are only recoverable by a fresh sweep.
+    [[NREventPersistenceController shared] resetRecoveryForNewAgentLifetime];
 
     [NRMALastActivityTraceController clearLastActivityStamp];
 }

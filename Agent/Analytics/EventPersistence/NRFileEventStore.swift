@@ -11,12 +11,12 @@ import Foundation
 /// File-per-event persisted store for `NREventRecord`s, laid out as
 /// `<storePath>/nr_event_cache/<sessionId>/<eventUUID>.json` (see `NREventPersistenceFileSupport`).
 /// The files are the only persisted state -- there is no index -- so a record is either fully
-/// on disk or not there at all. All reads/writes/deletes run on one serial queue, so a write can
-/// never land after -- and resurrect -- a delete for the same event.
+/// on disk or not there at all. All reads/writes/deletes run on `NREventPersistenceFileSupport.ioQueue`,
+/// so a write can never land after -- and resurrect -- a delete for the same event.
 final class NRFileEventStore {
 
     private let rootURL: URL
-    private let queue = DispatchQueue(label: "com.newrelic.eventpersistence.eventstore")
+    private let queue = NREventPersistenceFileSupport.ioQueue
 
     // eventUUID -> session directory name. A cache of what is on disk, built by one directory
     // scan on first use and kept in step by store/delete; it exists so a delete-by-UUID needn't

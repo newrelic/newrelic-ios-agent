@@ -1048,10 +1048,9 @@
 // confirmation, so a repeat sweep skips them. Clear that first, so every call reflects
 // what is currently on disk.
 - (NSArray<NSDictionary *> *)stagedRecoveredEvents {
-    // Sweep as a fresh launch would: sessions started in this process are otherwise skipped.
-    [[NRSessionStore shared] clearSessionsStartedInProcess];
+    // Sweep as a fresh launch would: the live session's events are otherwise skipped.
     [[NREventPersistenceController shared] clearPendingConfirmationForTesting];
-    [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:nil];
+    [[NREventPersistenceController shared] recoverPersistedEventsStagingAsFreshLaunchForTesting];
     NRRecoveredEventBatch *batch = [[NREventPersistenceController shared] takeRecoveredEventsForHarvestWithAppVersion:@"1.0" realAgentId:1234];
     [[NREventPersistenceController shared] markRecoveredEventsPendingConfirmationWithEventUUIDs:batch.eventUUIDs];
     return batch.events;
@@ -2159,10 +2158,9 @@
 // MARK: - EventPersistence wiring, legacy (C++) path (NR-631296)
 
 - (NSArray<NSDictionary *> *)stagedRecoveredEvents {
-    // Sweep as a fresh launch would: sessions started in this process are otherwise skipped.
-    [[NRSessionStore shared] clearSessionsStartedInProcess];
+    // Sweep as a fresh launch would: the live session's events are otherwise skipped.
     [[NREventPersistenceController shared] clearPendingConfirmationForTesting];
-    [[NREventPersistenceController shared] recoverPersistedEventsStagingForHarvestExcludingSessionId:nil];
+    [[NREventPersistenceController shared] recoverPersistedEventsStagingAsFreshLaunchForTesting];
     NRRecoveredEventBatch *batch = [[NREventPersistenceController shared] takeRecoveredEventsForHarvestWithAppVersion:@"1.0" realAgentId:1234];
     [[NREventPersistenceController shared] markRecoveredEventsPendingConfirmationWithEventUUIDs:batch.eventUUIDs];
     return batch.events;

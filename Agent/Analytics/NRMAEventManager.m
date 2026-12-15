@@ -114,7 +114,7 @@ static const double kMillisecondsPerSecond = 1000.0; // milliseconds to seconds 
                 [events addObject:event];
                 added = YES;
 
-                if (evictedEvent.eventUUID && [NRMAFlags shouldEnableEventPersistence]) {
+                if (evictedEvent.eventUUID) {
                     [[NREventPersistenceController shared] discardPersistedEventWithEventUUID:evictedEvent.eventUUID];
                 }
             }
@@ -185,15 +185,13 @@ static const double kMillisecondsPerSecond = 1000.0; // milliseconds to seconds 
         if (clearEvents) {
             // Mark pending (not delete) until the harvest is confirmed successful --
             // otherwise a successfully harvested event would be recovered again later.
-            if ([NRMAFlags shouldEnableEventPersistence]) {
-                NSMutableArray<NSString *> *eventUUIDs = [NSMutableArray arrayWithCapacity:events.count];
-                for (id<NRMAAnalyticEventProtocol> event in events) {
-                    if (event.eventUUID) {
-                        [eventUUIDs addObject:event.eventUUID];
-                    }
+            NSMutableArray<NSString *> *eventUUIDs = [NSMutableArray arrayWithCapacity:events.count];
+            for (id<NRMAAnalyticEventProtocol> event in events) {
+                if (event.eventUUID) {
+                    [eventUUIDs addObject:event.eventUUID];
                 }
-                [[NREventPersistenceController shared] markEventsPendingConfirmationWithEventUUIDs:eventUUIDs];
             }
+            [[NREventPersistenceController shared] markEventsPendingConfirmationWithEventUUIDs:eventUUIDs];
             [self empty];
         }
     }

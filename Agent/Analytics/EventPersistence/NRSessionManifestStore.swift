@@ -13,13 +13,13 @@ import Foundation
 /// Looked up directly by path -- O(1), no index needed since `NREventRecord.sessionId` is
 /// exactly the lookup key.
 ///
-/// Shares one serial queue for all reads/writes/deletes so retention eviction
-/// can never race a concurrent write for the same manifest. It never touches event files;
-/// a session directory is only removed when empty, so it can't race `NRFileEventStore`.
+/// Runs on `NREventPersistenceFileSupport.ioQueue`, shared with `NRFileEventStore`, so retention
+/// eviction can never race a concurrent write for the same manifest. It never touches event
+/// files; a session directory is only removed when empty, so one still holding events stays.
 final class NRSessionManifestStore {
 
     private let rootURL: URL
-    private let queue = DispatchQueue(label: "com.newrelic.eventpersistence.manifeststore")
+    private let queue = NREventPersistenceFileSupport.ioQueue
 
     init(storePath: String) {
         rootURL = NREventPersistenceFileSupport.rootURL(storePath: storePath)

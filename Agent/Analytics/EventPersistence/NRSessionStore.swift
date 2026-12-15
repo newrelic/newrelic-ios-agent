@@ -40,7 +40,6 @@ public final class NRSessionStore: NSObject {
     private var liveAttributes: [String: Any] = [:]
     private var livePrivateAttributes: [String: Any] = [:]
     private var flushScheduled = false
-    private var sessionIdsStartedInProcess: Set<String> = []
 
     public override convenience init() {
         self.init(manifestStore: NRSessionManifestStore(storePath: NewRelicInternalUtils.getStorePath()))
@@ -60,7 +59,6 @@ public final class NRSessionStore: NSObject {
     public func writeSessionManifest(sessionId: String, realAgentId: UInt64, sessionStartMs: Int64, appVersion: String? = nil) {
         stateLock.lock()
         defer { stateLock.unlock() }
-        sessionIdsStartedInProcess.insert(sessionId)
         liveSession = LiveSession(sessionId: sessionId,
                                   realAgentId: realAgentId,
                                   appVersion: appVersion,
@@ -69,22 +67,12 @@ public final class NRSessionStore: NSObject {
         storeLiveManifestLocked()
     }
 
-    /// Every session started in this process since launch (or the last
-    /// `clearSessionsStartedInProcess`). Their events are still in the live buffer, so the
-    /// recovery sweep must not stage them too or each would be sent twice.
-    @objc public func sessionIdsStartedInThisProcess() -> Set<String> {
+    /// The live session's id, or nil before `writeSessionManifest`. Its events are still in the
+    /// live buffer, so the recovery sweep must not stage them too or each would be sent twice.
+    var liveSessionId: String? {
         stateLock.lock()
         defer { stateLock.unlock() }
-        return sessionIdsStartedInProcess
-    }
-
-    /// Forgets the sessions started in this process. For agent shutdown: the buffer is
-    /// discarded with the analytics controller, so those sessions' persisted events are
-    /// only recoverable by the sweep.
-    @objc public func clearSessionsStartedInProcess() {
-        stateLock.lock()
-        sessionIdsStartedInProcess.removeAll()
-        stateLock.unlock()
+        return liveSession?.sessionId
     }
 
     /// Saves the connected agent ID with the live session's manifest, once connect succeeds.
@@ -300,7 +288,6 @@ public final class NRSessionStore: NSObject {
         liveSession = nil
         liveAttributes = [:]
         livePrivateAttributes = [:]
-        sessionIdsStartedInProcess.removeAll()
         stateLock.unlock()
     }
 
