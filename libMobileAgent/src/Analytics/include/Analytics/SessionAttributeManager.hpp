@@ -21,7 +21,6 @@ namespace NewRelic {
         mutable std::mutex _privateAttributesLock;
         std::map<std::string, std::shared_ptr<AttributeBase>> _privateSessionAttributes;
         PersistentStore<std::string, BaseValue>& _sessionAttributeStore;
-        PersistentStore<std::string,BaseValue>& _attributeDuplicationStore;
         AttributeValidator& _attributeValidator;
 
         bool restorePersistentAttributes();
@@ -73,7 +72,6 @@ namespace NewRelic {
         static const unsigned int kAttributeLimit{128};
 
         SessionAttributeManager(PersistentStore<std::string, BaseValue>& attributeStore,
-                                                     PersistentStore<std::string,BaseValue>& attributeDuplicationStore,
                                 AttributeValidator& validator);
         /*
          * @function: addAttribute

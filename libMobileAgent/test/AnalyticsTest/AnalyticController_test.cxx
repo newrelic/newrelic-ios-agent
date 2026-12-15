@@ -17,7 +17,6 @@ namespace NewRelic {
         unsigned long long epoch_time_ms;
         std::string sessionDataPathString;
         const char *sessionDataPath;
-        PersistentStore<std::string, AnalyticEvent> eventStore;
         PersistentStore<std::string, BaseValue> attributeStore;
 
     public:
@@ -27,9 +26,6 @@ namespace NewRelic {
                                                     std::chrono::system_clock().now().time_since_epoch()).count()),
                                     sessionDataPathString(""), // std::to_string(epoch_time_ms)),
                                     sessionDataPath(sessionDataPathString.c_str()),
-                                    eventStore(AnalyticsController::getEventDupStoreName(),
-                                               sessionDataPath,
-                                               &EventManager::newEvent),
                                     attributeStore(AnalyticsController::getAttributeDupStoreName(),
                                                    sessionDataPath,
                                                    &Value::createValue) {
@@ -40,11 +36,9 @@ namespace NewRelic {
         }
 
         virtual void TearDown() {
-            AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+            AnalyticsController controller(epoch_time_ms, sessionDataPath);
             remove(controller.getPersistentAttributeStoreName());
             remove(controller.getAttributeDupStoreName());
-            remove(controller.getEventDupStoreName());
-            remove(eventStore.getFullStorePath());
             remove(attributeStore.getFullStorePath());
             remove(sessionDataPath);
 
@@ -53,7 +47,7 @@ namespace NewRelic {
     };
 
     TEST_F(AnalyticsControllerTest, testInteractionEvent) {
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
 
         ASSERT_TRUE(controller.addInteractionEvent("display viewcontroller", 1.43));
         ASSERT_TRUE(controller.addSessionEndAttribute());
@@ -84,7 +78,7 @@ namespace NewRelic {
 
         NetworkResponseData someBadNetworkResponse = NetworkResponseData(-1001, 0, 1.0, nullptr);
         NetworkResponseData someBadHttpResponse = NetworkResponseData(404, 20, 100.1, nullptr, nullptr, nullptr);
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
 
         auto payload = Connectivity::Facade::getInstance().newPayload();
 
@@ -106,7 +100,7 @@ namespace NewRelic {
 
     auto payload = Connectivity::Facade::getInstance().newPayload();
 
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
 
         auto result = controller.addNetworkErrorEvent(failedRequest, failedResponse, std::move(payload));
         ASSERT_TRUE(result);
@@ -114,7 +108,7 @@ namespace NewRelic {
 
 
 TEST_F(AnalyticsControllerTest, testRequestEvent) {
-    AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+    AnalyticsController controller(epoch_time_ms, sessionDataPath);
     NetworkRequestData someRequestData = NetworkRequestData("http://newrelic.com/v1/mobile/",
                                                             "newrelic.com",
                                                             "/v1/mobile/",
@@ -143,7 +137,7 @@ TEST_F(AnalyticsControllerTest, testRequestEvent) {
 // MobileRequest and MobileRequestError events carry distributed tracing as the guid/traceId
 // attributes. The payload itself must never be reported as a `payload` attribute.
 TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
-    AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+    AnalyticsController controller(epoch_time_ms, sessionDataPath);
     NetworkRequestData someRequestData = NetworkRequestData("http://newrelic.com/v1/mobile/",
                                                             "newrelic.com",
                                                             "/v1/mobile/",
@@ -187,7 +181,7 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
 
 
     TEST_F(AnalyticsControllerTest, testRetreiveJSON) {
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
 
         auto event = controller.newEvent("hello!");
         event->addAttribute("blah", "blah");
@@ -201,7 +195,7 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
 
 
     TEST_F(AnalyticsControllerTest, testReservedWords) {
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
 
         ASSERT_FALSE(controller.addSessionAttribute("newRelic12345", 5.0f)); //NewRelic is reserved
         ASSERT_FALSE(controller.addSessionAttribute("nr.NewRelic12345", 5.0f)); //NewRelic is reserved
@@ -219,17 +213,14 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
     }
 
     TEST_F(AnalyticsControllerTest, testPersistence) {
-        AnalyticsController *controller = new AnalyticsController(epoch_time_ms,
-                                                                  sessionDataPath,
-                                                                  eventStore,
-                                                                  attributeStore);
+        AnalyticsController *controller = new AnalyticsController(epoch_time_ms, sessionDataPath);
         ASSERT_TRUE(controller->addSessionAttribute("hello", "world", true));
         controller->attributeStore().synchronize();
         attributeStore.synchronize();
 
         delete controller;
 
-        AnalyticsController second(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController second(epoch_time_ms, sessionDataPath);
 
         second.attributeStore().synchronize();
 
@@ -238,31 +229,28 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
         ASSERT_EQ("world", (*json)["hello"].as_string());
     }
 
-    TEST_F(AnalyticsControllerTest, testDuplicateStores) {
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+    // Session attributes are owned and persisted by NRSessionStore; the controller must no
+    // longer duplicate them into the legacy attribute dup store.
+    TEST_F(AnalyticsControllerTest, testAttributesAreNotDuplicated) {
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
 
         controller.addSessionAttribute("hello", "world");
-        controller.addEvent(controller.newEvent("pewpew"));
 
-        eventStore.synchronize();
         attributeStore.synchronize();
 
-        auto eventJSON = controller.fetchDuplicatedEvents(eventStore, false);
         auto attributeJSON = controller.fetchDuplicatedAttributes(attributeStore, false);
 
-        ASSERT_EQ("pewpew", (*eventJSON)[0]["name"].as_string());
-        ASSERT_EQ("world", (*attributeJSON)["hello"].as_string());
+        ASSERT_TRUE(attributeJSON->begin() == attributeJSON->end());
+        ASSERT_EQ("world", (*controller.getSessionAttributeJSON())["hello"].as_string());
     }
 
     TEST_F(AnalyticsControllerTest, testBoolInput) {
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
         bool value = true;
         ASSERT_TRUE(controller.addSessionAttribute("thisIsTrue", value));
         ASSERT_TRUE(controller.addSessionAttribute("thisIsFalse",false));
 
-        attributeStore.synchronize();
-
-        auto attributeJSON = controller.fetchDuplicatedAttributes(attributeStore, false);
+        auto attributeJSON = controller.getSessionAttributeJSON();
 
         ASSERT_EQ(true,(*attributeJSON)["thisIsTrue"].as_bool());
         ASSERT_EQ(false,(*attributeJSON)["thisIsFalse"].as_bool());
@@ -270,7 +258,7 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
     }
 
     TEST_F(AnalyticsControllerTest, testInvalidInputs) {
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
         bool result = false;
 //        bool addSessionAttribute(const char* name, const char* value);
         {
@@ -394,14 +382,14 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
     }
 
     TEST_F(AnalyticsControllerTest, testBreadcrumbEvent) {
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
         auto event = controller.newBreadcrumbEvent();
 
         ASSERT_TRUE(event != nullptr);
     }
 
     TEST_F(AnalyticsControllerTest, testCustomAttributesBadInput) {
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
         ASSERT_EQ(nullptr, controller.newCustomEvent(""));
         ASSERT_EQ(nullptr, controller.newCustomEvent(" "));
         ASSERT_EQ(nullptr, controller.newCustomEvent(" Hello!"));
@@ -413,7 +401,7 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
     }
 
     TEST_F(AnalyticsControllerTest, testInvalidSpaces) {
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
         ASSERT_FALSE(controller.addSessionAttribute(" Hello!","blahblahblah"));
         ASSERT_FALSE(controller.addSessionAttribute("       Hello!","blahblahblah"));
         ASSERT_TRUE(controller.addSessionAttribute("Hello!"," blahblahblah"));
@@ -427,7 +415,7 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
 
     TEST_F(AnalyticsControllerTest, testInvalidAttributeInputs) {
         bool result = false;
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
 
 //        bool addSessionAttribute(const char* name, const char* value);
         {
@@ -554,7 +542,7 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
     }
 
     TEST_F(AnalyticsControllerTest, testBadEventInputs) {
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
 
         std::shared_ptr<AnalyticEvent> event;
         ASSERT_NO_THROW(event = controller.newEvent(""));
@@ -570,8 +558,7 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
     }
 
     TEST_F(AnalyticsControllerTest, testClearSessionAttributes) {
-        AnalyticsController *controller = new AnalyticsController(epoch_time_ms, sessionDataPath, eventStore,
-                                                                  attributeStore);
+        AnalyticsController *controller = new AnalyticsController(epoch_time_ms, sessionDataPath);
         ASSERT_TRUE(controller->addSessionAttribute("hello", "world", true));
         ASSERT_TRUE(controller->addSessionAttribute("hello1", "world", true));
         ASSERT_TRUE(controller->addSessionAttribute("hello2", "world", true));
@@ -589,35 +576,8 @@ TEST_F(AnalyticsControllerTest, testRequestEventsDoNotIncludePayloadAttribute) {
         delete controller;
     }
 
-    TEST_F(AnalyticsControllerTest, testBackupDuplicates) {
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
-
-        controller.addSessionAttribute("hello", "world");
-        controller.addEvent(controller.newEvent("pewpew"));
-
-        eventStore.synchronize();
-        attributeStore.synchronize();
-
-        auto map = attributeStore.load();
-        ASSERT_EQ(1, map.size());
-
-        // swap should backup the store file, return any cached data, and clear the object's cache
-        map = attributeStore.swap();
-        ASSERT_EQ(1, map.size());
-
-        map = attributeStore.load();
-        ASSERT_EQ(0, map.size());
-
-        ASSERT_TRUE(PersistentStoreHelper::storeExists(attributeStore.getFullStorePath()));
-        ASSERT_TRUE(PersistentStoreHelper::storeIsEmpty(attributeStore.getFullStorePath()));
-
-        std::string backupStorePath = std::string(attributeStore.getFullStorePath()) + ".bak";
-        ASSERT_FALSE(PersistentStoreHelper::storeIsEmpty(backupStorePath.c_str()));
-
-        remove(backupStorePath.c_str());
-    }
     TEST_F(AnalyticsControllerTest, testEventJSONOutput) {
-        AnalyticsController controller(epoch_time_ms, sessionDataPath, eventStore, attributeStore);
+        AnalyticsController controller(epoch_time_ms, sessionDataPath);
         const char* json = "{\"hello\":\"world\"}";
 
         std::string expectedOutput{ "[\n{\n\"category\": \"Custom\",\n\"eventType\": \"Mobile\",\n\"name\": \"{\\\"hello\\\":\\\"world\\\"}\",\n\"timeSinceLoad\": 0,\n\"timestamp\": 1438986983763\n}\n]"};

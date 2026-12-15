@@ -23,12 +23,23 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL) setUserId:(NSString*)userId;
 - (BOOL) removeSessionAttributeNamed:(NSString*)name;
 - (BOOL) removeNRSessionAttributeNamed:(NSString*)name;
+// Clears the user's (public) attributes only; the agent's private attributes stay.
 - (BOOL) removeAllSessionAttributes;
+// Clears public and private attributes. For shutdown.
+- (void) removeAllSessionAndPrivateAttributes;
 
-+ (NSString*) getLastSessionsAttributes;
+// Imports and deletes the pre-manifest attribute files. Call once at startup, before
+// anything reads last-session attributes.
++ (void) migrateLegacyAttributeFiles;
 
 - (NSString*) sessionAttributeJSONString;
 - (BOOL) setLastInteraction:(NSString*)name;
+
+// Private "NR" attributes only.
+- (NSDictionary*) currentPrivateAttributes;
+
+// Public and private attributes merged.
+- (NSDictionary*) currentSessionAttributes;
 @end
 
 NS_ASSUME_NONNULL_END

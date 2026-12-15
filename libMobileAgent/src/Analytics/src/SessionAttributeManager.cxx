@@ -368,7 +368,6 @@ bool SessionAttributeManager::removeSessionAttribute(const char *name) {
 
             }
             _sessionAttributes.erase(attributeIterator);
-            _attributeDuplicationStore.remove(name);
             return true;
         } else {
             LLOG_WARNING("Unable to remove session attribute \"%s\"; attribute not found.",name);
@@ -386,7 +385,6 @@ bool SessionAttributeManager::clearSessionAttributes() {
             std::unique_lock<std::recursive_mutex> attributeLock(_attributesLock,std::defer_lock);
             attributeLock.lock();
             
-            _attributeDuplicationStore.clear();
             _sessionAttributeStore.clear();
             _sessionAttributes.clear();
             return true;
@@ -397,9 +395,8 @@ bool SessionAttributeManager::clearSessionAttributes() {
     }
 
 SessionAttributeManager::SessionAttributeManager(PersistentStore<std::string,BaseValue>& attributeStore,
-                                                     PersistentStore<std::string,BaseValue>& attributeDuplicationStore,
                                                      AttributeValidator& validator)
-        : _sessionAttributeStore(attributeStore), _attributeDuplicationStore(attributeDuplicationStore),_attributeValidator(validator){
+        : _sessionAttributeStore(attributeStore), _attributeValidator(validator){
     restorePersistentAttributes();
 }
 
@@ -466,7 +463,6 @@ SessionAttributeManager::SessionAttributeManager(PersistentStore<std::string,Bas
 
             insertAttribute->setPersistent(persistent);
             _sessionAttributes[insertAttribute->getName()] = insertAttribute;
-            _attributeDuplicationStore.store(insertAttribute->getName(),attribute->getValue());
             if (insertAttribute->getPersistent()) {
                 _sessionAttributeStore.store(insertAttribute->getName(), attribute->getValue());
             }
@@ -487,7 +483,6 @@ SessionAttributeManager::SessionAttributeManager(PersistentStore<std::string,Bas
             std::lock_guard<std::mutex> attributeLock(_privateAttributesLock);
             if (attribute == nullptr) return false;
             _privateSessionAttributes[attribute->getName()] = attribute;
-            _attributeDuplicationStore.store(attribute->getName(),attribute->getValue());
         } catch (...) {
             LLOG_VERBOSE("Unable to insert private attribute: %s",attribute->getName().c_str());
             return false;
@@ -516,7 +511,6 @@ SessionAttributeManager::SessionAttributeManager(PersistentStore<std::string,Bas
             }
 
             _sessionAttributes[insertAttribute->getName()] = insertAttribute;
-            _attributeDuplicationStore.store(insertAttribute->getName(),attribute->getValue());
             if (insertAttribute->getPersistent()) {
                 _sessionAttributeStore.store(insertAttribute->getName(), attribute->getValue());
             }

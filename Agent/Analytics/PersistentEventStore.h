@@ -10,14 +10,11 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface PersistentEventStore<KeyType, ObjectType> : NSObject
-
-- (instancetype)initWithFilename:(NSString *)filename andMinimumDelay:(NSTimeInterval)minimumDelay;
-- (void)setObject:(ObjectType)object forKey:(KeyType)key;
-- (nullable ObjectType)objectForKey:(KeyType)key;
-- (void) removeObjectForKey:(KeyType)key;
-- (BOOL)load:(NSError **)error;
-- (void)clearAll;
+/// Read-only access to the archive files older agent versions wrote session attributes to
+/// (`attributes.txt`, `privateAttributes.txt`). Only used by the one-time upgrade migration in
+/// NRMASAM; nothing writes these files any more (NRSessionStore owns session attributes).
+/// Depricated by NREventPersistenceController.swift
+@interface PersistentEventStore : NSObject
 
 + (NSDictionary *)getLastSessionEventsFromFilename:(NSString *)filename;
 + (NSSet*) classList;

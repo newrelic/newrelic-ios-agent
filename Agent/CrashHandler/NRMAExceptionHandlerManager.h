@@ -15,7 +15,5 @@
 @property(strong) NRMACrashDataUploader* uploader;
 + (NRMAExceptionHandlerManager*) manager;
 
-+ (void) startHandlerWithLastSessionsAttributes:(NSDictionary*)attributes
-                             andAnalyticsEvents:(NSArray*)events
-                                  uploadManager:(NRMACrashDataUploader*)uploader;
++ (void) startHandlerWithUploadManager:(NRMACrashDataUploader*)uploader;
 @end
