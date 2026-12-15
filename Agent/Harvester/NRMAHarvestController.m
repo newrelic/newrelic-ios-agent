@@ -121,9 +121,9 @@ static NSObject* NRMAHarvestControllerAccessorLock;
 
 + (void) deinitialize
 {
-    // The harvest data goes with the controller; events not yet sent from it (recovered, or
-    // kept by a failed harvest) are still on disk, so let the next sweep stage them again.
-    [[NREventPersistenceController shared] releasePendingConfirmation];
+    // The harvest data goes with the controller; recovered events not yet sent from it are
+    // still on disk, so let the next sweep stage them again.
+    [[NREventPersistenceController shared] releaseRecoveredPendingConfirmation];
 
     // Serialize teardown on the initialization lock so it cannot interleave with
     // +initialize: (which holds the same lock). +stop calls this while already

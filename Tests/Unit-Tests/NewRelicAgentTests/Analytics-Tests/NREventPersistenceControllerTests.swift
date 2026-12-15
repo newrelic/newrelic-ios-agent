@@ -528,7 +528,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
         XCTAssertEqual(recoverForHarvest().count, 1)
         XCTAssertTrue(recoverForHarvest().isEmpty, "still pending while its harvest data is alive")
 
-        sut.releasePendingConfirmation()
+        sut.releaseRecoveredPendingConfirmation()
         XCTAssertEqual(recoverForHarvest().count, 1, "released events must be staged again")
 
         sut.confirmLastRecoveryHarvestSucceeded()
@@ -541,7 +541,7 @@ final class NREventPersistenceControllerTests: XCTestCase {
         eventStore.synchronize()
 
         XCTAssertEqual(recoverForHarvest().count, 1)
-        sut.releasePendingConfirmation()   // harvester replaced; its harvest data is gone
+        sut.releaseRecoveredPendingConfirmation()   // harvester replaced; its harvest data is gone
         sut.confirmLastRecoveryHarvestSucceeded()   // the new session's first harvest succeeds
         eventStore.synchronize()
 
@@ -1484,6 +1484,8 @@ fileprivate final class FakeAppProcess {
     private var bufferUUIDs: [String] = []
     /// NRMAHarvester.harvestData: lives and dies with the harvester.
     private var harvestData: [[String: Any]] = []
+    /// Events in `harvestData` that came from the live buffer, as opposed to recovered ones.
+    private(set) var freshEventsInHarvestData = 0
 
     /// The agent ID persisted by an earlier connect (NRMA_getAgentId): 0 on a first-ever launch.
     private var storedAgentId: UInt64
@@ -1576,6 +1578,7 @@ fileprivate final class FakeAppProcess {
     func beginHarvest() {
         controller.markEventsPendingConfirmation(eventUUIDs: bufferUUIDs)
         harvestData += buffer
+        freshEventsInHarvestData += buffer.count
         buffer = []
         bufferUUIDs = []
     }
@@ -1585,10 +1588,12 @@ fileprivate final class FakeAppProcess {
         case .success:
             collector.receive(harvestData)
             harvestData = []
+            freshEventsInHarvestData = 0
             controller.confirmLastRecoveryHarvestSucceeded()
         case .offlineStored:
             collector.store(offline: harvestData)
             harvestData = []
+            freshEventsInHarvestData = 0
             controller.confirmLastRecoveryHarvestSucceeded()
         case .failure:
             break
@@ -1600,10 +1605,14 @@ fileprivate final class FakeAppProcess {
         finishHarvest(outcome)
     }
 
+    /// The events of a request that is on the wire: what the collector gets if it completes.
+    func takeHarvestDataForDelivery() -> [[String: Any]] { harvestData }
+
     /// NRMAHarvestController +deinitialize: the harvest data is gone, sent or not.
     func stopHarvester() {
         harvestData = []
-        controller.releasePendingConfirmation()
+        freshEventsInHarvestData = 0
+        controller.releaseRecoveredPendingConfirmation()
     }
 
     /// agentShutdown (backgrounded), then the agent starting again on foreground.
@@ -2009,10 +2018,15 @@ final class NREventDeliveryGuaranteeTests: XCTestCase {
 
     // MARK: Not lost
 
-    // The harvester is stopped while it holds events pulled from the live buffer (a failed
-    // harvest keeps them until it succeeds). The harvest data is gone, so they were never sent.
-    // Reaches production through backgrounding, setUserId and the 4-hour restart.
-    func testEventsHeldByAFailedHarvestAreNotLostWhenTheHarvesterIsStopped() {
+    // The harvester is stopped while it holds events pulled from the live buffer (a failed harvest
+    // keeps them until it succeeds). Reaches production through backgrounding, setUserId and the
+    // 4-hour restart.
+    //
+    // ACCEPTED LOSS: the events stay pending for a harvest that no longer exists, so the sweep
+    // skips them and the new harvester's first success deletes them unsent. Releasing them would
+    // send them twice if a request in flight at teardown still succeeds, and a lost event is
+    // preferred to a duplicate. This pins both halves: never sent twice, and not stranded on disk.
+    func testEventsHeldByAFailedHarvestAreNeverSentTwiceWhenTheHarvesterIsStopped() {
         let first = launch()
         first.connect()
         (1...3).forEach { first.record($0) }
@@ -2020,6 +2034,26 @@ final class NREventDeliveryGuaranteeTests: XCTestCase {
 
         first.shutdownAndReinitialize()
         first.harvest(.success)   // the new harvester's first success confirms
+
+        let third = first.relaunchAndDrain()
+        for id in 1...3 {
+            XCTAssertLessThanOrEqual(collector.deliveryCount(of: id), 1, "event \(id) must never be sent twice")
+        }
+        assertCacheHoldsNoEvents(third)
+    }
+
+    // A request in flight when the harvester stops may still succeed. Its events must not be
+    // staged again by the sweep, or they would reach the collector twice.
+    func testAnInFlightHarvestThatSucceedsAfterTheHarvesterIsStoppedIsNotSentAgain() {
+        let first = launch()
+        first.connect()
+        (1...3).forEach { first.record($0) }
+        first.beginHarvest()      // the request is out
+        let inFlight = first.takeHarvestDataForDelivery()
+
+        first.shutdownAndReinitialize()
+        collector.receive(inFlight)   // the request completes after teardown
+        first.harvest(.success)
 
         _ = first.relaunchAndDrain()
         assertDeliveredExactlyOnce([1, 2, 3])
@@ -2079,16 +2113,18 @@ final class NREventDeliveryGuaranteeTests: XCTestCase {
                     if let id = recorded.subtracting(evicted).randomElement(using: &rng), process.evict(id) {
                         evicted.insert(id); log.append("evict \(id)")
                     }
+                // Not while a failed harvest still holds events: the accepted loss above.
                 case 10:
-                    process.stopHarvester(); log.append("stop harvester")
+                    if process.freshEventsInHarvestData == 0 { process.stopHarvester(); log.append("stop harvester") }
                 case 11:
-                    process.shutdownAndReinitialize(); log.append("shutdown + reinit")
+                    if process.freshEventsInHarvestData == 0 { process.shutdownAndReinitialize(); log.append("shutdown + reinit") }
                 case 12:
                     process.startSession(); log.append("new session")
                 case 13:
                     let userId = Bool.random(using: &rng) ? "user-\(Int.random(in: 0..<3, using: &rng))" : nil
-                    let outcomes: [FakeAppProcess.Outcome] = [.success, .failure, .offlineStored]
-                    process.changeSession(userId: userId, harvestNowOutcome: outcomes.randomElement(using: &rng)!)
+                    // A failed harvestNow is left out: it hits the accepted loss above.
+                    process.changeSession(userId: userId,
+                                          harvestNowOutcome: Bool.random(using: &rng) ? .success : .offlineStored)
                     log.append("set user \(userId ?? "nil")")
                 default:
                     process = newLaunch(after: process); log.append("kill + relaunch")

@@ -49,9 +49,15 @@ public class NREventPersistenceController: NSObject {
     private enum EventState {
         /// Recovered and awaiting `takeRecoveredEventsForHarvest`.
         case staged(StagedEvent)
-        /// In a harvest's data, fresh from the live buffer or recovered; dropped once a harvest
-        /// succeeds, released if the harvester is stopped first (`releasePendingConfirmation`).
-        case pending
+        /// Fresh event pulled from the live buffer for a harvest attempt; dropped once a
+        /// harvest succeeds.
+        case pendingFresh
+        /// Recovered event that went into the live harvestData; dropped once a harvest succeeds.
+        /// Unlike `pendingFresh`, released on harvester stop (`releaseRecoveredPendingConfirmation`):
+        /// harvestData dies with its harvester, so these are recovered again. A fresh event stays
+        /// pending on purpose: a request already in flight at teardown may still succeed, and
+        /// staging the event again would send it twice. Losing an event is accepted over that.
+        case pendingRecovered
 
         var isPending: Bool {
             if case .staged = self { return false }
@@ -227,21 +233,20 @@ public class NREventPersistenceController: NSObject {
     @objc(markRecoveredEventsPendingConfirmationWithEventUUIDs:)
     public func markRecoveredEventsPendingConfirmation(eventUUIDs: [String]) {
         guard NRMAFlags.shouldEnableEventPersistence(), !eventUUIDs.isEmpty else { return }
-        setState(.pending, for: eventUUIDs)
+        setState(.pendingRecovered, for: eventUUIDs)
     }
 
-    /// Forgets which events were in the harvest data, so a later sweep stages them again. For when
-    /// the harvester is stopped or replaced (backgrounding, `setUserId`, the 4-hour restart): its
-    /// harvest data is gone, and so is any event it held that was not sent -- a fresh one kept by
-    /// a failed harvest as much as a recovered one -- but each is still on disk. Without this a
+    /// Forgets which recovered events were in the harvest data, so a later sweep stages them
+    /// again. For when the harvester is stopped or replaced: its harvest data, and any recovered
+    /// event not yet sent from it, is gone, but the events are still on disk. Without this a
     /// later harvest's confirmation would delete them unsent.
     ///
-    /// Trade-off: a request already in flight when the harvester is stopped can still succeed, and
-    /// its events are then sent again once the next sweep stages them. A rare duplicate is taken
-    /// over a loss.
-    @objc public func releasePendingConfirmation() {
+    /// Fresh events are deliberately kept pending. If one was held by a failed harvest it is
+    /// lost when a later harvest confirms (known, accepted); releasing it would risk sending it
+    /// twice if a request in flight at teardown still succeeds.
+    @objc public func releaseRecoveredPendingConfirmation() {
         stateLock.lock()
-        eventStates = eventStates.filter { !$0.value.isPending }
+        eventStates = eventStates.filter { if case .pendingRecovered = $0.value { return false } else { return true } }
         stateLock.unlock()
     }
 
@@ -314,7 +319,7 @@ public class NREventPersistenceController: NSObject {
     @objc(markEventsPendingConfirmationWithEventUUIDs:)
     public func markEventsPendingConfirmation(eventUUIDs: [String]) {
         guard NRMAFlags.shouldEnableEventPersistence(), !eventUUIDs.isEmpty else { return }
-        setState(.pending, for: eventUUIDs)
+        setState(.pendingFresh, for: eventUUIDs)
     }
 
     // MARK: - Confirmation
