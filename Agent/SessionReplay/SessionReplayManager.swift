@@ -75,9 +75,20 @@ public class SessionReplayManager: NSObject {
     
     /// Transitions from error mode to full mode, including the 15-second buffer
     @objc public func onError(_ error: Error?) {
+        onError(error, completion: nil)
+    }
+
+    /// Same as `onError(_:)`, reporting whether the error moved a recording replay to full mode.
+    /// `completion` runs on the session replay queue with `false` when the replay wasn't in error
+    /// mode (off, already full, or not started), so there is nothing recorded to flag.
+    @objc public func onError(_ error: Error?, completion: ((Bool) -> Void)?) {
         sessionReplayQueue.async { [weak self] in
-            guard let self = self else { return }
-            
+            guard let self = self else {
+                completion?(false)
+                return
+            }
+
+            var transitioned = false
             if self.sessionReplayMode == .error {
                 
                 // ensure the buffered data is marked for upload.
@@ -88,7 +99,9 @@ public class SessionReplayManager: NSObject {
                 
                 NRLOG_AGENT_DEBUG("Error detected - transitioning session replay to full mode")
                 sessionReplay.transitionToFullModeOnError()
+                transitioned = true
             }
+            completion?(transitioned)
         }
     }
     

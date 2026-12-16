@@ -24,6 +24,53 @@ import zlib
 /// actual gzipped JSON payload that would be POSTed.
 class SessionReplayHarvestEndToEndTests: XCTestCase {
 
+    // MARK: - onError / hasReplay
+
+    private func makeManager() -> SessionReplayManager {
+        let reporter = SessionReplayReporter(
+            applicationToken: "test-token",
+            url: "mobile-collector.newrelic.com" as NSString
+        )
+        return SessionReplayManager(reporter: reporter, url: "mobile-collector.newrelic.com" as NSString)
+    }
+
+    private func onErrorResult(_ manager: SessionReplayManager) -> Bool? {
+        let done = expectation(description: "onError completion")
+        var result: Bool?
+        manager.onError(nil) { transitioned in
+            result = transitioned
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+        return result
+    }
+
+    /// The agent only sets hasReplay when this reports true, so an error in a session whose
+    /// replay isn't recording must not be flagged as having a replay.
+    func testOnErrorDoesNotTransitionWhenReplayIsOff() {
+        let manager = makeManager()
+        XCTAssertEqual(manager.sessionReplayMode, .off)
+
+        XCTAssertEqual(onErrorResult(manager), false)
+        XCTAssertEqual(manager.sessionReplayMode, .off)
+    }
+
+    func testOnErrorDoesNotTransitionWhenReplayIsAlreadyFull() {
+        let manager = makeManager()
+        manager.sessionReplayMode = .full
+
+        XCTAssertEqual(onErrorResult(manager), false)
+        XCTAssertEqual(manager.sessionReplayMode, .full)
+    }
+
+    func testOnErrorTransitionsErrorModeToFull() {
+        let manager = makeManager()
+        manager.sessionReplayMode = .error
+
+        XCTAssertEqual(onErrorResult(manager), true)
+        XCTAssertEqual(manager.sessionReplayMode, .full)
+    }
+
     func testRealHarvestPathCanEncodeTouchBeforeMetaEvent() throws {
         let reporter = SessionReplayReporter(
             applicationToken: "test-token",

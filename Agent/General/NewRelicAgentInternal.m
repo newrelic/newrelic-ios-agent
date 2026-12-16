@@ -814,10 +814,14 @@ static NSString* kNRMAAnalyticsInitializationLock = @"AnalyticsInitializationLoc
 - (void)sessionReplayOnError:(NSError *_Nullable)error {
 #if !TARGET_OS_TV && !TARGET_OS_WATCH
     if (_sessionReplay != nil) {
-        [_sessionReplay onError:error];
-        @synchronized(kNRMAAnalyticsInitializationLock) {
-            [self.analyticsController setNRSessionAttribute:kNRMA_RA_hasReplay value:[[NRMABool alloc] initWithBOOL:YES]];
-        }
+        // Only flag the session once the error actually moved a recording replay to full mode;
+        // with replay off, sampled out, or already full there is nothing new to mark.
+        [_sessionReplay onError:error completion:^(BOOL transitioned) {
+            if (!transitioned) { return; }
+            @synchronized(kNRMAAnalyticsInitializationLock) {
+                [self.analyticsController setNRSessionAttribute:kNRMA_RA_hasReplay value:[[NRMABool alloc] initWithBOOL:YES]];
+            }
+        }];
     }
 #endif
 }
