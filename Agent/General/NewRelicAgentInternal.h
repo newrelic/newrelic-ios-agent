@@ -74,6 +74,14 @@ NS_ASSUME_NONNULL_BEGIN
 - (void) setMaxEventPoolSize:(unsigned int)size;
 
 - (void) applicationWillEnterForeground;
+#if !TARGET_OS_WATCH
+// Registers the BGTaskScheduler launch handler. Returns NO (and logs) if registration fails.
+- (BOOL) registerBackgroundTaskHandler;
+// Submits the BGTaskScheduler heartbeat request. No-op if the launch handler isn't registered.
+- (void) scheduleHeartbeatTask;
+// YES once registerBackgroundTaskHandler has succeeded.
+@property (nonatomic, readonly, assign) BOOL backgroundTaskRegistered;
+#endif
 - (void) sessionStartInitialization;
 - (void) startNewSessionForUserId:(NSString* _Nullable)userId;
 + (NewRelicAgentInternal* _Nullable) sharedInstance;

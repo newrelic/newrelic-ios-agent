@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1B2C3D42F5000010000AA03 /* NRMABackgroundTaskRegistrationTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F5000010000AA01 /* NRMABackgroundTaskRegistrationTests.m */; };
+		A1B2C3D42F5000010000AA02 /* NRMABackgroundTaskRegistrationTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F5000010000AA01 /* NRMABackgroundTaskRegistrationTests.m */; };
 		C8FE73466C5D36E87195B590 /* RRWebFullSnapshotEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341E851E2DA0503400968D7D /* RRWebFullSnapshotEvent.swift */; };
 		0A9064BF5A52421997496A81 /* SessionReplayFrameProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 344E494C2D934CF8008174A1 /* SessionReplayFrameProcessor.swift */; };
 		17DD987426A0FF6964FF980A /* SessionReplayFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3493DF472D4C4BEE00BF5BED /* SessionReplayFrame.swift */; };
@@ -2013,6 +2015,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A1B2C3D42F5000010000AA01 /* NRMABackgroundTaskRegistrationTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = NRMABackgroundTaskRegistrationTests.m; sourceTree = "<group>"; };
 		30A3D63511873CC0DE19997B /* SessionReplayClippingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionReplayClippingTests.swift; sourceTree = "<group>"; };
 		91435669ECD9A9B315FCFBFF /* FakeRCTParagraphComponentView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = FakeRCTParagraphComponentView.m; sourceTree = "<group>"; };
 		4E0507771D00107A52E925DA /* ReactNativeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReactNativeStyleTests.swift; sourceTree = "<group>"; };
@@ -3111,6 +3114,7 @@
 		0209AC6424E7391000E45C90 /* Uncategorized */ = {
 			isa = PBXGroup;
 			children = (
+				A1B2C3D42F5000010000AA01 /* NRMABackgroundTaskRegistrationTests.m */,
 				D4DCC23F30192068008B5C59 /* UIHostingViewRecordOrchestratorWidthOffsetTests.swift */,
 				2BBC1A532DEDF61A00F5C584 /* SessionReplayTest.m */,
 				0209ACB524E747FA00E45C90 /* NewRelicAgentTests.h */,
@@ -5528,6 +5532,7 @@
 				F8BF15542F3A398100EF5628 /* SwiftUIContext.swift in Sources */,
 				F85ABB622F1558240098A2CF /* UIColor+HexString.swift in Sources */,
 				0209ABE324E706E600E45C90 /* TestUICollectionViewInstrumentation.m in Sources */,
+				A1B2C3D42F5000010000AA02 /* NRMABackgroundTaskRegistrationTests.m in Sources */,
 				0209AC9724E7393300E45C90 /* NRNSURLConnectionSupportTests.m in Sources */,
 				F85ABB652F155B780098A2CF /* UIFont+CSSConversion.swift in Sources */,
 				F8BF15512F3A38B700EF5628 /* XrayDecoder+Children.swift in Sources */,
@@ -5950,6 +5955,7 @@
 				F8D23CF82F840F8E000FFD31 /* NRMASessionDurationManagerTests.swift in Sources */,
 				F8FBFA602A78336200CDC8C5 /* TestNRMAPayload.m in Sources */,
 				0256581424EB19BF00FE3125 /* TestUICollectionViewInstrumentation.m in Sources */,
+				A1B2C3D42F5000010000AA03 /* NRMABackgroundTaskRegistrationTests.m in Sources */,
 				0256581524EB19BF00FE3125 /* NRNSURLConnectionSupportTests.m in Sources */,
 				0256581624EB19BF00FE3125 /* APIMethodTraceTest.m in Sources */,
 				0256581724EB19BF00FE3125 /* TestRetryTracker.m in Sources */,

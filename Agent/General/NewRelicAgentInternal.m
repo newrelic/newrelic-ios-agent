@@ -130,6 +130,9 @@ static NewRelicAgentInternal* _sharedInstance;
 
 @synthesize lifetimeRequestCount = _lifetimeRequestCount;
 @synthesize lifetimeErrorCount = _lifetimeErrorCount;
+#if !TARGET_OS_WATCH
+@synthesize backgroundTaskRegistered = _backgroundTaskRegistered;
+#endif
 
 - (NSDate*) getAppSessionStartDate {
     return self.appSessionStartDate;
@@ -208,11 +211,7 @@ static NewRelicAgentInternal* _sharedInstance;
         // NOTE: BackgroundReporting is only enabled for iOS 13+.
 #if !TARGET_OS_WATCH
         if ([NRMAFlags shouldEnableBackgroundReporting]) {
-            if (@available(iOS 13.0, *)) {
-                [[BGTaskScheduler sharedScheduler] registerForTaskWithIdentifier:[[NSBundle mainBundle] bundleIdentifier] usingQueue:nil launchHandler:^(__kindof BGTask * _Nonnull task) {
-                    [self handleAppRefreshTask: task];
-                }];
-            }
+            [self registerBackgroundTaskHandler];
         }
 #endif
 
@@ -1245,8 +1244,32 @@ void applicationDidEnterBackgroundCF(void) {
 }
 
 #if !TARGET_OS_WATCH
+// BGTaskScheduler throws NSInternalInconsistencyException if a launch handler is registered after
+// the app finishes launching (e.g. the agent is started late by a hybrid framework). Never let that
+// take down the host app: disable background reporting for this launch instead.
+- (BOOL) registerBackgroundTaskHandler {
+    if (@available(iOS 13.0, *)) {
+        @try {
+            [[BGTaskScheduler sharedScheduler] registerForTaskWithIdentifier:[[NSBundle mainBundle] bundleIdentifier] usingQueue:nil launchHandler:^(__kindof BGTask * _Nonnull task) {
+                [self handleAppRefreshTask: task];
+            }];
+            _backgroundTaskRegistered = YES;
+            return YES;
+        } @catch (NSException *exception) {
+            [NRMASupportMetricHelper enqueueBackgroundTaskRegistrationFailedMetric];
+            NRLOG_AGENT_ERROR(@"Unable to register the background reporting task (%@). The agent must be started before application:didFinishLaunchingWithOptions: returns for background reporting to work.", exception.reason);
+        }
+    }
+    return NO;
+}
+
 // We only support background fetch in iOS 13+
 - (void) scheduleHeartbeatTask {
+    if (!_backgroundTaskRegistered) {
+        // Submitting a request for an identifier without a registered launch handler can't succeed.
+        NRLOG_AGENT_VERBOSE(@"Background task handler not registered, skipping heartbeat schedule.");
+        return;
+    }
     if (@available(iOS 13.0, *)) {
         BGAppRefreshTaskRequest *request = [[BGAppRefreshTaskRequest alloc] initWithIdentifier:[[NSBundle mainBundle] bundleIdentifier]];
         request.earliestBeginDate = nil;//[NSDate dateWithTimeIntervalSinceNow:5 * 60];

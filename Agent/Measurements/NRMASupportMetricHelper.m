@@ -90,6 +90,15 @@ static NSMutableArray<NRMAMetric *> *deferredMetrics;
     }
 }
 
++ (void) enqueueBackgroundTaskRegistrationFailedMetric {
+    NSString* metricString = [NSString stringWithFormat:kNRMABackgroundTaskRegistrationFailedMetric, [NewRelicInternalUtils osName], kPlatformPlaceholder];
+    @synchronized (deferredMetrics) {
+        [deferredMetrics addObject:[[NRMAMetric alloc] initWithName:metricString
+                                                              value:@1
+                                                              scope:nil]];
+    }
+}
+
 + (void) enqueueStopAgentMetric {
     NSString* metricString = [NSString stringWithFormat:kNRMAStopAgentMetricFormatString, [NewRelicInternalUtils osName], kPlatformPlaceholder];
     @synchronized (deferredMetrics) {
