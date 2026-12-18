@@ -47,6 +47,8 @@ static NSMutableArray *deferredMetrics;
 
 + (void) enqueueKMMDetectionMetric;
 
++ (void) enqueueBackgroundTaskRegistrationFailedMetric;
+
 + (void) enqueueCustomCollectorAddressMetric;
 + (void) enqueueCustomCrashCollectorAddressMetric;
 

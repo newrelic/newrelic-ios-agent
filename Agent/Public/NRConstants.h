@@ -119,6 +119,9 @@ typedef NSString NRMetricUnit;
 // NativePlatform, Platform,
 #define kNRMAStopAgentMetricFormatString @"Supportability/Mobile/%@/%@/API/shutdown"
 
+// NativePlatform, Platform. Recorded when the BGTaskScheduler launch handler can't be registered.
+#define kNRMABackgroundTaskRegistrationFailedMetric @"Supportability/Mobile/%@/%@/BackgroundReporting/RegistrationFailed"
+
 #define kNRMAUUIDOverridden              @"Supportability/Mobile/iOS/UUID/Overridden"
 
 // Defines Format string where 4 arguments are NativePlatform, Platform, Destination and DestinationSubArea.
