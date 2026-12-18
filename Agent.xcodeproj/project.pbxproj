@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1B2C3D42F5000010000AA03 /* NRMABackgroundTaskRegistrationTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F5000010000AA01 /* NRMABackgroundTaskRegistrationTests.m */; };
 		A1B2C3D42F5000010000AA02 /* NRMABackgroundTaskRegistrationTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42F5000010000AA01 /* NRMABackgroundTaskRegistrationTests.m */; };
 		C8FE73466C5D36E87195B590 /* RRWebFullSnapshotEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341E851E2DA0503400968D7D /* RRWebFullSnapshotEvent.swift */; };
 		0A9064BF5A52421997496A81 /* SessionReplayFrameProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 344E494C2D934CF8008174A1 /* SessionReplayFrameProcessor.swift */; };
@@ -5954,6 +5955,7 @@
 				F8D23CF82F840F8E000FFD31 /* NRMASessionDurationManagerTests.swift in Sources */,
 				F8FBFA602A78336200CDC8C5 /* TestNRMAPayload.m in Sources */,
 				0256581424EB19BF00FE3125 /* TestUICollectionViewInstrumentation.m in Sources */,
+				A1B2C3D42F5000010000AA03 /* NRMABackgroundTaskRegistrationTests.m in Sources */,
 				0256581524EB19BF00FE3125 /* NRNSURLConnectionSupportTests.m in Sources */,
 				0256581624EB19BF00FE3125 /* APIMethodTraceTest.m in Sources */,
 				0256581724EB19BF00FE3125 /* TestRetryTracker.m in Sources */,
