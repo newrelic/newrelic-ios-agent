@@ -63,8 +63,11 @@ exports.config = {
         platformName: "ios",
         deviceName: "iPhone 17",
         isRealMobile: false,
-        appiumVersion: "2.16.2",
-        platformVersion: "26.0",
+        // 2.16.2 is the newest Appium TestMu AI (LambdaTest) offers on virtual devices, and it runs
+        // appium-xcuitest-driver 8.3.3, which predates iOS 26. The real-device configs use 3.9.0.
+        // https://www.testmuai.com/support/docs/supported-appium-versions/
+        appiumVersion: process.env.LT_APPIUM_VERSION || "2.16.2",
+        platformVersion: process.env.LT_PLATFORM_VERSION || "26.0",
         // Use environment variable for custom_id, falling back to the last uploaded app_id
         app: resolveAppId(),
         idleTimeout: 300, // Reduced idle timeout

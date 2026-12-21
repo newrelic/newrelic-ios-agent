@@ -40,7 +40,7 @@ jobs:
 
   build-ios:
     name: Build iOS app
-    runs-on: macos-15
+    runs-on: xcode-27
 
     steps:
       - name: Check out repository
@@ -49,9 +49,9 @@ jobs:
           ref: mobile-views-2
           submodules: true
 
-      - name: Select Xcode 16.4
-        run: |
-          sudo xcode-select -switch /Applications/Xcode_16.4.app
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: "27.0"
 
       - name: Set plist secrets
         env:

@@ -33,7 +33,7 @@ jobs:
 
   build-ipa:
     name: Archive + export signed IPA
-    runs-on: macos-15
+    runs-on: xcode-27
 
     steps:
       - name: Check out repository
@@ -44,7 +44,7 @@ jobs:
 
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
-          xcode-version: "26.2"
+          xcode-version: "27.0"
 
       - name: Install Apple distribution certificate and provisioning profile
         id: signing

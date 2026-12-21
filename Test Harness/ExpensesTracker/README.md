@@ -76,7 +76,11 @@ Signing and the bundle-id fallback are described in `LambdaTest/REAL_DEVICE_TEST
 To run it against a local simulator instead (see the header of `LambdaTest/wdio-config-expensestracker.js`):
 
 ```sh
-npx appium &   # with the xcuitest driver installed
+# Appium 4 needs Node 22.22.2+ or 24.15+. Keep APPIUM_HOME outside the repo: with the default
+# (the repo itself) `driver install` rewrites package.json and package-lock.json.
+export APPIUM_HOME=~/.appium
+npx appium driver install xcuitest   # once
+npx appium &
 ET_LOCAL_APP="/path/to/Release-iphonesimulator/ExpensesTracker.app" npm run test:wdio-expensestracker
 ```
 

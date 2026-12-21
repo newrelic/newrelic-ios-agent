@@ -15,8 +15,8 @@
 //     pipeline uses. Real-device sessions identify builds by that URL; given a
 //     custom_id they cannot resolve, LambdaTest hangs rather than erroring and the
 //     client aborts with UND_ERR_HEADERS_TIMEOUT after connectionRetryTimeout.
-//   - appiumVersion is deliberately NOT pinned, so LambdaTest picks its
-//     real-device default instead of inheriting the virtual run's 2.16.2.
+//   - appiumVersion is pinned to 3.9.0, the newest LambdaTest offers on real
+//     devices; its default (2.2.1) and the virtual run's 2.16.2 predate iOS 26.
 //   - one extra spec, tests-realdevice/crash-reporting.test.js, runs last: it taps
 //     "Crash Now!", relaunches, and verifies the crash report was uploaded. It is
 //     real-device-only because it needs a genuine crash + relaunch cycle.
@@ -108,6 +108,10 @@ exports.config = {
         // Overridable so a dispatch can retarget hardware without editing this file.
         deviceName: process.env.LT_DEVICE_NAME || "iPhone 17",
         platformVersion: process.env.LT_PLATFORM_VERSION || "26.0",
+        // LambdaTest's real-device default is Appium 2.2.1 (appium-xcuitest-driver 5.7.0, from before
+        // iOS 18). 3.9.0 is the newest it offers and runs appium-xcuitest-driver 12.22.8, which supports
+        // iOS 26 and 27. https://www.testmuai.com/support/docs/supported-appium-versions/
+        appiumVersion: process.env.LT_APPIUM_VERSION || "3.9.0",
         isRealMobile: true,
         app: appId,
         idleTimeout: 300,

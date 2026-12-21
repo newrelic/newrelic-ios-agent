@@ -7,7 +7,7 @@
 //     Its `app` capability is the `lt://APP...` URL that upload returns, not a custom_id: given an id it
 //     cannot resolve, the real-device cloud hangs instead of erroring.
 //   - maxInstances: 1, because real-device concurrency is scarce. Each spec is still its own session.
-//   - longer timeouts, and appiumVersion left to LambdaTest's real-device default.
+//   - longer timeouts, and appiumVersion pinned to 3.9.0 rather than LambdaTest's older default.
 //
 //   LT_APP_ID=lt://APP... npm run test:wdio-homesearch-realdevice
 //   LT_DEVICE_NAME="iPhone 16" LT_PLATFORM_VERSION=18 ...   to retarget hardware
@@ -79,6 +79,10 @@ exports.config = {
         platformName: "ios",
         deviceName: process.env.LT_DEVICE_NAME || "iPhone 17",
         platformVersion: process.env.LT_PLATFORM_VERSION || "26.0",
+        // LambdaTest's real-device default is Appium 2.2.1 (appium-xcuitest-driver 5.7.0, from before
+        // iOS 18). 3.9.0 is the newest it offers and runs appium-xcuitest-driver 12.22.8, which supports
+        // iOS 26 and 27. https://www.testmuai.com/support/docs/supported-appium-versions/
+        appiumVersion: process.env.LT_APPIUM_VERSION || "3.9.0",
         isRealMobile: true,
         app: appId,
         idleTimeout: 300,

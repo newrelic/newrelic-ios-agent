@@ -8,7 +8,7 @@
 //     cannot resolve, the real-device cloud hangs instead of erroring.
 //   - maxInstances: 1, because real-device concurrency is scarce. The specs are separate sessions either
 //     way, so the crash and hang specs still cannot take the others down.
-//   - longer timeouts, and appiumVersion left to LambdaTest's real-device default.
+//   - longer timeouts, and appiumVersion pinned to 3.9.0 rather than LambdaTest's older default.
 //
 // What it adds over the virtual run: ET_VERIFY_CRASH_UPLOAD=1, which makes 06-crash and 07-unique-crash
 // assert from the device syslog that the agent uploaded each crash report and the collector answered 200
@@ -84,6 +84,10 @@ exports.config = {
         platformName: "ios",
         deviceName: process.env.LT_DEVICE_NAME || "iPhone 17",
         platformVersion: process.env.LT_PLATFORM_VERSION || "26.0",
+        // LambdaTest's real-device default is Appium 2.2.1 (appium-xcuitest-driver 5.7.0, from before
+        // iOS 18). 3.9.0 is the newest it offers and runs appium-xcuitest-driver 12.22.8, which supports
+        // iOS 26 and 27. https://www.testmuai.com/support/docs/supported-appium-versions/
+        appiumVersion: process.env.LT_APPIUM_VERSION || "3.9.0",
         isRealMobile: true,
         app: appId,
         idleTimeout: 300,
@@ -102,6 +106,10 @@ exports.config = {
   hostname: "mobile-hub.lambdatest.com",
   port: 443,
   protocol: "https",
+
+  // WebdriverIO v10 makes `$` throw when a selector matches more than one element, and iOS 26 exposes
+  // some labels twice. Keep the v9 behavior (use the first match), as the other configs do.
+  strictSelectors: false,
 
   framework: "mocha",
   mochaOpts: {

@@ -4,8 +4,9 @@
 // On LambdaTest (what CI runs):
 //   LT_APP_ID=com.newrelic.ExpensesTracker.<timestamp> npm run test:wdio-expensestracker
 //
-// Against a local simulator, through a local Appium server with the xcuitest driver installed:
-//   npx appium &
+// Against a local simulator, through a local Appium server with the xcuitest driver installed (Node 22.22.2+
+// or 24.15+; set APPIUM_HOME outside the repo, or `appium driver install` rewrites package.json):
+//   APPIUM_HOME=~/.appium npx appium &
 //   ET_LOCAL_APP="/path/to/Release-iphonesimulator/ExpensesTracker.app" npm run test:wdio-expensestracker
 // ET_LOCAL_UDID picks the simulator; without it Appium chooses one matching ET_LOCAL_DEVICE/ET_LOCAL_OS.
 
