@@ -69,7 +69,12 @@ exports.config = {
         // https://www.testmuai.com/support/docs/supported-appium-versions/
         appiumVersion: process.env.LT_APPIUM_VERSION || "2.16.2",
         deviceName: process.env.LT_DEVICE_NAME || "iPhone 16",
-        platformVersion: process.env.LT_PLATFORM_VERSION || "18",
+        // "18.0", not "18": LambdaTest rejects the bare major version for virtual devices.
+        platformVersion: process.env.LT_PLATFORM_VERSION || "18.0",
+        // LambdaTest otherwise handles the app's own alerts and action sheets before the specs can tap
+        // them (seen on both virtual and real devices), so turn both off explicitly.
+        autoAcceptAlerts: false,
+        autoDismissAlerts: false,
         // Use environment variable for custom_id, falling back to the last uploaded app_id
         app: resolveAppId(),
         idleTimeout: 300, // Reduced idle timeout

@@ -113,6 +113,10 @@ exports.config = {
         // iOS 26 and 27. https://www.testmuai.com/support/docs/supported-appium-versions/
         appiumVersion: process.env.LT_APPIUM_VERSION || "3.9.0",
         isRealMobile: true,
+        // LambdaTest otherwise handles the app's own alerts and action sheets before the specs can tap
+        // them (seen on both virtual and real devices), so turn both off explicitly.
+        autoAcceptAlerts: false,
+        autoDismissAlerts: false,
         app: appId,
         idleTimeout: 300,
       },

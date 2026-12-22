@@ -79,7 +79,7 @@ async function expectCrashUploaded() {
   if (attempts.length === 0) {
     // Tells "crash reporting was disabled" (e.g. the debugger-attached check) apart from "no report written".
     const crashLines = syslog.filter(
-      (line) => line.includes(AGENT_LOG_PREFIX) && /crash|debugger|exception handler/i.test(line)
+      (line) => /new ?relic/i.test(line) && /crash|debugger|exception handler/i.test(line)
     );
     console.log(
       `Agent crash-related syslog lines (${crashLines.length} of ${syslog.length} captured):\n` +

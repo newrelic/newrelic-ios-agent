@@ -13,7 +13,7 @@ Runs the same 9 iOS specs as the virtual-device suite, on real hardware.
 | App id form        | upload `custom_id`                      | **`lt://APP...` URL** returned by the upload           |
 | WDIO config        | `wdio-config-ios.js`                    | `wdio-config-ios-realdevice.js`                        |
 | Concurrency        | `maxInstances: 10`                      | `maxInstances: 1`                                      |
-| Default target     | iPhone 16 / iOS 18 (old cloud driver)   | iPhone 17 / iOS 26.0                                   |
+| Default target     | iPhone 16 / iOS 18.0 (old cloud driver) | iPhone 17 / iOS 26.0                                   |
 | npm script         | `test:wdio-ios`                         | `test:wdio-ios-realdevice`                             |
 | Build workflow     | `uploadApp-mobile-views-2.yml` (daily)  | `uploadApp-mobile-views-2-realdevice.yml` (dispatch)   |
 | Test workflow      | `wdio-mobile-views-2.yml`               | `wdio-mobile-views-2-realdevice.yml`                   |
