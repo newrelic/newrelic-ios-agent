@@ -105,6 +105,28 @@ exports.config = {
     timeout: 120000,
   },
 
+  // On a failed test, logs an outline of what is on screen (element type, name, label, visible), because
+  // the CI log otherwise only says which selector was not found.
+  afterTest: async function (test, context, { passed }) {
+    if (passed) return;
+    try {
+      const source = await driver.getPageSource();
+      const outline = [];
+      for (const match of source.matchAll(/<XCUIElementType(\w+)([^>]*)>/g)) {
+        const attr = (key) => (new RegExp(`\\b${key}="([^"]*)"`).exec(match[2]) || [])[1];
+        const name = attr("name");
+        const label = attr("label");
+        if (!name && !label) continue;
+        outline.push(
+          `${match[1]} name=${JSON.stringify(name || "")} label=${JSON.stringify(label || "")} visible=${attr("visible")}`
+        );
+      }
+      console.log(`Screen at failure (${outline.length} labeled elements):\n${outline.slice(0, 120).join("\n")}`);
+    } catch (err) {
+      console.log(`Could not read the page source at failure: ${err.message}`);
+    }
+  },
+
   // Writes a pass/fail summary so the CI workflow can report it to Slack
   onComplete: function (exitCode, config, capabilities, results) {
     fs.writeFileSync(

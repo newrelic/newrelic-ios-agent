@@ -330,7 +330,12 @@ async function openFromHome(title) {
 /** Opens a row of the SwiftUI Elements list ("Toggles", "Grids", ...). */
 async function openSwiftUIScreen(title) {
   await openFromHome("SwiftUI");
-  await expectVisible(sel.text("SwiftUI Elements"));
+  // LambdaTest's virtual-device driver (appium-xcuitest-driver 8.3.3) on iOS 26 finds the title as
+  // StaticText only mid-transition; afterwards it is presumably only the navigation bar's name.
+  await expectVisible(
+    `-ios predicate string:(type == "XCUIElementTypeStaticText" AND label == "SwiftUI Elements") OR ` +
+      `(type == "XCUIElementTypeNavigationBar" AND name == "SwiftUI Elements")`
+  );
   await scrollAndTap(sel.text(title));
 }
 
