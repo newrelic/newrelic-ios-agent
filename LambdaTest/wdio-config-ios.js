@@ -61,13 +61,15 @@ exports.config = {
         w3c: true,
         noReset: false,
         platformName: "ios",
-        deviceName: "iPhone 17",
         isRealMobile: false,
         // 2.16.2 is the newest Appium TestMu AI (LambdaTest) offers on virtual devices, and it runs
-        // appium-xcuitest-driver 8.3.3, which predates iOS 26. The real-device configs use 3.9.0.
+        // appium-xcuitest-driver 8.3.3, which predates iOS 26: on 26 it cannot find popover rows or
+        // drive SwiftUI navigation. So the virtual runs target iOS 18, which that driver supports.
+        // The real-device configs run 3.9.0 on iOS 26.
         // https://www.testmuai.com/support/docs/supported-appium-versions/
         appiumVersion: process.env.LT_APPIUM_VERSION || "2.16.2",
-        platformVersion: process.env.LT_PLATFORM_VERSION || "26.0",
+        deviceName: process.env.LT_DEVICE_NAME || "iPhone 16",
+        platformVersion: process.env.LT_PLATFORM_VERSION || "18",
         // Use environment variable for custom_id, falling back to the last uploaded app_id
         app: resolveAppId(),
         idleTimeout: 300, // Reduced idle timeout

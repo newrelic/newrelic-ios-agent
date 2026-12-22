@@ -89,6 +89,11 @@ exports.config = {
         // iOS 26 and 27. https://www.testmuai.com/support/docs/supported-appium-versions/
         appiumVersion: process.env.LT_APPIUM_VERSION || "3.9.0",
         isRealMobile: true,
+        // The specs tap the app's own alerts and action sheets. On the real-device cloud they vanished
+        // before WebDriverAgent could find them, and their effects still happened (Logout went through
+        // with no "Yes" tap), so something was auto-handling them. Turn both off explicitly.
+        autoAcceptAlerts: false,
+        autoDismissAlerts: false,
         app: appId,
         idleTimeout: 300,
       },
