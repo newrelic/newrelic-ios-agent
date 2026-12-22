@@ -27,6 +27,16 @@ on:
         description: "LambdaTest custom_id to test (com.newrelic.ExpensesTracker.<timestamp>, from the upload run's summary)."
         required: true
         type: string
+      device_name:
+        description: "Virtual device to target (default iPhone 16)."
+        required: false
+        type: string
+        default: ""
+      platform_version:
+        description: "iOS version to target (default 18)."
+        required: false
+        type: string
+        default: ""
 
 jobs:
   ios-data:
@@ -55,6 +65,28 @@ jobs:
           fi
           echo "LT_APP_ID=$APP_ID_INPUT" >> "$GITHUB_ENV"
           echo "Using app ID: $APP_ID_INPUT"
+
+      - name: Set device overrides
+        env:
+          DEVICE_NAME_INPUT: ${{ inputs.device_name }}
+          PLATFORM_VERSION_INPUT: ${{ inputs.platform_version }}
+        run: |
+          if [ -n "$DEVICE_NAME_INPUT" ]; then
+            if printf '%s' "$DEVICE_NAME_INPUT" | grep -Eq '^[A-Za-z0-9 ._-]{1,40}$'; then
+              echo "LT_DEVICE_NAME=$DEVICE_NAME_INPUT" >> "$GITHUB_ENV"
+              echo "Targeting device: $DEVICE_NAME_INPUT"
+            else
+              echo "::warning::Ignoring invalid device_name; using the config default"
+            fi
+          fi
+          if [ -n "$PLATFORM_VERSION_INPUT" ]; then
+            if printf '%s' "$PLATFORM_VERSION_INPUT" | grep -Eq '^[0-9.]{1,10}$'; then
+              echo "LT_PLATFORM_VERSION=$PLATFORM_VERSION_INPUT" >> "$GITHUB_ENV"
+              echo "Targeting iOS: $PLATFORM_VERSION_INPUT"
+            else
+              echo "::warning::Ignoring invalid platform_version; using the config default"
+            fi
+          fi
 
       # The NRDB check below only looks at data from this run onwards (epoch milliseconds, for NRQL SINCE).
       - name: Record run start
