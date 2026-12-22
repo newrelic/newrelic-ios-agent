@@ -77,6 +77,14 @@ async function expectCrashUploaded() {
   );
 
   if (attempts.length === 0) {
+    // Tells "crash reporting was disabled" (e.g. the debugger-attached check) apart from "no report written".
+    const crashLines = syslog.filter(
+      (line) => line.includes(AGENT_LOG_PREFIX) && /crash|debugger|exception handler/i.test(line)
+    );
+    console.log(
+      `Agent crash-related syslog lines (${crashLines.length} of ${syslog.length} captured):\n` +
+        crashLines.slice(-40).join("\n")
+    );
     throw new Error(
       `The agent never logged "${UPLOAD_ATTEMPT}" within ${UPLOAD_TIMEOUT_MS / 1000}s of relaunch: it found ` +
         "no pending crash report. Either none was written at crash time, or the app was reinstalled first."
