@@ -26,7 +26,7 @@
 //  the agent speak HTTPS and the connect fails with a TLS error against a plain HTTP stub.
 //
 //  Consequence worth knowing: this shares 8080 with NRTestApp's NRCaptureServer, so the two apps
-//  cannot both be in capture mode at once. The listing stub sits on 8082 to stay clear of both.
+//  cannot both be in capture mode at once. The listing stub takes whatever free port the system gives it.
 //
 
 import Foundation

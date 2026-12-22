@@ -237,7 +237,7 @@ Secrets: `HOMESEARCH_APP_TOKEN` (required), `HOMESEARCH_MAIN_COLLECTOR_ADDRESS` 
 HomeSearch has no crash trigger, so there are no crash-upload checks. Instead both LambdaTest configs set
 `HS_EXPECT_MODE=live`, and `05-profile` asserts Debug Info reports the agent in live mode: proof that the
 token the build wrote into `NRAPI-Info.plist` actually took. The app's listings come from its in-process stub
-server on `127.0.0.1:8082`, so the suite needs no network beyond the collector.
+server on a free `127.0.0.1` port, so the suite needs no network beyond the collector.
 
 To run it against a local simulator (Appium with the xcuitest driver):
 

@@ -12,8 +12,9 @@
 //
 //  It stays deterministic and offline: same fixture every run, no external host to go down.
 //
-//  Port note: the collector stub has to own 8080 (the agent only accepts plain HTTP at exactly
-//  "localhost:8080"), so this server takes 8082 to stay out of its way.
+//  Port note: the system picks a free port at start. Simulators share the host Mac's network, so a
+//  fixed port (8082 used to be) is taken whenever another simulator or process on the host already
+//  holds it, as on LambdaTest's hosts; the Search tab then never loads.
 //
 
 import Foundation
@@ -22,7 +23,8 @@ import UIKit
 final class ListingStubServer {
 
     static let shared = ListingStubServer()
-    static let port: UInt16 = 8082
+    /// The port the server bound at start; 0 until then.
+    private(set) static var port = 0
     static var baseURL: String { "http://127.0.0.1:\(port)" }
 
     private let server = HttpServer()
@@ -74,7 +76,8 @@ final class ListingStubServer {
             // server for its content, and under load (a UI-automation session snapshotting the app, a
             // freshly booted simulator) background threads can be starved for long enough that the
             // Search tab never leaves "Finding homes…".
-            try server.start(Self.port, forceIPv4: true, priority: .userInitiated)
+            try server.start(0, forceIPv4: true, priority: .userInitiated)
+            Self.port = try server.port()
             isRunning = true
             appLog("[HomeSearch] Listing stub server on \(Self.baseURL)")
         } catch {

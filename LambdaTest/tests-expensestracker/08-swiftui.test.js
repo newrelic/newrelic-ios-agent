@@ -33,6 +33,16 @@ async function pickFirstOfMonth() {
   await $(FIRST_OF_MONTH).waitForExist({ timeout: 5000, reverse: true });
 }
 
+/**
+ * Checks that Save does nothing yet. iOS 26.0 reports a disabled toolbar button as enabled, so the button's
+ * enabled attribute can't be trusted there; tapping it and finding the sheet still open works on every version.
+ */
+async function expectSaveIgnored(save) {
+  await save.click();
+  await driver.pause(500);
+  await h.expectVisible(h.byId("swiftui.add.name"));
+}
+
 async function openDetailAndReturn(name, amount, date) {
   await (await scrollIntoView(expenseCard(name))).click();
   const amountLabel = await h.expectVisible(h.byId("swiftui.detail.amount"));
@@ -70,10 +80,10 @@ describe("ExpensesTracker: SwiftUI section", function () {
   it("keeps Save disabled until name and amount are filled, and cancels", async () => {
     await h.tapId("swiftui.add");
     const save = await h.expectVisible(h.byId("swiftui.add.save"));
-    await expect(save).not.toBeEnabled();
+    await expectSaveIgnored(save);
 
     await h.typeInto("swiftui.add.name", NEW_EXPENSE);
-    await expect(save).not.toBeEnabled();
+    await expectSaveIgnored(save);
 
     await h.tap(h.byLabel("Cancel"));
     await h.expectVisible(h.byId("swiftui.total"));

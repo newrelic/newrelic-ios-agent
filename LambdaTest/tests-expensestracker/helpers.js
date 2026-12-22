@@ -63,12 +63,26 @@ async function tapId(id, timeout) {
   await tap(byId(id), timeout);
 }
 
+/** Whether a field shows the text; a secure field shows one bullet per character. */
+async function showsValue(field, value) {
+  const shown = (await field.getAttribute("value")) || "";
+  return shown === value || (shown.length === value.length && /^[•●]+$/.test(shown));
+}
+
+/**
+ * Types into a field and reads it back. On LambdaTest a secure field has come back empty after the keys
+ * were sent (registration then failed with "PASSWORD REQUIRED.."), so a field that does not show the text is
+ * typed into again. After the last attempt the spec's own assertions report whatever went wrong.
+ */
 async function typeInto(id, value) {
   const field = await byId(id);
   await field.waitForDisplayed({ timeout: 10000 });
-  await field.click();
-  await field.clearValue();
-  await field.setValue(value);
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await field.click();
+    await field.clearValue();
+    await field.setValue(value);
+    if (await showsValue(field, value)) return;
+  }
 }
 
 async function expectVisible(element, timeout = 10000) {

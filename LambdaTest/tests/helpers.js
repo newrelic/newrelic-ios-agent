@@ -59,8 +59,11 @@ async function viewport() {
     predicate('type IN {"XCUIElementTypeTable", "XCUIElementTypeCollectionView", "XCUIElementTypeScrollView"}')
   );
   for (const scroller of scrollers) {
-    if (!(await scroller.isDisplayed())) continue;
+    // Not isDisplayed(): LambdaTest's virtual-device driver (appium-xcuitest-driver 8.3.3) reports SwiftUI
+    // scroll views on iOS 26 as not visible while they fill the screen. A scroller off the window is skipped
+    // by its rect instead.
     const rect = await rectOf(scroller);
+    if (rect.width <= 0 || rect.y >= window.height || rect.y + rect.height <= 0) continue;
     const top = Math.max(rect.y, 0);
     // A table can run under the home indicator, where a tap does not reach the row.
     const bottom = Math.min(rect.y + rect.height, window.height - HOME_INDICATOR);
@@ -97,8 +100,40 @@ async function viewport() {
  * viewport will not do: a table keeps recycled cells in the tree at stale positions, and the label is part of
  * the mark because a recycled cell can come back at the same place showing another row.
  */
+/**
+ * The scroller's vertical scroll bar, whose value is the scroll position ("40%"): the tallest one on screen,
+ * since multi-line text fields carry small bars of their own. Looked up once per viewport. Searched from the
+ * root, not the scroller: under 8.3.3 a query scoped to a SwiftUI ScrollView waits out a 15s snapshot timeout
+ * (or longer) where the same query from the root takes 0.3s.
+ */
+async function positionBar(view) {
+  if (view.bar === undefined) {
+    view.bar = null;
+    let tallest = 0;
+    for (const bar of await $$('-ios predicate string:name BEGINSWITH "Vertical scroll bar"')) {
+      const { height } = await rectOf(bar);
+      if (height > tallest) {
+        tallest = height;
+        view.bar = bar;
+      }
+    }
+  }
+  return view.bar;
+}
+
 async function contentMark(view) {
   if (!view.scroller) return null;
+  // The scroll position is one attribute read; the text scan below costs about 70ms per element its query
+  // returns on 8.3.3, and on a long table that is most of a drag's time.
+  const bar = await positionBar(view);
+  if (bar) {
+    try {
+      return `bar|${await bar.getAttribute("value")}`;
+    } catch (err) {
+      if (!isStale(err)) throw err;
+      view.bar = undefined;
+    }
+  }
   const texts = await view.scroller.$$("-ios class chain:**/XCUIElementTypeStaticText");
   // Off-screen rows and recycled cells come first in a long table's tree.
   for (const text of texts.slice(0, 60)) {
@@ -116,9 +151,10 @@ async function contentMark(view) {
  * a drag carries a SwiftUI list 60% further than the finger went; at 800ms it stops where the finger does). Unlike
  * `mobile: scroll`, which flings about a page, it moves a known distance, and it does not focus the text field
  * it starts on. With checkEnd, returns false when the content did not move, i.e. it was already at that end;
- * the check costs a few lookups, so scrollTo only asks for it while the target is not in the tree.
+ * the check costs a few lookups, so scrollTo only asks for it while the target is not in the tree. With fling, it
+ * is a quick swipe instead, which carries the content several screens, and waits for it to come to rest.
  */
-async function drag(direction, area, checkEnd = false) {
+async function drag(direction, area, checkEnd = false, fling = false) {
   const view = area || (await viewport());
   const x = Math.round(view.x + view.width / 2);
   const low = Math.round(view.y + view.height * 0.8);
@@ -129,11 +165,11 @@ async function drag(direction, area, checkEnd = false) {
     .action("pointer", { parameters: { pointerType: "touch" } })
     .move({ x, y: from })
     .down()
-    .move({ duration: 800, x, y: to })
-    .pause(300)
+    .move({ duration: fling ? 150 : 800, x, y: to })
+    .pause(fling ? 0 : 300)
     .up()
     .perform();
-  await driver.pause(200);
+  await driver.pause(fling ? 1500 : 200);
   return before === null || before !== (await contentMark(view));
 }
 
@@ -180,9 +216,16 @@ async function scrollTo(selector, maxDrags = 25) {
   let searching = "down";
   let lastY = null;
   let jumpedToTop = false;
-  for (let i = 0; i < maxDrags; i++) {
+  let flungDirection = null;
+  let limit = maxDrags;
+  for (let i = 0; i < limit; i++) {
     try {
       let { el, rect, where } = await placement(selector, view);
+      // An element in the tree a known distance away gets the drags it needs to get there, plus a few spare.
+      if (rect && where !== "inside" && where !== "missing") {
+        const needed = Math.ceil(Math.abs(rect.y - (view.y + view.height / 2)) / (view.height * 0.6));
+        limit = Math.max(limit, i + needed + 3);
+      }
       // In a table or collection view, a hidden match is a recycled cell left in the tree at a stale position;
       // the row itself is still to be found. A plain ScrollView keeps its off-screen content where it is.
       if (view.cellBased && where !== "inside" && where !== "missing" && !(await el.isDisplayed())) {
@@ -217,7 +260,14 @@ async function scrollTo(selector, maxDrags = 25) {
       }
       lastY = rect.y;
       // "below" means the content has to move up, which is a downward scroll.
-      await drag(where === "below" ? "down" : "up", view);
+      const direction = where === "below" ? "down" : "up";
+      // More than two viewports off (the UIKit masking screen is 9000pt tall), fling toward it rather than
+      // drag 60% of the viewport at a time. Not `mobile: scroll` with toVisible: on a SwiftUI ScrollView it ran
+      // 113s and then failed. Flings only ever go one way, so an overshoot is closed with drags, not a fling back.
+      const far = Math.abs(rect.y - (view.y + view.height / 2)) > 2 * view.height;
+      const fling = far && (flungDirection === null || flungDirection === direction);
+      if (fling) flungDirection = direction;
+      await drag(direction, view, false, fling);
     } catch (err) {
       // A table that reloads (a new page of rows, say) replaces the cell that was just looked up.
       if (!isStale(err)) throw err;
