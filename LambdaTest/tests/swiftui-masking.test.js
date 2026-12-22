@@ -6,14 +6,20 @@
 
 const h = require("./helpers");
 
-const SECTIONS = [
+// Section titles, and a label inside some of them, in page order: one pass down the screen. Visiting the
+// labels after the last section scrolled back up 17 pages, about 100s of the test on its own.
+const ON_SCREEN = [
   "Direct Elements (Single Controls)",
   "Parent Masked → Children Inherit (no explicit child id)",
-  "Parent Masked → Child Override Unmasked",
+  "Child Label A",
+  "Parent Masked → Child Unmask (parent wins: child stays masked)",
+  "Inherited Masked Label",
   "Parent Unmasked → Child Explicit Masked",
   "Deep Nesting (Mixed Overrides)",
+  "Level 3 Explicit Masked",
   "Sibling Mix (Explicit IDs on Each)",
   "Reuse In Subview (Parameter Controlled)",
+  "Reusable Row (Masked)",
   "NavigationLink Within Masked Parent",
 ];
 
@@ -21,12 +27,15 @@ const FIELDS = [
   ["Masked TextField", "masked direct 123"],
   ["Unmasked TextField", "unmasked direct 456"],
   ["Implicit masked inheritance?", "Sensitive inherited data 123"],
-  ["Child unmasked override", "Public override text 456"],
+  ["Child unmask ignored (expect masked)", "Ignored unmask text 456"],
   ["Masked inside unmasked parent", "Secret in public 789"],
   ["Deep masked field", "deep secret 000"],
 ];
 
-describe("SwiftUI Masking Screen", () => {
+describe("SwiftUI Masking Screen", function () {
+  // 17 pages of SwiftUI content, and every LambdaTest command is a 0.3-0.8s round trip.
+  this.timeout(240000);
+
   before(async () => {
     await h.waitForHome();
   });
@@ -46,11 +55,8 @@ describe("SwiftUI Masking Screen", () => {
   });
 
   it("brings every section on screen", async () => {
-    for (const section of SECTIONS) {
-      await h.scrollTo(h.sel.text(section));
-    }
-    for (const label of ["Child Label A", "Inherited Masked Label", "Level 3 Explicit Masked", "Reusable Row (Masked)"]) {
-      await h.scrollTo(h.sel.text(label));
+    for (const text of ON_SCREEN) {
+      await h.scrollTo(h.sel.text(text));
     }
   });
 

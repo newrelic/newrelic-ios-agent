@@ -9,7 +9,10 @@
 
 const h = require("./helpers");
 
-describe("Text Masking (UIKit) Screen", () => {
+describe("Text Masking (UIKit) Screen", function () {
+  // A 9000pt screen, and every LambdaTest command is a 0.3-0.8s round trip.
+  this.timeout(240000);
+
   before(async () => {
     await h.waitForHome();
   });
@@ -27,8 +30,9 @@ describe("Text Masking (UIKit) Screen", () => {
     await h.typeInto(h.sel.field("CVV (masked)"), "987");
   });
 
-  it("types into the masked and unmasked fields", async () => {
-    for (const section of ["Masked Fields", "Unmasked Fields"]) {
+  // One test per section: each is seven scrollTo calls, about 80s on LambdaTest.
+  for (const section of ["Masked Fields", "Unmasked Fields"]) {
+    it(`types into the ${section.toLowerCase()}`, async () => {
       await h.scrollTo(h.sel.text(section));
       for (let i = 1; i <= 4; i++) {
         await h.scrollTo(h.sel.text(`${section} UILabel ${i}`));
@@ -36,8 +40,8 @@ describe("Text Masking (UIKit) Screen", () => {
       await h.typeInto(h.sel.field(`${section} UITextField 1`), `${section} input 1`);
       await h.typeInto(h.sel.field(`${section} UITextField 2`), `${section} input 2`);
       await h.typeInto(h.sel.field(`${section} UITextView 1`), `${section} notes\nsecond line`);
-    }
-  });
+    });
+  }
 
   it("types into the fields tagged with the custom private and public identifiers", async () => {
     for (const section of ["Custom Masked Fields", "Custom Unmasked Fields"]) {
