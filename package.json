@@ -34,6 +34,7 @@
     "@puppeteer/browsers": "3.0.2",
     "shell-quote": "^1.11.0",
     "glob": "^14.0.6",
+    "plist": "5.0.1",
     "mocha": {
       "minimatch": "^11.0.8"
     },
