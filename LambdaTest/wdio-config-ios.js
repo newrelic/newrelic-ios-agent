@@ -62,15 +62,14 @@ exports.config = {
         noReset: false,
         platformName: "ios",
         isRealMobile: false,
-        // 2.16.2 is the newest Appium TestMu AI (LambdaTest) offers on virtual devices, and it runs
-        // appium-xcuitest-driver 8.3.3, which predates iOS 26: on 26 it cannot find popover rows or
-        // drive SwiftUI navigation. So the virtual runs target iOS 18, which that driver supports.
-        // The real-device configs run 3.9.0 on iOS 26.
-        // https://www.testmuai.com/support/docs/supported-appium-versions/
+        // 2.16.2 is the newest Appium TestMu AI (LambdaTest) offers on virtual devices (it runs
+        // appium-xcuitest-driver 8.3.3). It drives iOS 26 well enough once alert auto-handling is off;
+        // the specs are written for iOS 26 and fail on 18 (e.g. no back button). The real-device configs
+        // run 3.9.0. https://www.testmuai.com/support/docs/supported-appium-versions/
         appiumVersion: process.env.LT_APPIUM_VERSION || "2.16.2",
-        deviceName: process.env.LT_DEVICE_NAME || "iPhone 16",
-        // "18.0", not "18": LambdaTest rejects the bare major version for virtual devices.
-        platformVersion: process.env.LT_PLATFORM_VERSION || "18.0",
+        deviceName: process.env.LT_DEVICE_NAME || "iPhone 17",
+        // Use "18.0"-style versions: LambdaTest rejects a bare major version ("18") for virtual devices.
+        platformVersion: process.env.LT_PLATFORM_VERSION || "26.0",
         // LambdaTest otherwise handles the app's own alerts and action sheets before the specs can tap
         // them (seen on both virtual and real devices), so turn both off explicitly.
         autoAcceptAlerts: false,

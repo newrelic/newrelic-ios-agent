@@ -28,12 +28,12 @@ on:
         required: true
         type: string
       device_name:
-        description: "Virtual device to target (default iPhone 16)."
+        description: "Virtual device to target (default iPhone 17)."
         required: false
         type: string
         default: ""
       platform_version:
-        description: "iOS version to target (default 18)."
+        description: "iOS version to target, e.g. 26.0 (default 26.0)."
         required: false
         type: string
         default: ""
