@@ -51,6 +51,8 @@
 {
     [NRMAURLSessionOverride deinstrument];
     [NRMAInFlightTraces reset];
+    // Some tests here install a process-wide harvester; don't leave it for later suites.
+    [NRMAHarvestController stop];
     [super tearDown];
 }
 

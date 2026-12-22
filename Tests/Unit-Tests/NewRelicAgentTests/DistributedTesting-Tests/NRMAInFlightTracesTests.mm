@@ -28,6 +28,9 @@
 
 - (void) tearDown {
     [NRMAInFlightTraces reset];
+    // -configureAccount installs a process-wide harvester. Left running, it makes the later
+    // NRMATraceMachineTests drop their traces, and -testThreadCapture then waits forever.
+    [NRMAHarvestController stop];
     [super tearDown];
 }
 
