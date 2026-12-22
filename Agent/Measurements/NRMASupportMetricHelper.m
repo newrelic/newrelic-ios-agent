@@ -321,6 +321,32 @@ static NSMutableArray<NRMAMetric *> *deferredMetrics;
 
 // End KMP Detection
 
+// Custom collector addresses
++ (NSString*) platformString {
+    return [NewRelicInternalUtils stringFromNRMAApplicationPlatform:[NRMAAgentConfiguration connectionInformation].deviceInformation.platform];
+}
+
++ (void) enqueueCustomCollectorAddressMetric {
+    @synchronized (deferredMetrics) {
+        [deferredMetrics addObject:[[NRMAMetric alloc] initWithName:[NSString stringWithFormat:kNRMACustomCollectorAddressMetricFormatString, [NRMASupportMetricHelper platformString]]
+                                                              value:@1
+                                                              scope:@""
+                                                    produceUnscoped:YES
+                                                    additionalValue:nil]];
+    }
+}
+
++ (void) enqueueCustomCrashCollectorAddressMetric {
+    @synchronized (deferredMetrics) {
+        [deferredMetrics addObject:[[NRMAMetric alloc] initWithName:[NSString stringWithFormat:kNRMACustomCrashCollectorAddressMetricFormatString, [NRMASupportMetricHelper platformString]]
+                                                              value:@1
+                                                              scope:@""
+                                                    produceUnscoped:YES
+                                                    additionalValue:nil]];
+    }
+}
+// End custom collector addresses
+
 // Events (queue lifecycle) supportability metrics -- Android parity (NR-478730)
 + (void) enqueueEventAddedMetric {
     @synchronized (deferredMetrics) {
