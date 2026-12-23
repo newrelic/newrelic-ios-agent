@@ -1604,18 +1604,26 @@ void applicationDidEnterBackgroundCF(void) {
     return isEnabled;
 }
 
+- (BOOL) isSessionReplayAutoStart {
+    NRMAHarvesterConfiguration* configuration = [NRMAHarvestController configuration];
+    return configuration == nil || configuration.session_replay_auto_start;
+}
+
 /**
- * Determines the appropriate SessionReplay recording mode based on the sampling configuration.
+ * Determines the mode Session Replay starts in on its own: at launch, when the harvester
+ * applies a configuration, and at a session restart.
  *
  * Logic:
- * - If isSampled() is true: use FULL mode (continuous recording and sending)
+ * - If auto_start is false: OFF, whatever the sampling rates say. Only recordReplay() records.
+ * - Else if isSampled() is true: use FULL mode (continuous recording and sending)
  * - Else if isErrorSampled() is true: use ERROR mode (buffering only, send on error)
  * - Otherwise: use OFF mode (no recording)
- *
- * @param config The SessionReplayConfiguration with sampling rates
- * @return The determined SessionReplayMode
  */
 - (SessionReplayRecordingMode) determineRecordingMode {
+    if (![self isSessionReplayAutoStart]) {
+        NRLOG_AGENT_DEBUG(@"Session replay auto_start is false; waiting for recordReplay().");
+        return SessionReplayRecordingModeOff;
+    }
     if ([self isSessionReplaySampled]) {
         return SessionReplayRecordingModeFull;
     }

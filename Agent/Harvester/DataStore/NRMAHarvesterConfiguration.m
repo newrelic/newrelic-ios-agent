@@ -18,6 +18,15 @@
 static long long _applicationId;
 static long long _accountId;
 
+- (instancetype) init
+{
+    self = [super init];
+    if (self) {
+        _session_replay_auto_start = YES;
+    }
+    return self;
+}
+
 - (id) initWithDictionary:(NSDictionary*)dict
 {
     self = [super init];
@@ -233,6 +242,10 @@ static long long _accountId;
                 self.session_replay_error_sampling_rate = 100.0;
             }
 
+            // An absent or null auto_start (an older collector, or an app with no stored value) keeps the automatic start.
+            id autoStart = [innerDict objectForKey:kNRMA_SESSION_REPLAY_CONFIG_AUTO_START_KEY];
+            self.session_replay_auto_start = [autoStart respondsToSelector:@selector(boolValue)] ? [autoStart boolValue] : YES;
+
             // Enqueue supportability metrics for Session Replay configuration
             [NRMASupportMetricHelper enqueueSessionReplayConfigEnabledMetric:self.session_replay_enabled];
             [NRMASupportMetricHelper enqueueSessionReplayConfigSamplingRateMetric:self.session_replay_sampling_rate];
@@ -375,6 +388,7 @@ static long long _accountId;
             self.session_replay_enabled = NO;
             self.session_replay_sampling_rate = 100.0;
             self.session_replay_error_sampling_rate = 100.0;
+            self.session_replay_auto_start = YES;
             self.session_replay_mode = SessionReplayMaskingModeCustom;
             self.session_replay_maskApplicationText = true;
             self.session_replay_maskUserInputText = true;
@@ -424,6 +438,8 @@ static long long _accountId;
 
     // handle double
     configuration.session_replay_error_sampling_rate = 100.0;
+
+    configuration.session_replay_auto_start = YES;
 
     // Handle mode string
     configuration.session_replay_mode = SessionReplayMaskingModeCustom;
@@ -512,6 +528,7 @@ static long long _accountId;
                                              kNRMA_SESSION_REPLAY_CONFIG_MODE_KEY: self.session_replay_mode,
                                              kNRMA_SESSION_REPLAY_CONFIG_SAMPLERATE_KEY : @(self.session_replay_sampling_rate),
                                              kNRMA_SESSION_REPLAY_CONFIG_ERRORRATE_KEY : @(self.session_replay_error_sampling_rate),
+                                             kNRMA_SESSION_REPLAY_CONFIG_AUTO_START_KEY : @(self.session_replay_auto_start),
                                              kNRMA_SESSION_REPLAY_CONFIG_maskApplicationText_KEY: @(self.session_replay_maskApplicationText),
                                             kNRMA_SESSION_REPLAY_CONFIG_maskUserInputText_KEY: @(self.session_replay_maskUserInputText),
                                             kNRMA_SESSION_REPLAY_CONFIG_maskAllUserTouches_KEY: @(self.session_replay_maskAllUserTouches),
@@ -675,6 +692,7 @@ static long long _accountId;
     if (self.session_replay_sampling_rate != that.session_replay_sampling_rate) return NO;
     
     if (self.session_replay_error_sampling_rate != that.session_replay_error_sampling_rate) return NO;
+    if (self.session_replay_auto_start != that.session_replay_auto_start) return NO;
 
     if (![self.session_replay_mode isEqualToString:that.session_replay_mode]) return NO;
     if (self.session_replay_enabled != that.session_replay_enabled) return NO;
@@ -721,6 +739,7 @@ static long long _accountId;
     result = 31 * result + self.session_replay_enabled;
     result = 31 * result + self.session_replay_sampling_rate;
     result = 31 * result + self.session_replay_error_sampling_rate;
+    result = 31 * result + self.session_replay_auto_start;
 
     result = 31 * result + self.session_replay_mode.hash;
 

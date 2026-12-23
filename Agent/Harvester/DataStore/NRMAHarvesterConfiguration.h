@@ -51,6 +51,7 @@
 #define kNRMA_SESSION_REPLAY_CONFIG_ENABLED_KEY @"enabled"
 #define kNRMA_SESSION_REPLAY_CONFIG_SAMPLERATE_KEY @"sampling_rate"
 #define kNRMA_SESSION_REPLAY_CONFIG_ERRORRATE_KEY @"error_sampling_rate"
+#define kNRMA_SESSION_REPLAY_CONFIG_AUTO_START_KEY @"auto_start"
 #define kNRMA_SESSION_REPLAY_CONFIG_MODE_KEY @"mode"
 #define kNRMA_SESSION_REPLAY_CONFIG_maskApplicationText_KEY @"mask_application_text"
 #define kNRMA_SESSION_REPLAY_CONFIG_maskUserInputText_KEY @"mask_user_input_text"
@@ -114,6 +115,9 @@
 @property(nonatomic,assign) BOOL      session_replay_enabled;
 @property(nonatomic,assign) double    session_replay_sampling_rate;
 @property(nonatomic,assign) double    session_replay_error_sampling_rate;
+// NO: Session Replay doesn't start on its own, whatever the sampling rates say, and records
+// only after the app calls recordReplay(). Defaults to YES.
+@property(nonatomic,assign) BOOL      session_replay_auto_start;
 // MASKING MODE
 @property(nonatomic,copy) SessionReplayMaskingMode session_replay_mode;
 
