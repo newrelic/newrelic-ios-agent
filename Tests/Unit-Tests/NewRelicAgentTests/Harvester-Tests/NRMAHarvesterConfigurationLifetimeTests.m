@@ -218,6 +218,59 @@
     XCTAssertTrue(configuration.session_replay_maskAllUserTouches);
 }
 
+#pragma mark - Session replay auto_start (NR-527701)
+
+- (NRMAHarvesterConfiguration *) configurationWithSessionReplayFields:(NSString *)fields
+{
+    return [self configurationFromJSON:[NSString stringWithFormat:@"{"
+            "\"data_token\":[1234,5678],"
+            "\"account_id\":190,"
+            "\"configuration\":{\"session_replay\":{\"enabled\":true,\"sampling_rate\":100%@}}"
+            "}", fields]];
+}
+
+- (void) testAutoStartIsReadFromTheSessionReplayBlock
+{
+    XCTAssertFalse([self configurationWithSessionReplayFields:@",\"auto_start\":false"].session_replay_auto_start);
+    XCTAssertTrue([self configurationWithSessionReplayFields:@",\"auto_start\":true"].session_replay_auto_start);
+}
+
+- (void) testAbsentOrNullAutoStartKeepsAutomaticStart
+{
+    XCTAssertTrue([self configurationWithSessionReplayFields:@""].session_replay_auto_start);
+    XCTAssertTrue([self configurationWithSessionReplayFields:@",\"auto_start\":null"].session_replay_auto_start);
+    XCTAssertTrue([self configurationFromJSON:@"{\"data_token\":[1234,5678],\"account_id\":190}"].session_replay_auto_start,
+                  @"no session_replay block at all");
+}
+
+- (void) testAutoStartDefaultsToTrue
+{
+    XCTAssertTrue([[NRMAHarvesterConfiguration alloc] init].session_replay_auto_start);
+    XCTAssertTrue(((NRMAHarvesterConfiguration *)[NRMAHarvesterConfiguration defaultHarvesterConfiguration]).session_replay_auto_start);
+}
+
+// The stored configuration drives the start at the next launch, before /connect returns.
+- (void) testAutoStartFalseSurvivesTheStoredConfiguration
+{
+    NRMAHarvesterConfiguration *source = [self configurationWithSessionReplayFields:@",\"auto_start\":false"];
+
+    NSDictionary *stored = [source asDictionary];
+    XCTAssertEqualObjects(stored[kNRMA_CONFIG_KEY][kNRMA_SESSION_REPLAY_CONFIG_KEY][kNRMA_SESSION_REPLAY_CONFIG_AUTO_START_KEY], @NO);
+
+    NRMAHarvesterConfiguration *restored = [[NRMAHarvesterConfiguration alloc] initWithDictionary:stored];
+    XCTAssertFalse(restored.session_replay_auto_start);
+    XCTAssertEqualObjects(restored, source);
+}
+
+- (void) testAutoStartTakesPartInEquality
+{
+    NRMAHarvesterConfiguration *on = [self configurationWithSessionReplayFields:@",\"auto_start\":true"];
+    NRMAHarvesterConfiguration *off = [self configurationWithSessionReplayFields:@",\"auto_start\":false"];
+
+    XCTAssertNotEqualObjects(on, off);
+    XCTAssertEqualObjects(on, [self configurationWithSessionReplayFields:@""]);
+}
+
 @end
 
 #pragma mark - Concurrent replacement

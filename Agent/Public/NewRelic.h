@@ -954,6 +954,8 @@ extern "C" {
  * Manually start session replay recording.
  *
  * When called, session replay will begin recording regardless of sampling rate.
+ * When the app's Session Replay settings turn automatic start off, this is the only
+ * way to record: the agent doesn't start Session Replay on its own.
  * Recording will continue until pauseReplay() is called or the session ends.
  * If called while already recording this call is ignored.
  *

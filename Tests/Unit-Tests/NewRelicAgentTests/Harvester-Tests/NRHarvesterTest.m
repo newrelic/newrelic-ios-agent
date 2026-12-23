@@ -25,6 +25,12 @@
 + (NSBundle*) NRMA__mainBundle;
 @end
 
+#if !TARGET_OS_TV && !TARGET_OS_WATCH
+@interface NewRelicAgentInternal (SessionReplayModeTests)
+- (SessionReplayRecordingMode) determineRecordingMode;
+@end
+#endif
+
 @interface NRMAHarvester ()
 - (NRMAHarvesterConnection*)connection;
 - (void)connected;
@@ -1452,6 +1458,87 @@ static void NRMAWaitForHarvesterToLeaveState(NRMAHarvester *harvester, NSInteger
 
     [mockSessionReplay stopMocking];
     [mockApplication stopMocking];
+    [mockHarvestController stopMocking];
+}
+
+#pragma mark - auto_start (NR-527701)
+
+- (NRMAHarvesterConfiguration*) makeSessionReplayConfigWithAutoStart:(BOOL)autoStart
+{
+    NRMAHarvesterConfiguration* config = [self makeSessionReplayEnabledConfig];
+    config.session_replay_sampling_rate = 50.0;
+    config.session_replay_error_sampling_rate = 100.0;
+    config.session_replay_auto_start = autoStart;
+    return config;
+}
+
+// Seeds that both sampling rates pick, so only auto_start can keep the replay off.
+- (NewRelicAgentInternal*) makeSampledAgentWithSessionReplay:(id)sessionReplay
+{
+    NewRelicAgentInternal* agent = [self makeAgentWithSessionReplay:sessionReplay];
+    agent.sessionReplaySampleSeed = 1.0;
+    agent.sessionReplayErrorSampleSeed = 1.0;
+    return agent;
+}
+
+- (void) testAutoStartFalseIgnoresBothSamplingRates
+{
+    id mockHarvestController = [OCMockObject mockForClass:[NRMAHarvestController class]];
+    [[[[mockHarvestController stub] classMethod] andReturn:[self makeSessionReplayConfigWithAutoStart:NO]] configuration];
+
+    NewRelicAgentInternal* agent = [self makeSampledAgentWithSessionReplay:nil];
+    XCTAssertEqual([agent determineRecordingMode], SessionReplayRecordingModeOff);
+
+    agent.sessionReplaySampleSeed = 75.0; // not sampled; error sampling alone would pick error mode
+    XCTAssertEqual([agent determineRecordingMode], SessionReplayRecordingModeOff);
+
+    [mockHarvestController stopMocking];
+}
+
+- (void) testAutoStartTrueKeepsTheSampledModes
+{
+    id mockHarvestController = [OCMockObject mockForClass:[NRMAHarvestController class]];
+    [[[[mockHarvestController stub] classMethod] andReturn:[self makeSessionReplayConfigWithAutoStart:YES]] configuration];
+
+    NewRelicAgentInternal* agent = [self makeSampledAgentWithSessionReplay:nil];
+    XCTAssertEqual([agent determineRecordingMode], SessionReplayRecordingModeFull);
+
+    agent.sessionReplaySampleSeed = 75.0;
+    XCTAssertEqual([agent determineRecordingMode], SessionReplayRecordingModeError);
+
+    [mockHarvestController stopMocking];
+}
+
+// Launch, the harvester's config update and a session restart all start replay here.
+// The strict mock also fails on -stop, so a replay the app started with recordReplay()
+// keeps running when /connect returns.
+- (void) testAutoStartFalseLeavesSessionReplayAloneOnAutomaticStarts
+{
+    id mockHarvestController = [OCMockObject mockForClass:[NRMAHarvestController class]];
+    [[[[mockHarvestController stub] classMethod] andReturn:[self makeSessionReplayConfigWithAutoStart:NO]] configuration];
+
+    id mockSessionReplay = [OCMockObject mockForClass:[SessionReplayManager class]];
+    NewRelicAgentInternal* agent = [self makeSampledAgentWithSessionReplay:mockSessionReplay];
+
+    XCTAssertNoThrow([agent sessionReplayStart]);
+    XCTAssertNoThrow([agent sessionReplayStartIfMissed]);
+
+    [mockSessionReplay stopMocking];
+    [mockHarvestController stopMocking];
+}
+
+- (void) testAutoStartFalseStillRecordsOnRecordReplay
+{
+    id mockHarvestController = [OCMockObject mockForClass:[NRMAHarvestController class]];
+    [[[[mockHarvestController stub] classMethod] andReturn:[self makeSessionReplayConfigWithAutoStart:NO]] configuration];
+
+    id mockSessionReplay = [OCMockObject mockForClass:[SessionReplayManager class]];
+    [[[mockSessionReplay expect] andReturnValue:@YES] manualRecordReplay];
+
+    XCTAssertTrue([[self makeSampledAgentWithSessionReplay:mockSessionReplay] recordReplay]);
+
+    [mockSessionReplay verify];
+    [mockSessionReplay stopMocking];
     [mockHarvestController stopMocking];
 }
 #endif

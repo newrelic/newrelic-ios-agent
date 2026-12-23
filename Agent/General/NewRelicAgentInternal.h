@@ -102,6 +102,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void) uploadLogsIfSampled;
 
 - (BOOL) isSessionReplaySampled;
+- (BOOL) isSessionReplayAutoStart;
 - (BOOL) isSessionReplayErrorSampled;
 
 - (BOOL) isSessionReplayEnabled;

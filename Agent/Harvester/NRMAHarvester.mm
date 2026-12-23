@@ -996,7 +996,7 @@ static const NSTimeInterval kNRMARateLimitMaxBackoffSeconds  = 600.0;
     if (configuration.has_session_replay_config) {
         if (configuration.session_replay_enabled) {
             
-            NRLOG_AGENT_DEBUG(@"config: Has SESSION REPLAY ENABLED");
+            NRLOG_AGENT_DEBUG(@"config: Has SESSION REPLAY ENABLED, auto_start = %@", configuration.session_replay_auto_start ? @"true" : @"false");
 
             [[NewRelicAgentInternal sharedInstance] sessionReplayStart];
         }
