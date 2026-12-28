@@ -69,6 +69,20 @@ typedef NSString * SessionReplayMaskingMode NS_STRING_ENUM;
 static SessionReplayMaskingMode const SessionReplayMaskingModeDefault = @"default";
 static SessionReplayMaskingMode const SessionReplayMaskingModeCustom = @"custom";
 
+// Standard MobileViewTiming names. Every New Relic mobile agent sends these same strings, so dashboards
+// built on them work across apps and platforms. Any other name is accepted too.
+
+/// The screen's real content, not a placeholder, is on screen. Pass to +[NewRelic markViewTiming:].
+static NSString * const NRMAViewTimingNameTimeToFullDisplay = @"timeToFullDisplay";
+
+/// The screen responds to input. Pass to +[NewRelic markViewTiming:].
+static NSString * const NRMAViewTimingNameTimeToInteractive = @"timeToInteractive";
+
+/// One more batch of an infinite-scroll or paginated list is committed for display, timed from when
+/// its fetch was triggered. Pass to +[NewRelic recordViewTiming:milliseconds:]; the first batch is
+/// NRMAViewTimingNameTimeToFullDisplay instead.
+static NSString * const NRMAViewTimingNameLoadMore = @"loadMore";
+
 #define X_APP_LICENSE_KEY_REQUEST_HEADER        @"X-App-License-Key"
 
 #define kNRNetworkStatusDidChangeNotification @"com.newrelic.networkstatus.changed"

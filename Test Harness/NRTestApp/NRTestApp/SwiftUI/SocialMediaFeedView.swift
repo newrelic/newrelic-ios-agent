@@ -1,4 +1,14 @@
+//
+//  SocialMediaFeedView.swift
+//  NRTestApp
+//
+//  An endless feed: every batch after the first is timed with
+//  recordViewTiming(NRMAViewTimingNameLoadMore, milliseconds:), from when the batch was requested to
+//  the first frame that shows it (IDD §5.9).
+//
+
 import SwiftUI
+import NewRelic
 
 struct SocialMediaFeedView: View {
     @StateObject private var viewModel = SocialMediaViewModel()
@@ -176,6 +186,13 @@ class SocialMediaViewModel: ObservableObject {
     ]
     
     private var postCounter = 0
+
+    // MARK: - MobileViewTiming state
+
+    /// The agent caps customer timings at 16 per view instance and the feed never ends, so this visit
+    /// stops recording loadMore after a fixed number of batches.
+    private static let loadMoreTimingBudget = 8
+    private var loadMoreTimingsRecorded = 0
     
     func loadInitialPosts() {
         guard posts.isEmpty else { return }
@@ -185,6 +202,9 @@ class SocialMediaViewModel: ObservableObject {
     func loadMorePosts() {
         guard !isLoading else { return }
         isLoading = true
+
+        // Zero point for this batch: the moment the end of the feed asked for it.
+        let batchStart = ProcessInfo.processInfo.systemUptime
         
         // Simulate network delay
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
@@ -192,7 +212,23 @@ class SocialMediaViewModel: ObservableObject {
             let newPosts = self.generatePosts(count: 5)
             self.posts.append(contentsOf: newPosts)
             self.isLoading = false
+
+            // The end point is the first frame that can show the new posts, not this assignment.
+            NextFrame.run { [weak self] in
+                self?.recordLoadMore(startedAt: batchStart)
+            }
         }
+    }
+
+    // MARK: - MobileViewTiming
+
+    private func recordLoadMore(startedAt start: TimeInterval) {
+        guard loadMoreTimingsRecorded < Self.loadMoreTimingBudget else { return }
+        loadMoreTimingsRecorded += 1
+
+        let elapsedMs = (ProcessInfo.processInfo.systemUptime - start) * 1000
+        let recorded = NewRelic.recordViewTiming(NRMAViewTimingNameLoadMore, milliseconds: elapsedMs)
+        NewRelic.logVerbose("recordViewTiming(loadMore, \(Int(elapsedMs))ms) -> \(recorded)  [\(posts.count) posts]")
     }
     
     private func generatePosts(count: Int) -> [SocialMediaPost] {

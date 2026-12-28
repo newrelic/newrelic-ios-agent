@@ -460,17 +460,24 @@ no loadTimeMs, so no baseline timing is sent.
 }
 ```
 
-### 5.9 Adding additional MobileViewTiming Marks for Infinite Load Scenarios
+### 5.9 Infinite-scroll and paginated screens: `loadMore`
 
-Frequently a pattern that appears in mobile applications is a single screen that shows a list or collection of
-content. Typically scrolling to the bottom of the feed will perform a “loadMore” or load the next page of data.
-This timing is useful for understanding that the app continued performing actions on a single Mobile View
-visit.
+A list or feed that fetches more content as the user nears its end stays one MobileView visit across every
+batch. Each batch after the first is timed with capability 8 under the standard name `loadMore` (§6.3),
+whatever the pagination model: page numbers, cursors, offsets or an endless feed.
 
-**“loadMore”**
-
-A customer can use capability 8 with the duration the caller measures for each page, under the name “loadMore”.
-This is capped to 16 timings per view and will reject the 17th.
+- **Capability 8.** Capability 7 measures from the view's construction start, so for the nth batch it would
+  report the whole visit so far, growing with the length of the scroll.
+- **Start:** the fetch for that batch is triggered. **End:** the list update that adds the batch is committed
+  for display. The arrival of the data is earlier, and omits the list's layout. Cells below the fold are drawn
+  only when scrolled to, so the end point cannot wait on them or their images.
+- **The first batch is `timeToFullDisplay`.** It shares the view's zero point, so it is marked with
+  capability 7.
+- **A failed or cancelled fetch records nothing.** A substituted value counts as real in every percentile.
+- **The name carries no page number or list identity.** Each distinct string is a separate series, so two
+  paginated lists on one screen report into one `loadMore` series.
+- **Cap:** `loadMore` timings count toward the per-view-instance cap and toward the `loadMore` sub-cap
+  (§6.3).
 
 ---
 
@@ -534,8 +541,9 @@ are off.
 | Constant | Value | Applies to | Rationale |
 | --- | --- | --- | --- |
 | Baseline timing name | `timeToInitialDisplay` | §5.3.6 | Cross-app comparability; reserved from customer use |
-| Standard timing names | timeToFullDisplay, timeToInteractive | Capabilities 7, 8 | Same string on every agent so dashboards line up across apps; not reserved; agents ship them as constants |
+| Standard timing names | `timeToFullDisplay`, `timeToInteractive` (capability 7); `loadMore` (capability 8, §5.9) | Capabilities 7, 8 | Same string on every agent so dashboards line up across apps; not reserved; agents ship them as public constants (§6.4) |
 | Max customer timings per view instance | **16** | Capabilities 7, 8 | The event buffer is bounded (1000 by default). An unguarded mark inside a list-row callback would evict the customer's own real events. Warn once when exceeded, then drop silently |
+| Max `loadMore` timings per view instance | **8**, counted within the 16 | Capabilities 7, 8, name `loadMore` | An infinite list loads batches for as long as the user scrolls. Without a sub-cap a long scroll fills the 16 before `timeToFullDisplay` or `timeToInteractive` arrives. Warn once when exceeded, then drop silently |
 | Max timing name length | **128** characters | Capabilities 7, 8 | Bounds attribute cardinality |
 | Max accepted duration | **600000** ms (10 minutes) | All timings and loadTimeMs | Catches the seconds-passed-where-milliseconds-expected mistake instead of recording it as a ten-hour screen load |
 | Timing unit | milliseconds | Capabilities 7, 8; §5.7 | Unit drift between agents corrupts cross-platform percentiles invisibly |
@@ -548,7 +556,7 @@ are off.
 3. The name is reserved (only `timeToInitialDisplay`)
 4. Capability 7 was called with no view currently tracked;
 5. The duration is non-finite (`NaN`, `±inf`), negative, or above 600000 ms
-6. the per-view-instance cap of 16 is already reached.
+6. the per-view-instance cap, or for `loadMore` its sub-cap, is already reached.
 
 Timings with no `viewInstanceId` — capability 8 called with no current view — share a single unattributed cap
 bucket, reset on session start. Otherwise an uncapped path exists in precisely the case where no view identity
@@ -568,6 +576,7 @@ is available to key a cap on.
 | 7 **Mark** a timing against the current view | `+(BOOL)markViewTiming:` | `boolean NewRelic.markViewTiming(String name)` |
 | 8 **Record** a timing with a caller-supplied duration | `+(BOOL)recordViewTiming:milliseconds:` | `boolean NewRelic.recordViewTiming(String name, double milliseconds)` |
 | 9 **Declare a load start** for the next manually-set view | `+beginViewLoad` | `NewRelic.beginViewLoad()` |
+| Standard timing name constants (§6.3) | `NRMAViewTimingNameTimeToFullDisplay`, `NRMAViewTimingNameTimeToInteractive`, `NRMAViewTimingNameLoadMore` (`NRConstants.h`) | Defined in the Android agent's CDD |
 
 React Native, Flutter, Capacitor/Cordova and MAUI names are defined in each agent's CDD before GA.
 
@@ -717,6 +726,7 @@ SINCE 1 day ago
   anymore.
 - **TTI: Time to Interactive** is an additional one that could be used to say the view is now interactive and
   responds to touches.
+- **“loadMore”**: the timing for one more batch of content on an infinite-scroll or paginated screen (§5.9).
 - **Dwell time / “timeVisibleMs”**: “timeVisibleMs”: The amount of time a user spent on a visit to a screen.
 
 ---

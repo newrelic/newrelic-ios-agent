@@ -142,7 +142,7 @@ UIKit rows on the home table (`NRTestApp/ViewControllers/`):
 | MobileView · Modals (UIKit, iOS only) | `.fullScreen` ends the presenter's visit; `.pageSheet` / `.formSheet` / `.popover` don't; the `previousView` referrer |
 | MobileView · Restarted / Legacy Name (UIKit) | Re-pushes one retained VC: revisits omit `loadTime` and set `loadTimeUnavailable`; an empty-string name falls back to the class name |
 | MobileView · Session Diagram (SVG, iOS only) | The agent's own Mermaid output (`currentSessionFlowDiagram` / `currentSessionTimeline`, and archived sessions via `archivedFlowDiagramSessionIds`) drawn in a `WKWebView`; Components / Breadcrumbs / Flow-Timeline toggles; the copy button puts the Mermaid on the pasteboard |
-| Infinite Scroll View, Infinite Images View | `markViewTiming("timeToFullDisplay")` once the first screenful is real |
+| Infinite Scroll View, Infinite Images View | `markViewTiming("timeToFullDisplay")` once the first screenful is real; `recordViewTiming("loadMore", milliseconds:)` for each later page (IDD §5.9). Infinite Images also marks `timeToInteractive` |
 
 SwiftUI rows, under **SwiftUI** (`NRTestApp/SwiftUI/`):
 
@@ -154,7 +154,8 @@ SwiftUI rows, under **SwiftUI** (`NRTestApp/SwiftUI/`):
 | MobileView · Views × Interactions | Live interaction readout |
 | Modals (Sheet / FullScreenCover / Popover) | Plain SwiftUI modal presentations |
 | Tab Bar (iOS 18); also the home row "SwiftUI UITabBar" | A plain `TabView` plus custom events |
-| NavigationStack, Infinite Images | Stack pushes; SwiftUI TTFD |
+| NavigationStack, Infinite Images | Stack pushes; SwiftUI TTFD and `loadMore` |
+| Social Media Feed | `loadMore` for each batch of posts, timed to the first frame that shows it |
 
 ### Gotchas
 
