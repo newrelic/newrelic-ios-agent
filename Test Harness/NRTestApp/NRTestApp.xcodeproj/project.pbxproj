@@ -133,6 +133,7 @@
 		E7716AC34CC26F13F403645E /* MobileViewNilNameViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D691DC4A53230310A089A1F /* MobileViewNilNameViewController.swift */; };
 		F0D3ACC5C5777D6181629701 /* BuildFile in Sources */ = {isa = PBXBuildFile; };
 		F4EFAE7D3870F3228FDEBF89 /* MobileViewCorrelationProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0ED90FB8B82A0549540934E /* MobileViewCorrelationProbe.swift */; };
+		BE0C00022F9000000000BE01 /* OverheadBenchProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0C00012F9000000000BE01 /* OverheadBenchProbe.swift */; };
 		F802EE962BE0218600AB956F /* NRTestApp__watchOS_App.swift in Sources */ = {isa = PBXBuildFile; fileRef = F802EE952BE0218600AB956F /* NRTestApp__watchOS_App.swift */; };
 		F802EE982BE0218600AB956F /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F802EE972BE0218600AB956F /* ContentView.swift */; };
 		F802EE9A2BE0218700AB956F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F802EE992BE0218700AB956F /* Assets.xcassets */; };
@@ -482,6 +483,7 @@
 		BA6DA4981ABCBEBBE6342CCE /* session-flow.html */ = {isa = PBXFileReference; includeInIndex = 1; path = "session-flow.html"; sourceTree = "<group>"; };
 		BFEFB4D0AB33C1C8760AD7C5 /* MobileViewModalsViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileViewModalsViewController.swift; sourceTree = "<group>"; };
 		C0ED90FB8B82A0549540934E /* MobileViewCorrelationProbe.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MobileViewCorrelationProbe.swift; sourceTree = "<group>"; };
+		BE0C00012F9000000000BE01 /* OverheadBenchProbe.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OverheadBenchProbe.swift; sourceTree = "<group>"; };
 		CD0001001CD000000000CD00 /* MapViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapViewController.swift; sourceTree = "<group>"; };
 		CD0001031CD000000000CD00 /* MapViewSwiftUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapViewSwiftUI.swift; sourceTree = "<group>"; };
 		D46F91D62F69D1DD00FD2EBE /* SwitchTestViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchTestViewController.swift; sourceTree = "<group>"; };
@@ -812,6 +814,7 @@
 				2552B1412FAC432B00B0AF8C /* NASAAPI-Info.plist */,
 				F825C6632C790F4F006062A5 /* README.md */,
 				C0ED90FB8B82A0549540934E /* MobileViewCorrelationProbe.swift */,
+				BE0C00012F9000000000BE01 /* OverheadBenchProbe.swift */,
 				83506A187ADA228C3A616818 /* SessionFlowWeb */,
 			);
 			path = NRTestApp;
@@ -1562,6 +1565,7 @@
 				AD7807FD8A2F077901675368 /* ViewsAndInteractionsViewController.swift in Sources */,
 				C9C82CAFAD5787BE3D7DF493 /* ViewsAndInteractionsDemoView.swift in Sources */,
 				F4EFAE7D3870F3228FDEBF89 /* MobileViewCorrelationProbe.swift in Sources */,
+				BE0C00022F9000000000BE01 /* OverheadBenchProbe.swift in Sources */,
 				02B45E18AC97EDC067CFD63F /* ModalsDemoView.swift in Sources */,
 				2E4EAED06484653D26AC8460 /* MobileViewAttributesDemoView.swift in Sources */,
 				195E31092A8CF3C89186D453 /* ManualViewsDemoView.swift in Sources */,

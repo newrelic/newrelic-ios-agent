@@ -14,11 +14,17 @@ import NewRelic
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        OverheadBench.launchBegan()
+        defer { OverheadBench.launchConfigured() }
+
 #if DEBUG
         // The New Relic agent is set to log at NRLogLevelInfo by default, debug logging should only be used for debugging when all agent logs are desired.
         NRLogger.setLogLevels(NRLogLevelDebug.rawValue)
 #endif
-        NRLogger.setLogLevels(NRLogLevelDebug.rawValue)
+        // Overhead bench runs keep the agent's default log level, as a customer app would.
+        if OverheadBench.arm == nil {
+            NRLogger.setLogLevels(NRLogLevelDebug.rawValue)
+        }
 
         // To enable or disable feature flags in New Relic iOS Agent.
 #if DISABLE_FEATURES
@@ -76,7 +82,17 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         var captureMode = false
         //captureMode = true
 
-        if uiTesting {
+        if OverheadBench.arm != nil {
+            // Overhead bench (scripts/overhead-bench): the "off" arm never starts the agent. The
+            // agent arms connect to the runner's stub collector, which picks session replay on or
+            // off from the app token. A fresh connect on every launch keeps the arms comparable.
+            if OverheadBench.startsAgent {
+                clearConnectUserDefaults()
+                NewRelic.start(withApplicationToken: OverheadBench.applicationToken,
+                               andCollectorAddress: OverheadBench.collectorAddress,
+                               andCrashCollectorAddress: OverheadBench.collectorAddress)
+            }
+        } else if uiTesting {
             // UITests run their own Swifter stub server on port 8080 in the test process.
             // Do NOT start NRCaptureServer here — it would conflict for that port.
             if ProcessInfo.processInfo.environment["DeleteConnect"] != nil {

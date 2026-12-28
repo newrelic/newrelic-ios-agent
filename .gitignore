@@ -96,3 +96,6 @@ builds/nrtestapp-ios.zip
 .worktrees
 .superpowers
 examples/RNSampleApp/ios/Pods
+
+# Overhead bench output (scripts/overhead-bench)
+.bench/
