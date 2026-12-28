@@ -242,6 +242,11 @@ class ViewController: UIViewController {
         tableView.leadingAnchor.constraint(equalTo: self.view.leadingAnchor).isActive = true
         tableView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor).isActive = true
         
+#if os(iOS)
+        // First row on purpose: the browser agent's LambdaTest webview spec taps "WebView" without
+        // scrolling, so it has to be on screen when the app launches.
+        options.append(UtilOption(title: "WebView", handler: { [self] in webViewAction()}))
+#endif
         options.append(UtilOption(title: "SwiftUI", handler: { [self] in swiftUIViewTapped()}))
 
         options.append(UtilOption(title: "Utilities", handler: { [self] in utilitiesAction()}))
@@ -263,7 +268,6 @@ class ViewController: UIViewController {
         options.append(UtilOption(title: "SwiftUI UITabBar", handler: { [self] in showSwiftUITabBar()}))
 
 #if os(iOS)
-        options.append(UtilOption(title: "WebView", handler: { [self] in webViewAction()}))
         options.append(UtilOption(title: "WKWebView #1030 Crash Repro", handler: { [self] in coordinator?.showWebViewTerminationCrashReproViewController() }))
 #endif
         options.append(UtilOption(title: "Confidential View", handler: { [self] in confidentialAction()}))
