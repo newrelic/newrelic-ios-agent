@@ -778,7 +778,7 @@ extern "C" {
  * e.g. Time to Full Display or Time to Interactive. Call it when the screen reaches that state:
  *
  *     // after the real content, not the placeholder, is on screen
- *     [NewRelic markViewTiming:@"timeToFullDisplay"];
+ *     [NewRelic markViewTiming:NRMAViewTimingNameTimeToFullDisplay];
  *
  * This is the same start the agent's own "timeToInitialDisplay" uses, so "timeToFullDisplay" minus
  * "timeToInitialDisplay" is how long the screen looked finished but was not.
@@ -793,7 +793,8 @@ extern "C" {
  *
  * Requires NRFeatureFlag_AutomaticMobileViews or NRFeatureFlag_ManualMobileViews.
  *
- * @param name What was timed, e.g. @"timeToFullDisplay". Non-empty, at most 128 characters.
+ * @param name What was timed: a standard name from NRConstants.h such as
+ *        NRMAViewTimingNameTimeToFullDisplay, or your own. Non-empty, at most 128 characters.
  *        "timeToInitialDisplay" is reserved.
  * @return YES if recorded. NO if view tracking is disabled, no view is being tracked (use
  *         recordViewTiming:milliseconds: instead), the name is invalid or reserved, or this view has
@@ -803,10 +804,13 @@ extern "C" {
 
 /*!
  * Records a "MobileViewTiming" event with a duration you measured, for when the view's build start is
- * not the right start: a prefetch begun before navigation, or a duration from your own code or another
- * SDK:
+ * not the right start: a prefetch begun before navigation, one more page of an infinite list, or a
+ * duration from your own code or another SDK:
  *
  *     [NewRelic recordViewTiming:@"timeToFirstByte" milliseconds:214];
+ *
+ *     // a later page has been added to an infinite list, timed from when its fetch was triggered
+ *     [NewRelic recordViewTiming:NRMAViewTimingNameLoadMore milliseconds:elapsedMs];
  *
  * Works with no view tracked; the event then has no view identity. Subtract "timeToInitialDisplay"
  * from it only if you measured from the same start.

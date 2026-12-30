@@ -132,6 +132,21 @@ final class NRMAViewTimingTests: XCTestCase {
         XCTAssertEqual(attrs?["timingName"] as? String, "timeToInitialDisplay")
     }
 
+    // MARK: - Standard names (IDD §6.3)
+
+    func testStandardNameConstantsMatchTheCrossPlatformStringsAndAreAccepted() {
+        // Every agent sends these exact strings; a changed value splits the cross-platform series.
+        let expected = [(NRMAViewTimingNameTimeToFullDisplay, "timeToFullDisplay"),
+                        (NRMAViewTimingNameTimeToInteractive, "timeToInteractive"),
+                        (NRMAViewTimingNameLoadMore, "loadMore")]
+
+        for (constant, value) in expected {
+            XCTAssertEqual(constant, value)
+            XCTAssertEqual(attributes(constant, ms: 100)?["timingName"] as? String, value,
+                           "standard names are not reserved: customers record them")
+        }
+    }
+
     // MARK: - Name validation
 
     func testEmptyNameIsRejected() {
