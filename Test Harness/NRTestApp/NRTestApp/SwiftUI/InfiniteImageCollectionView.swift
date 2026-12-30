@@ -9,7 +9,7 @@
 //      The .NRMobileView modifier's timeToInitialDisplay stops at onAppear, where the grid is still
 //      empty placeholders, so this is the only report of when the screen showed something.
 //
-//    * recordViewTiming("nextPageLoad", milliseconds:) for each appended page, whose zero point is
+//    * recordViewTiming(NRMAViewTimingNameLoadMore, milliseconds:) for each appended page, whose zero point is
 //      when that page's fetch started -- not when the view appeared, which is the only origin
 //      markViewTiming can use.
 //
@@ -117,7 +117,11 @@ class InfiniteImageViewModel: ObservableObject {
             }
             self.images.append(contentsOf: newImages)
             self.isLoading = false
-            self.recordPageLoad(startedAt: pageStart)
+
+            // The end point is the first frame that can show the new cells, not this assignment.
+            NextFrame.run { [weak self] in
+                self?.recordPageLoad(startedAt: pageStart)
+            }
         }
     }
 
@@ -137,18 +141,18 @@ class InfiniteImageViewModel: ObservableObject {
         guard awaited > 0, firstScreenfulLoaded.count >= awaited else { return }
         didMarkFullDisplay = true
 
-        let marked = NewRelic.markViewTiming("timeToFullDisplay")
+        let marked = NewRelic.markViewTiming(NRMAViewTimingNameTimeToFullDisplay)
         NewRelic.logVerbose("markViewTiming(timeToFullDisplay) -> \(marked)  [\(awaited) images rendered]")
     }
 
-    /// A page was appended, timed by this screen rather than from the view's zero point.
+    /// A page was appended and drawn, timed by this screen rather than from the view's zero point.
     private func recordPageLoad(startedAt start: TimeInterval) {
         guard pageTimingsRecorded < Self.pageTimingBudget else { return }
         pageTimingsRecorded += 1
 
         let elapsedMs = (ProcessInfo.processInfo.systemUptime - start) * 1000
-        let recorded = NewRelic.recordViewTiming("nextPageLoad", milliseconds: elapsedMs)
-        NewRelic.logVerbose("recordViewTiming(nextPageLoad, \(Int(elapsedMs))ms) -> \(recorded)  [\(images.count) images]")
+        let recorded = NewRelic.recordViewTiming(NRMAViewTimingNameLoadMore, milliseconds: elapsedMs)
+        NewRelic.logVerbose("recordViewTiming(loadMore, \(Int(elapsedMs))ms) -> \(recorded)  [\(images.count) images]")
     }
 }
 
@@ -212,4 +216,28 @@ struct AsyncImageView: View {
 
 class ImageCache {
     static let shared = NSCache<NSString, UIImage>()
+}
+
+/// Runs a block once, on the next display frame. SwiftUI applies a state change during the run-loop
+/// turn it was made in, so the next frame is the first one that can show it. Used to time a loadMore
+/// batch to when it is drawn rather than to when its data arrived.
+final class NextFrame: NSObject {
+    private var block: (() -> Void)?
+    private var link: CADisplayLink?
+
+    static func run(_ block: @escaping () -> Void) {
+        let callback = NextFrame()
+        callback.block = block
+        // The display link retains its target until invalidated, which keeps `callback` alive.
+        let link = CADisplayLink(target: callback, selector: #selector(fire))
+        callback.link = link
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func fire() {
+        link?.invalidate()
+        link = nil
+        block?()
+        block = nil
+    }
 }

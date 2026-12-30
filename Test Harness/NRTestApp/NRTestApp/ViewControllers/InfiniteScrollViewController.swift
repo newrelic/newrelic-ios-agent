@@ -35,7 +35,7 @@ class InfiniteScrollTableViewController: UIViewController {
     /// timeToFullDisplay describes one visit, so it is marked once per appearance of this screen.
     private var didMarkFullDisplay = false
 
-    /// How many `nextPageLoad` timings this visit is allowed to emit. The agent caps customer
+    /// How many `loadMore` timings this visit is allowed to emit. The agent caps customer
     /// timings at 16 per view instance and an infinite list can load pages all day; stopping
     /// deliberately at a budget beats letting the length of a scroll session decide which timings
     /// survive.
@@ -131,7 +131,7 @@ class InfiniteScrollTableViewController: UIViewController {
 
         // Measured from the same instant the agent measured timeToInitialDisplay from, so the two
         // are subtractable: WHERE timingOrigin = 'constructionStart'.
-        let marked = NewRelic.markViewTiming("timeToFullDisplay")
+        let marked = NewRelic.markViewTiming(NRMAViewTimingNameTimeToFullDisplay)
         NewRelic.logVerbose("markViewTiming(timeToFullDisplay) -> \(marked)")
     }
 
@@ -143,8 +143,8 @@ class InfiniteScrollTableViewController: UIViewController {
         pageTimingsRecorded += 1
 
         let elapsedMs = (ProcessInfo.processInfo.systemUptime - start) * 1000
-        let recorded = NewRelic.recordViewTiming("nextPageLoad", milliseconds: elapsedMs)
-        NewRelic.logVerbose("recordViewTiming(nextPageLoad, \(Int(elapsedMs))ms) -> \(recorded)  [\(data.count) rows]")
+        let recorded = NewRelic.recordViewTiming(NRMAViewTimingNameLoadMore, milliseconds: elapsedMs)
+        NewRelic.logVerbose("recordViewTiming(loadMore, \(Int(elapsedMs))ms) -> \(recorded)  [\(data.count) rows]")
     }
 }
 

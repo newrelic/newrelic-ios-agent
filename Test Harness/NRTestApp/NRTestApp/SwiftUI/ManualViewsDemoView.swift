@@ -78,7 +78,7 @@ struct ManualViewsDemoView: View {
                 Text("Time this manual view").font(.headline)
 
                 Button {
-                    let took = NewRelic.markViewTiming("timeToFullDisplay")
+                    let took = NewRelic.markViewTiming(NRMAViewTimingNameTimeToFullDisplay)
                     append("markViewTiming(\"timeToFullDisplay\") -> \(took)"
                            + (took ? " — measured from setCurrentView" : " — no current view"))
                 } label: {

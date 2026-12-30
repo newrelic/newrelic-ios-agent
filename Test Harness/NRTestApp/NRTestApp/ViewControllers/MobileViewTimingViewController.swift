@@ -101,7 +101,7 @@ class MobileViewTimingViewController: UIViewController {
             self.contentLabel.textColor = .label
 
             // The real headline: content is actually on screen now.
-            let took = NewRelic.markViewTiming("timeToFullDisplay")
+            let took = NewRelic.markViewTiming(NRMAViewTimingNameTimeToFullDisplay)
             self.log("markViewTiming(timeToFullDisplay) -> \(took)")
         }
 
@@ -109,7 +109,7 @@ class MobileViewTimingViewController: UIViewController {
             guard let self else { return }
             self.actionButton.isEnabled = true
 
-            let took = NewRelic.markViewTiming("timeToInteractive")
+            let took = NewRelic.markViewTiming(NRMAViewTimingNameTimeToInteractive)
             self.log("markViewTiming(timeToInteractive) -> \(took)")
             self.log("— reload to run it again, or exercise the guardrails below")
         }

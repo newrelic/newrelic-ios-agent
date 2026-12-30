@@ -158,7 +158,7 @@ class InfiniteImageCollectionViewController: UIViewController {
             .count ?? 0
         visibleImagesAwaited = max(onScreenCells, 1)
 
-        let marked = NewRelic.markViewTiming("timeToInteractive")
+        let marked = NewRelic.markViewTiming(NRMAViewTimingNameTimeToInteractive)
         NewRelic.logVerbose("markViewTiming(timeToInteractive) -> \(marked)  [awaiting \(visibleImagesAwaited) images]")
 
         // Images that already landed -- a warm cache serves them synchronously inside reloadData(),
@@ -187,7 +187,7 @@ class InfiniteImageCollectionViewController: UIViewController {
               visibleImagesDisplayed >= visibleImagesAwaited else { return }
         didMarkFullDisplay = true
 
-        let marked = NewRelic.markViewTiming("timeToFullDisplay")
+        let marked = NewRelic.markViewTiming(NRMAViewTimingNameTimeToFullDisplay)
         NewRelic.logVerbose("markViewTiming(timeToFullDisplay) -> \(marked)  [\(visibleImagesDisplayed) images shown]")
     }
 
@@ -198,8 +198,8 @@ class InfiniteImageCollectionViewController: UIViewController {
         appendTimingsRecorded += 1
 
         let elapsedMs = (ProcessInfo.processInfo.systemUptime - start) * 1000
-        let recorded = NewRelic.recordViewTiming("nextPageAppend", milliseconds: elapsedMs)
-        NewRelic.logVerbose("recordViewTiming(nextPageAppend, \(Int(elapsedMs))ms) -> \(recorded)  [\(images.count) cells]")
+        let recorded = NewRelic.recordViewTiming(NRMAViewTimingNameLoadMore, milliseconds: elapsedMs)
+        NewRelic.logVerbose("recordViewTiming(loadMore, \(Int(elapsedMs))ms) -> \(recorded)  [\(images.count) cells]")
     }
 }
 
