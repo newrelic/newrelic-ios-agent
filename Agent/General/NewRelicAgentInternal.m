@@ -354,6 +354,8 @@ static NewRelicAgentInternal* _sharedInstance;
         [[NRMAMethodProfiler sharedInstance] startMethodReplacement];
     }
 
+    [NRMAMobileViews startAutomaticTracking];
+
     if ([NRMAFlags shouldEnableCrashReporting]) {
         [exceptionHandlerStartupManager startExceptionHandler:[[NRMACrashDataUploader alloc] initWithCrashCollectorURL:_agentConfiguration.crashCollectorHost
                                                                                                       applicationToken:_agentConfiguration.applicationToken.value
@@ -592,6 +594,8 @@ static NSString* kNRMAAnalyticsInitializationLock = @"AnalyticsInitializationLoc
 
     NRMA_setSessionStartTime([NSString stringWithFormat:@"%lld",
                               (long long)NRMAMillisecondTimestamp()].UTF8String);
+
+    [NRMAMobileViews sessionDidStart];
 
     NSString* backupStorePath = [NSString stringWithFormat:@"%@",[NewRelicInternalUtils getStorePath]];
     NSError* error = nil;
@@ -857,6 +861,10 @@ static const NSString *kNRMA_APPLICATION_WILL_TERMINATE =
         return;
     }
 
+    // Before the dispatch below: needs the main thread, and must be outside kNRMA_BGFG_MUTEX, which
+    // the dispatched session-start work holds.
+    [NRMAMobileViews applicationWillEnterForeground];
+
 #if TARGET_OS_WATCH
     _currentApplicationState = WKApplicationStateActive;
 #else
@@ -1011,6 +1019,8 @@ static UIBackgroundTaskIdentifier background_task;
     // We are leaving the background.
     didFireEnterForeground = NO;
     didFireEnterBackground = YES;
+
+    [NRMAMobileViews applicationDidEnterBackground];
 
 #if TARGET_OS_WATCH
     _currentApplicationState = WKApplicationStateBackground;

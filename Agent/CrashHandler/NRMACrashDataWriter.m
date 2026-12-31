@@ -16,6 +16,7 @@
 #import "NRMAExceptionhandlerConstants.h"
 #import "Constants.h"
 #import "NRMATimestampContainer.h"
+#import <NewRelic/NewRelic-Swift.h>
 
 #define kNRMASYSOS_iOS              @"iOS Device"
 #define kNRMASYSOS_OSX              @"OSX"
@@ -168,6 +169,24 @@
 
     if (mutableAttributes[kNRMA_RA_sessionDuration] == nil && [sessionStartTime toSeconds] >= 0) {
         mutableAttributes[kNRMA_RA_sessionDuration] = @([crashTime toSeconds] - [sessionStartTime toSeconds]);
+    }
+
+    // Mobile Views: the crashed session's last view, and its open visits ended at the crash, from the
+    // state it persisted (never this launch's). Crash time is whole seconds, so timeVisibleMs can run
+    // up to 1 s long.
+    if (mutableAttributes != nil) {
+        NSDictionary *lastKnownView = [NRMAMobileViews previousLaunchReferrerAttributes];
+        if (lastKnownView.count > 0) {
+            NRLOG_AGENT_DEBUG(@"Decorating crash with last known view");
+            [mutableAttributes addEntriesFromDictionary:lastKnownView];
+        }
+        NSArray *crashedVisits = [NRMAMobileViews crashedVisitEventsEndingAt:[crashTime toSeconds] * 1000.0
+                                                              sessionStartMs:[sessionStartTime toSeconds] * 1000.0
+                                                           excludingEventsIn:events];
+        if (crashedVisits.count > 0) {
+            NRLOG_AGENT_DEBUG(@"Ending %lu view visits open at the crash", (unsigned long)crashedVisits.count);
+            events = [(events ?: @[]) arrayByAddingObjectsFromArray:crashedVisits];
+        }
     }
     NRMACrashReport* nrmaReport = [[NRMACrashReport alloc] initWithUUID:(NSString*)CFBridgingRelease(CFUUIDCreateString(NULL, report.uuidRef))
                                                         buildIdentifier:buildIdentifier

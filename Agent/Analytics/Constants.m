@@ -47,6 +47,8 @@ NSString * const kNRMA_RET_mobileRequestError   = @"MobileRequestError";
 NSString * const kNRMA_RET_mobileCrash          = @"MobileCrash";
 NSString * const kNRMA_RET_mobileBreadcrumb     = @"MobileBreadcrumb";
 NSString * const kNRMA_RET_mobileUserAction     = @"MobileUserAction";
+NSString * const kNRMA_RET_mobileView           = @"MobileView";
+NSString * const kNRMA_RET_mobileViewTiming     = @"MobileViewTiming";
 NSString * const kNRMA_RET_userAction           = @"UserAction";
 
 //gesture attributes (not reserved)
@@ -103,6 +105,9 @@ NSString * const kNRMA_SessionReplayFrames_folder = @"SessionReplayFrames";
 // Its presence at next launch (with no crash) indicates the previous session left a stale
 // error-mode buffer that should be cleared.
 NSString * const kNRMA_SessionReplayErrorMode_marker = @".errorMode";
+// The last known view referrer and open visits, written on every view transition and visit close so
+// next-launch crash processing can attribute the crash. Cleared at startup.
+NSString * const kNRMA_LastKnownView_fileName = @"NRMALastKnownView.plist";
 
 NSString * const kNRMA_Collector_connect_url   = @"/mobile/v5/connect";
 NSString * const kNRMA_Collector_data_url      = @"/mobile/v3/data";

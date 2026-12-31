@@ -351,7 +351,8 @@ namespace NewRelic {
                                               const NewRelic::NetworkResponseData& responseData,
                                               std::unique_ptr<const Connectivity::Payload> payload,
                                               bool isOffline,
-                                              bool isBackground) {
+                                              bool isBackground,
+                                              const std::map<std::string, std::string>& extraAttributes) {
 
         try {
 
@@ -434,6 +435,7 @@ namespace NewRelic {
                 if(trackedHeaders.size() != 0) {
                     addTrackedHeaders(trackedHeaders, event);
                 }
+                addTrackedHeaders(extraAttributes, event);
                 
                 if(isOffline){
                     event->addAttribute(__kNRMA_Attrib_offline, true);
@@ -456,7 +458,8 @@ namespace NewRelic {
                                                 const NewRelic::NetworkResponseData& responseData,
                                                 std::unique_ptr<const Connectivity::Payload> payload,
                                                 bool isOffline,
-                                                bool isBackground) {
+                                                bool isBackground,
+                                                const std::map<std::string, std::string>& extraAttributes) {
         try {
             auto event = createRequestErrorEvent(requestData, responseData, std::move(payload));
 
@@ -468,6 +471,7 @@ namespace NewRelic {
                     event->addAttribute(__kNRMA_Attrib_background, true);
                 }
                 event->addAttribute(__kNRMA_Attrib_errorType, __kNRMA_Val_errorType_HTTP);
+                addTrackedHeaders(extraAttributes, event);
                 return _eventManager.addEvent(event);
             }
         } catch (const std::exception &ex) {
@@ -483,7 +487,8 @@ namespace NewRelic {
                                                    const NewRelic::NetworkResponseData& responseData,
                                                    std::unique_ptr<const Connectivity::Payload> payload,
                                                    bool isOffline,
-                                                   bool isBackground) {
+                                                   bool isBackground,
+                                                   const std::map<std::string, std::string>& extraAttributes) {
         try {
             auto event = createRequestErrorEvent(requestData, responseData, std::move(payload));
 
@@ -495,6 +500,7 @@ namespace NewRelic {
                     event->addAttribute(__kNRMA_Attrib_background, true);
                 }
                 event->addAttribute(__kNRMA_Attrib_errorType, __kNRMA_Val_errorType_Network);
+                addTrackedHeaders(extraAttributes, event);
                 return _eventManager.addEvent(event);
             }
 
@@ -886,6 +892,32 @@ namespace NewRelic {
             LLOG_VERBOSE("Unable to create new Breadcrumb event.");
             return nullptr;
         }
+    }
+
+    std::shared_ptr <ViewEvent> AnalyticsController::newViewEventOfType(const char *eventType) {
+        try {
+            auto currentTime_ms = getCurrentTime_ms(); //throws std::logic_error
+            auto sessionDuration_sec = getCurrentSessionDuration_sec(currentTime_ms);
+            return EventManager::newViewEvent(eventType,
+                                              currentTime_ms,
+                                              sessionDuration_sec,
+                                              _attributeValidator);
+        } catch (std::exception &e) {
+            LLOG_VERBOSE("Unable to create new View event of type \"%s\". %s", eventType, e.what());
+            return nullptr;
+        } catch (...) {
+            //adding log under verbose as this is an internal agent method, and wont be called by customers.
+            LLOG_VERBOSE("Unable to create new View event of type \"%s\".", eventType);
+            return nullptr;
+        }
+    }
+
+    std::shared_ptr <ViewEvent> AnalyticsController::newMobileViewEvent() {
+        return newViewEventOfType(__kNRMA_RET_mobileView);
+    }
+
+    std::shared_ptr <ViewEvent> AnalyticsController::newViewTimingEvent() {
+        return newViewEventOfType(__kNRMA_RET_mobileViewTiming);
     }
 
     std::shared_ptr <CustomEvent> AnalyticsController::newCustomEvent(const char *name) {
